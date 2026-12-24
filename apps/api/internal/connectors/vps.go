@@ -753,6 +753,14 @@ func (c *BandwagonHostConnector) Fetch(ctx context.Context, src config.SourceCon
 			tags = append(tags, "cn2-gia")
 		}
 
+		sourceURL := src.WebsiteURL
+		if sourceURL == "" {
+			sourceURL = "https://bwh81.net/vps-hosting.php"
+		}
+		if cu := strings.TrimSpace(o.CartURL); strings.HasPrefix(cu, "https://") {
+			sourceURL = strings.Replace(cu, "://bandwagonhost.com/", "://bwh81.net/", 1)
+		}
+
 		offers = append(offers, model.RawOffer{
 			ProviderSlug:         src.Slug,
 			Category:             model.CategoryVPS,
@@ -771,7 +779,7 @@ func (c *BandwagonHostConnector) Fetch(ctx context.Context, src config.SourceCon
 			UnitMetricLabel:      "$/GB RAM",
 			StockStatus:          stock,
 			IsEphemeral:          false,
-			SourceURL:            "https://bandwagonhost.com/vps-hosting.php",
+			SourceURL:            sourceURL,
 			Specs: map[string]any{
 				"product_id":      o.ProductID,
 				"vcpu":            o.Specifications.VCPUCount,

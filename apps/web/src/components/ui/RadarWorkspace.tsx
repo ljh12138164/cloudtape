@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Rss, Search, X } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
-import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
+import { CANONICAL_REGIONS, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type MetaDTO, type OfferDTO } from "@/lib/api";
 import {
   COMPARE_EVENT,
@@ -10,6 +10,7 @@ import {
   toggleCompareOffer,
   type CompareEntry,
 } from "@/lib/compareStore";
+import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
 interface ProviderBrief {
@@ -34,7 +35,7 @@ interface OfferDetailPayload {
 }
 
 export function RadarWorkspace({
-  locale,
+  locale: _locale,
   t,
   planBase,
   initialMeta,
@@ -43,6 +44,7 @@ export function RadarWorkspace({
   providers,
 }: RadarWorkspaceProps) {
   const [meta, setMeta] = useState<MetaDTO>(initialMeta);
+  const [metaLoaded, setMetaLoaded] = useState<boolean>(initialMeta.total_offers > 0);
   const [category, setCategory] = useState<"vps" | "ai" | "esim" | "cloud">("vps");
   const [inStockOnly, setInStockOnly] = useState(true);
   const [region, setRegion] = useState<string>("all");
@@ -55,12 +57,12 @@ export function RadarWorkspace({
   const [items, setItems] = useState<OfferDTO[]>(initialOffers);
   const [total, setTotal] = useState<number>(initialTotal);
   const [offset, setOffset] = useState<number>(0);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [rssCopied, setRssCopied] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(initialOffers.length === 0);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [detail, setDetail] = useState<OfferDetailPayload | null>(null);
+  const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
 
   useEffect(() => {
@@ -114,7 +116,8 @@ export function RadarWorkspace({
       .then((m: MetaDTO | null) => {
         if (m && typeof m.total_offers === "number") setMeta(m);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setMetaLoaded(true));
   }, []);
 
   const loadOffers = useCallback(
@@ -166,12 +169,16 @@ export function RadarWorkspace({
     setSelectedId(offer.id);
     setDrawerOpen(true);
     setDetail({ offer, history: [] });
+    setDetailLoading(true);
     try {
       const r = await fetch(`/api/v1/offers/${offer.id}`);
       if (!r.ok) return;
       const payload = (await r.json()) as OfferDetailPayload;
       if (payload?.offer) setDetail(payload);
-    } catch {}
+    } catch {
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
   const stockLabel = (status: string) => {
@@ -193,23 +200,6 @@ export function RadarWorkspace({
   }
 
   const catProviders = providers.filter((p) => p.category === category);
-
-  const handleCopyRss = async () => {
-    const p = new URLSearchParams();
-    if (locale !== DEFAULT_LOCALE) p.set("lang", locale);
-    p.set("category", category);
-    if (provider) p.set("provider", provider);
-    if (region !== "all") p.set("region", region);
-    if (debouncedMaxUsd) p.set("max_usd", debouncedMaxUsd);
-    const url = `${window.location.origin}/rss.xml?${p.toString()}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setRssCopied(true);
-      window.setTimeout(() => setRssCopied(false), 1600);
-    } catch {
-      window.open(url, "_blank");
-    }
-  };
 
   const handleReset = () => {
     setRegion("all");
@@ -414,10 +404,6 @@ export function RadarWorkspace({
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <button type="button" className="btn-primary" onClick={handleCopyRss}>
-              {rssCopied ? <Check size={13} aria-hidden="true" /> : <Rss size={13} aria-hidden="true" />}
-              <span>{rssCopied ? t.filters.copied : t.filters.copyRss}</span>
-            </button>
             <button type="button" className="btn-ghost" onClick={handleReset}>
               <RotateCcw size={13} aria-hidden="true" />
               <span>{t.filters.reset}</span>
@@ -428,25 +414,25 @@ export function RadarWorkspace({
         <div className="radar-main">
           <div className="kpi-strip">
             <div className="kpi-cell">
-              <span className="kpi-val">{meta.total_offers.toLocaleString()}</span>
+              <span className="kpi-val">{metaLoaded ? meta.total_offers.toLocaleString() : <span className="sk sk-val" />}</span>
               <span className="kpi-lbl">{t.kpi.tracked}</span>
             </div>
             <div className="kpi-cell">
-              <span className="kpi-val">{meta.in_stock_offers.toLocaleString()}</span>
+              <span className="kpi-val">{metaLoaded ? meta.in_stock_offers.toLocaleString() : <span className="sk sk-val" />}</span>
               <span className="kpi-lbl">{t.kpi.inStock}</span>
             </div>
             <div className="kpi-cell">
-              <span className="kpi-val">{meta.recent_changes_24h.toLocaleString()}</span>
+              <span className="kpi-val">{metaLoaded ? meta.recent_changes_24h.toLocaleString() : <span className="sk sk-val" />}</span>
               <span className="kpi-lbl">{t.kpi.changes24h}</span>
             </div>
             <div className="kpi-cell">
-              <span className="kpi-val">{meta.live_auctions.toLocaleString()}</span>
+              <span className="kpi-val">{metaLoaded ? meta.live_auctions.toLocaleString() : <span className="sk sk-val" />}</span>
               <span className="kpi-lbl">{t.kpi.auctionsLive}</span>
             </div>
           </div>
 
           <div className="table-wrap">
-            <table className="spec-table">
+            <table className={`spec-table${loading && items.length > 0 ? " table-refreshing" : ""}`}>
               <thead>
                 <tr>
                   <th>{t.table.planProvider}</th>
@@ -537,10 +523,12 @@ export function RadarWorkspace({
                       </tr>
                     );
                   })
+                ) : loading ? (
+                  <TableSkeletonRows rows={8} cols={7} hideCols={[2, 3]} />
                 ) : (
                   <tr>
                     <td colSpan={7} style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
-                      {loading ? t.table.loading : t.table.empty}
+                      {t.table.empty}
                     </td>
                   </tr>
                 )}
@@ -599,7 +587,9 @@ export function RadarWorkspace({
         <div className="drawer-body">
           <div>
             <div className="filter-label" style={{ marginBottom: "8px" }}>{t.drawer.historyTitle}</div>
-            <div className="spark-box">{renderSparkline()}</div>
+            <div className="spark-box">
+              {detailLoading ? <span className="sk sk-spark" /> : renderSparkline()}
+            </div>
           </div>
 
           {detail && (

@@ -14,7 +14,7 @@ import (
 
 const (
 	DefaultMaxBytes = 12 * 1024 * 1024 // 12 MiB cap to protect 2C2G memory
-	UserAgent       = "CloudTapeRadar/1.0 (+https://cloudtape.example.com; read-only public catalog)"
+	UserAgent       = "CloudTapeRadar/1.0 (+https://cloud.ljhboard.cn; read-only public catalog)"
 )
 
 type RelayConfig struct {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Rss, Search } from "lucide-react";
-import { feedHref, type SupportedLocale } from "@/i18n/locales";
+import { Search } from "lucide-react";
+import type { SupportedLocale } from "@/i18n/locales";
 import { CommandSearch, type CommandSearchLabels } from "./CommandSearch";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
@@ -16,7 +16,6 @@ interface HeaderControlsProps {
     themeLight: string;
     themeSystem: string;
     themeDark: string;
-    rss: string;
     search: CommandSearchLabels;
   };
 }
@@ -77,17 +76,6 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
           systemLabel={labels.themeSystem}
           darkLabel={labels.themeDark}
         />
-        <a
-          className="btn-primary btn-compact"
-          href={feedHref("rss", locale)}
-          target="_blank"
-          rel="noopener"
-          aria-label={labels.rss}
-          title="RSS 2.0"
-        >
-          <Rss size={13} aria-hidden="true" />
-          <span className="btn-text-hide-sm">{labels.rss}</span>
-        </a>
       </div>
 
       <CommandSearch

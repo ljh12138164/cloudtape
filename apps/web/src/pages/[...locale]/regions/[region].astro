@@ -113,9 +113,16 @@ const jsonLd = {
                 </a>
               </td>
             </tr>
-          )) : (
-            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.loading}</td></tr>
-          )}
+          )) : [0, 1, 2, 3, 4, 5].map((i) => (
+            <tr aria-hidden="true">
+              <td><span class="sk sk-line" style={`width:${64 + (i % 3) * 10}%;`}></span><span class="sk sk-line-sm" style="width:45%;"></span></td>
+              <td class="col-hide-sm"><span class="sk sk-pill"></span></td>
+              <td><span class="sk sk-line" style="width:76%;"></span></td>
+              <td class="col-hide-sm"><span class="sk sk-line" style="width:52%;"></span></td>
+              <td><span class="sk sk-line" style="width:66%;"></span></td>
+              <td><span class="sk sk-line" style="width:42px;"></span></td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

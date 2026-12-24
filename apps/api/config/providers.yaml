@@ -73,14 +73,14 @@ sources:
     name: BandwagonHost
     category: vps
     connector: bandwagonhost
-    website_url: https://bandwagonhost.com/vps-hosting.php
-    source_url: https://bandwagonhost.com/order/catalog.json
-    relay: cf_worker
+    website_url: https://bwh81.net/vps-hosting.php
+    source_url: https://bwh81.net/order/catalog.json
+    relay: none
     interval_minutes: 15
     stagger_seconds: 70
     ephemeral: false
     enabled: true
-    notes: "Official JSON catalog with datacenter, billing period and available flags. Uses CF relay when on CN host."
+    notes: "Official BandwagonHost mirror (bwh81.net) JSON catalog with datacenter, billing period and available flags. Direct-reachable from CN hosts."
 
   # --- Category 2: AI GPU & Inference API ---
   - slug: openrouter

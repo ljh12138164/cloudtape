@@ -25,6 +25,7 @@ const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; num: string }> = [
 
 export function HomeShowcase({ samples: initialSamples, radarBase, planBase, labels }: HomeShowcaseProps) {
   const [samples, setSamples] = useState(initialSamples);
+  const [loading, setLoading] = useState<boolean>(initialSamples.vps.length === 0);
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -38,15 +39,20 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
           .then((d: { items?: OfferDTO[] } | null) => [ch.key, d?.items || null] as const)
           .catch(() => [ch.key, null] as const),
       ),
-    ).then((results) => {
-      setSamples((prev) => {
-        const next = { ...prev };
-        for (const [k, list] of results) {
-          if (list && list.length > 0) next[k] = list;
-        }
-        return next;
+    )
+      .then((results) => {
+        if (ctrl.signal.aborted) return;
+        setSamples((prev) => {
+          const next = { ...prev };
+          for (const [k, list] of results) {
+            if (list && list.length > 0) next[k] = list;
+          }
+          return next;
+        });
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
       });
-    });
     return () => ctrl.abort();
   }, []);
 
@@ -111,36 +117,51 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
       </div>
 
       <div className="showcase-list">
-        {rows.slice(0, 5).map((o) => {
-          const href = o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`;
-          return (
-            <a
-              key={o.id}
-              className="showcase-row"
-              href={href}
-              target={o.is_ephemeral ? "_blank" : undefined}
-              rel={o.is_ephemeral ? "noopener" : undefined}
-            >
-              <div style={{ minWidth: 0 }}>
-                <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {o.title}
-                </span>
-                <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
-                </span>
+        {rows.length > 0 ? (
+          rows.slice(0, 5).map((o) => {
+            const href = o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`;
+            return (
+              <a
+                key={o.id}
+                className="showcase-row"
+                href={href}
+                target={o.is_ephemeral ? "_blank" : undefined}
+                rel={o.is_ephemeral ? "noopener" : undefined}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {o.title}
+                  </span>
+                  <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                  </span>
+                </div>
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <span className="price-main">
+                    {formatCurrency(o.price_amount, o.currency)}
+                    {formatCycle(o.price_basis, o.billing_cycle)}
+                  </span>
+                  <span className="price-sub" style={{ color: "var(--stock-in)" }}>
+                    ● {labels.inStock}
+                  </span>
+                </div>
+              </a>
+            );
+          })
+        ) : loading ? (
+          Array.from({ length: 5 }).map((_, i) => (
+            <div key={`hsk-${i}`} className="showcase-row" aria-hidden="true">
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <span className="sk sk-line" style={{ width: `${62 + (i % 3) * 10}%` }} />
+                <span className="sk sk-line-sm" style={{ width: "48%" }} />
               </div>
-              <div style={{ textAlign: "right", flexShrink: 0 }}>
-                <span className="price-main">
-                  {formatCurrency(o.price_amount, o.currency)}
-                  {formatCycle(o.price_basis, o.billing_cycle)}
-                </span>
-                <span className="price-sub" style={{ color: "var(--stock-in)" }}>
-                  ● {labels.inStock}
-                </span>
+              <div style={{ width: "74px", flexShrink: 0 }}>
+                <span className="sk sk-line" style={{ width: "100%" }} />
+                <span className="sk sk-line-sm" style={{ width: "65%", marginLeft: "auto" }} />
               </div>
-            </a>
-          );
-        })}
+            </div>
+          ))
+        ) : null}
       </div>
 
       <div className="showcase-foot">

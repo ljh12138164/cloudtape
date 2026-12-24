@@ -27,13 +27,18 @@ const providerBase = localizePath("/providers", locale);
       <h1 class="page-title">{t.pages.providersTitle}</h1>
       <p class="page-desc">{t.pages.providersDesc}</p>
     </div>
-    <span id="ct-prov-count" class="tag-badge tag-blue mono">{providers.length} {t.table.sourcesUnit}</span>
+    <span id="ct-prov-count" class="tag-badge tag-blue mono">
+      {providers.length > 0 ? `${providers.length} ${t.table.sourcesUnit}` : <span class="sk sk-pill" style="width:64px;height:13px;"></span>}
+    </span>
   </div>
 
   <div id="ct-prov-grid" class="provider-grid">
-    {providers.map((p) => {
+    {providers.length > 0 ? providers.map((p) => {
       const catName = t.cats[p.category as keyof typeof t.cats] || p.category.toUpperCase();
       const note = t.providerNotes[p.slug] || p.notes;
+      const countText = p.in_stock_count === 0 && p.active_count > 0
+        ? `${p.active_count} ${t.kpi.tracked}`
+        : `${p.in_stock_count} / ${p.active_count} ${t.kpi.inStock}`;
       return (
         <a class="provider-tile" href={`${providerBase}/${p.slug}`}>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -42,15 +47,28 @@ const providerBase = localizePath("/providers", locale);
           </div>
           <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">{note}</p>
           <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
-            <span class="mono" style="color:var(--ink-muted);">{p.in_stock_count} / {p.active_count} {t.kpi.inStock}</span>
+            <span class="mono" style="color:var(--ink-muted);">{countText}</span>
             <span style="color:var(--accent);font-weight:700;">{t.table.inspect} →</span>
           </div>
         </a>
       );
-    })}
+    }) : [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => (
+      <div class="provider-tile" aria-hidden="true">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span class="sk sk-line" style="width:120px;height:16px;"></span>
+          <span class="sk sk-pill" style="width:54px;"></span>
+        </div>
+        <span class="sk sk-line" style="width:94%;"></span>
+        <span class="sk sk-line-sm" style="width:72%;margin-top:0;"></span>
+        <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);">
+          <span class="sk sk-line" style="width:88px;"></span>
+          <span class="sk sk-line" style="width:46px;"></span>
+        </div>
+      </div>
+    ))}
   </div>
 
-  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit }}>
+  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       fetch("/api/v1/providers")
@@ -65,6 +83,9 @@ const providerBase = localizePath("/providers", locale);
             .map((p) => {
               const cat = cats[p.category] || String(p.category || "").toUpperCase();
               const note = notes[p.slug] || p.notes || "";
+              const inS = Number(p.in_stock_count || 0);
+              const act = Number(p.active_count || 0);
+              const countText = inS === 0 && act > 0 ? `${act} ${trackedLabel}` : `${inS} / ${act} ${inStockLabel}`;
               return `<a class="provider-tile" href="${esc(providerBase)}/${encodeURIComponent(p.slug)}">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <strong style="font-size:15px;">${esc(p.name)}</strong>
@@ -72,7 +93,7 @@ const providerBase = localizePath("/providers", locale);
                 </div>
                 <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">${esc(note)}</p>
                 <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
-                  <span class="mono" style="color:var(--ink-muted);">${Number(p.in_stock_count)} / ${Number(p.active_count)} ${esc(inStockLabel)}</span>
+                  <span class="mono" style="color:var(--ink-muted);">${esc(countText)}</span>
                   <span style="color:var(--accent);font-weight:700;">${esc(inspectLabel)} →</span>
                 </div>
               </a>`;

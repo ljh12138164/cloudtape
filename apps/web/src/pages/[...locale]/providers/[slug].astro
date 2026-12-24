@@ -5,7 +5,6 @@ import {
   ALL_PROVIDER_SLUGS,
   DEFAULT_LOCALE,
   SUPPORTED_LOCALES,
-  feedHref,
   localizePath,
   type SupportedLocale,
 } from "@/i18n/locales";
@@ -82,12 +81,6 @@ const jsonLd = {
       <span id="ct-pd-cat" class="tag-badge" style={provider ? "" : "display:none;"}>
         {provider ? (t.cats[provider.category as keyof typeof t.cats] || provider.category.toUpperCase()) : ""}
       </span>
-      <a class="btn-ghost btn-compact" href={feedHref("rss", locale, `provider=${slug}`)} target="_blank" rel="noopener">
-        RSS 2.0
-      </a>
-      <a class="btn-ghost btn-compact" href={feedHref("atom", locale, `provider=${slug}`)} target="_blank" rel="noopener">
-        Atom
-      </a>
       <a id="ct-pd-site" class="btn-primary btn-compact" href={provider?.website_url || "#"} style={provider?.website_url ? "" : "display:none;"} target="_blank" rel="noopener">
         {t.drawer.verifyCta} →
       </a>
@@ -138,9 +131,16 @@ const jsonLd = {
                 </td>
               </tr>
             );
-          }) : (
-            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.loading}</td></tr>
-          )}
+          }) : [0, 1, 2, 3, 4, 5].map((i) => (
+            <tr aria-hidden="true">
+              <td><span class="sk sk-line" style={`width:${64 + (i % 3) * 10}%;`}></span><span class="sk sk-line-sm" style="width:45%;"></span></td>
+              <td><span class="sk sk-line" style="width:76%;"></span></td>
+              <td class="col-hide-sm"><span class="sk sk-line" style="width:52%;"></span></td>
+              <td><span class="sk sk-pill"></span></td>
+              <td><span class="sk sk-line" style="width:66%;"></span></td>
+              <td><span class="sk sk-line" style="width:42px;"></span></td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

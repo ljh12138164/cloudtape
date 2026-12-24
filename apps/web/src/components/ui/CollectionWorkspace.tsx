@@ -12,6 +12,7 @@ import {
   toggleCompareOffer,
   type CompareEntry,
 } from "@/lib/compareStore";
+import { TableSkeletonRows } from "./SkeletonRows";
 
 interface CollectionWorkspaceProps {
   slug: string;
@@ -24,6 +25,7 @@ interface CollectionWorkspaceProps {
 export function CollectionWorkspace({ slug, locale, t, title, initialItems }: CollectionWorkspaceProps) {
   const col = getCollectionBySlug(slug);
   const [items, setItems] = useState<OfferDTO[]>(initialItems);
+  const [loading, setLoading] = useState<boolean>(initialItems.length === 0);
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState(false);
 
@@ -36,16 +38,22 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
   }, []);
 
   useEffect(() => {
-    if (!col) return;
+    if (!col) {
+      setLoading(false);
+      return;
+    }
     const ctrl = new AbortController();
     fetch(col.endpoint, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: OfferDTO[] } | null) => {
-        if (d && Array.isArray(d.items)) {
+        if (!ctrl.signal.aborted && d && Array.isArray(d.items)) {
           setItems(applyCollectionFilter(col, d.items));
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
     return () => ctrl.abort();
   }, [slug]);
 
@@ -76,7 +84,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
     <div className="panel-box">
       <div className="showcase-head">
         <span className="mono" style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink-muted)" }}>
-          {items.length} {t.collections.liveCount}
+          {loading ? <span className="sk sk-pill" style={{ width: "86px", height: "14px" }} /> : `${items.length} ${t.collections.liveCount}`}
         </span>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
           <button type="button" className="btn-ghost btn-compact" onClick={handleCopyMarkdown}>
@@ -104,7 +112,9 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
             </tr>
           </thead>
           <tbody>
-            {items.length > 0 ? (
+            {loading ? (
+              <TableSkeletonRows rows={6} cols={5} hideCols={[2]} />
+            ) : items.length > 0 ? (
               items.map((o) => {
                 const inCompare = compareIds.has(o.id);
                 const disabled = !inCompare && compareIds.size >= MAX_COMPARE_ITEMS;
@@ -155,7 +165,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
             ) : (
               <tr>
                 <td colSpan={5} style={{ padding: "32px", textAlign: "center", color: "var(--ink-muted)" }}>
-                  {t.table.loading}
+                  {t.table.empty}
                 </td>
               </tr>
             )}

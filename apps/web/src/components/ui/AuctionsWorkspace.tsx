@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Search } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { formatCurrency, type OfferDTO } from "@/lib/api";
+import { TableSkeletonRows } from "./SkeletonRows";
 
 interface AuctionsWorkspaceProps {
   t: Dictionary;
@@ -10,17 +11,23 @@ interface AuctionsWorkspaceProps {
 
 export function AuctionsWorkspace({ t, initialItems }: AuctionsWorkspaceProps) {
   const [items, setItems] = useState<OfferDTO[]>(initialItems);
+  const [loading, setLoading] = useState<boolean>(initialItems.length === 0);
   const [nvmeOnly, setNvmeOnly] = useState(false);
   const [eccOnly, setEccOnly] = useState(false);
   const [q, setQ] = useState("");
 
   useEffect(() => {
-    fetch("/api/v1/auctions?limit=150")
+    const ctrl = new AbortController();
+    fetch("/api/v1/auctions?limit=150", { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: OfferDTO[] } | null) => {
-        if (d && Array.isArray(d.items)) setItems(d.items);
+        if (!ctrl.signal.aborted && d && Array.isArray(d.items)) setItems(d.items);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
+    return () => ctrl.abort();
   }, []);
 
   const needle = q.trim().toLowerCase();
@@ -72,7 +79,7 @@ export function AuctionsWorkspace({ t, initialItems }: AuctionsWorkspaceProps) {
             />
           </div>
           <span className="tag-badge tag-blue mono">
-            {filtered.length} {t.table.liveUnit}
+            {loading ? <span className="sk sk-pill" style={{ width: "52px", height: "13px" }} /> : `${filtered.length} ${t.table.liveUnit}`}
           </span>
         </div>
       </div>
@@ -91,7 +98,9 @@ export function AuctionsWorkspace({ t, initialItems }: AuctionsWorkspaceProps) {
               </tr>
             </thead>
             <tbody>
-              {filtered.length > 0 ? (
+              {loading ? (
+                <TableSkeletonRows rows={8} cols={6} hideCols={[2]} />
+              ) : filtered.length > 0 ? (
                 filtered.map((o) => {
                   const s = o.specs || {};
                   const secs = Number(s.reduce_next_s || 0);
