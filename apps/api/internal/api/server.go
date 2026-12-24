@@ -109,7 +109,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	mode := fmt.Sprintf("serial (max=%d, gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
 	meta, err := s.store.GetMeta(r.Context(), mode)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
@@ -119,7 +119,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 	events, err := s.store.GetRecentAlerts(r.Context(), "", "", "", nil, 12)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -221,7 +221,7 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 
 	items, total, err := s.store.QueryOffers(r.Context(), f)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
@@ -245,7 +245,7 @@ func (s *Server) handleOfferDetail(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "offer not found"})
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
@@ -261,7 +261,7 @@ func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "plan not found"})
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
@@ -272,7 +272,7 @@ func (s *Server) handleAuctions(w http.ResponseWriter, r *http.Request) {
 	limit := parseQueryInt(r.URL.Query().Get("limit"), 150)
 	items, err := s.store.GetAuctions(r.Context(), limit)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
@@ -284,7 +284,7 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 	limit := parseQueryInt(q.Get("limit"), 60)
 	items, err := s.store.GetRecentAlerts(r.Context(), q.Get("category"), q.Get("provider"), q.Get("region"), parseQueryFloatPtr(q.Get("max_usd")), limit)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
@@ -294,7 +294,7 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	providers, _, err := s.store.GetProvidersStatus(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
@@ -305,7 +305,7 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	providers, _, err := s.store.GetProvidersStatus(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	var found *model.ProviderStatus
@@ -321,7 +321,7 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	items, total, err := s.store.QueryOffers(r.Context(), db.OfferFilter{Provider: slug, Limit: 100})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
@@ -335,7 +335,7 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	providers, runs, err := s.store.GetProvidersStatus(r.Context())
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("X-Robots-Tag", "noindex")
@@ -356,7 +356,7 @@ func (s *Server) handleLatestSnapshot(w http.ResponseWriter, r *http.Request) {
 	mode := fmt.Sprintf("serial(max=%d,gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
 	meta, err := s.store.GetMeta(r.Context(), mode)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	byCat := map[string][]model.Offer{}
@@ -384,7 +384,7 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 	base := strings.TrimRight(s.cfg.PublicSiteURL, "/")
 	locales := []string{"", "/zh", "/ja", "/ko", "/es", "/de"}
 	staticPaths := []string{
-		"/", "/radar", "/auctions", "/alerts", "/providers", "/mcp",
+		"/", "/radar", "/auctions", "/alerts", "/providers", "/mcp-guide",
 		"/regions/us-west", "/regions/us-east", "/regions/eu", "/regions/jp", "/regions/sg", "/regions/hk",
 	}
 
@@ -422,16 +422,14 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) publicOrigin(r *http.Request) string {
 	base := strings.TrimRight(strings.TrimSpace(s.cfg.PublicSiteURL), "/")
-	if base != "" && !strings.Contains(base, "cloudtape.example.com") {
-		return base
-	}
 	host := strings.TrimSpace(r.Host)
-	if host != "" {
-		scheme := "http"
-		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-			scheme = "https"
-		}
-		return scheme + "://" + host
+	hostname := host
+	if h, _, ok := strings.Cut(host, ":"); ok && !strings.HasPrefix(host, "[") {
+		hostname = h
+	}
+	isLocal := hostname == "localhost" || hostname == "127.0.0.1" || hostname == "[::1]"
+	if isLocal && host != "" {
+		return "http://" + host
 	}
 	if base != "" {
 		return base
@@ -445,8 +443,15 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-func writeErr(w http.ResponseWriter, status int, err error) {
-	writeJSON(w, status, map[string]string{"error": err.Error()})
+func (s *Server) writeErr(w http.ResponseWriter, status int, err error) {
+	if s.logger != nil && err != nil {
+		s.logger.Error("http handler error", "status", status, "error", err)
+	}
+	msg := http.StatusText(status)
+	if status < 500 && err != nil {
+		msg = err.Error()
+	}
+	writeJSON(w, status, map[string]string{"error": msg})
 }
 
 func parseQueryInt(raw string, def int) int {

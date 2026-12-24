@@ -49,7 +49,7 @@ func (s *Server) mcpServerCard(origin string) map[string]any {
 		"title":       "CloudTape",
 		"version":     "1.0.0",
 		"description": "Read-only real-time price and stock radar across VPS, dedicated server auctions, AI GPU/API, global eSIM, and domains.",
-		"websiteUrl":  origin + "/mcp",
+		"websiteUrl":  origin + "/mcp-guide",
 		"remotes": []map[string]any{
 			{
 				"type":                      "streamable-http",

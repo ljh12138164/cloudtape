@@ -23,9 +23,32 @@ const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; num: string }> = [
   { key: "cloud", num: "04" },
 ];
 
-export function HomeShowcase({ samples, radarBase, planBase, labels }: HomeShowcaseProps) {
+export function HomeShowcase({ samples: initialSamples, radarBase, planBase, labels }: HomeShowcaseProps) {
+  const [samples, setSamples] = useState(initialSamples);
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+
+  // Live refresh on mount so static builds (e.g. Docker/CI without DB at build time) hydrate real offers
+  useEffect(() => {
+    const ctrl = new AbortController();
+    Promise.all(
+      CHANNELS.map((ch) =>
+        fetch(`/api/v1/offers?category=${ch.key}&stock=in_stock&sort=price_asc&limit=5`, { signal: ctrl.signal })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d: { items?: OfferDTO[] } | null) => [ch.key, d?.items || null] as const)
+          .catch(() => [ch.key, null] as const),
+      ),
+    ).then((results) => {
+      setSamples((prev) => {
+        const next = { ...prev };
+        for (const [k, list] of results) {
+          if (list && list.length > 0) next[k] = list;
+        }
+        return next;
+      });
+    });
+    return () => ctrl.abort();
+  }, []);
 
   useEffect(() => {
     if (paused) return;

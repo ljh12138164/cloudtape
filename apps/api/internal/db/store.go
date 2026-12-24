@@ -246,9 +246,6 @@ func (s *Store) ReconcileSnapshot(
 		if o.StockStatus == "" {
 			o.StockStatus = model.StockUnknown
 		}
-		if o.StockStatus == model.StockInStock || o.StockStatus == model.StockLowStock {
-			inStock++
-		}
 
 		// Compute normalized USD monthly equivalent if not already set
 		normUSD := o.NormalizedMonthlyUSD
@@ -270,13 +267,13 @@ func (s *Store) ReconcileSnapshot(
 			tags = []string{}
 		}
 
-		var lastInStock *time.Time
-		if o.StockStatus == model.StockInStock || o.StockStatus == model.StockLowStock {
-			lastInStock = &now
-		}
-
 		prev, exists := existing[o.OfferKey]
 		if !exists {
+			var lastInStock *time.Time
+			if o.StockStatus == model.StockInStock || o.StockStatus == model.StockLowStock {
+				inStock++
+				lastInStock = &now
+			}
 			var newID int64
 			err := tx.QueryRow(ctx, `
 				INSERT INTO offers (
@@ -341,6 +338,12 @@ func (s *Store) ReconcileSnapshot(
 			if eventType == "" {
 				eventType = "out_of_stock"
 			}
+		}
+
+		var lastInStock *time.Time
+		if effectiveStock == model.StockInStock || effectiveStock == model.StockLowStock {
+			inStock++
+			lastInStock = &now
 		}
 
 		var changeAt *time.Time

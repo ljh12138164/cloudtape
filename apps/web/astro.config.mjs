@@ -19,7 +19,7 @@ export default defineConfig({
         "/feed.atom": "http://127.0.0.1:8090",
         "/data": "http://127.0.0.1:8090",
         "/llms.txt": "http://127.0.0.1:8090",
-        "/mcp": "http://127.0.0.1:8090",
+        "^/mcp(?:/server-card)?$": "http://127.0.0.1:8090",
         "/sitemap.xml": "http://127.0.0.1:8090",
         "/health": "http://127.0.0.1:8090",
       },

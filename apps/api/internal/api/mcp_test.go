@@ -236,11 +236,11 @@ func TestRSSAtomLLMsAndSitemap(t *testing.T) {
 		t.Fatalf("unexpected /llms.txt response: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// sitemap.xml must include /radar and /mcp and must NOT expose /status
+	// sitemap.xml must include /radar and /mcp-guide and must NOT expose /status or raw POST /mcp
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "/radar") || !strings.Contains(body, "/mcp") || strings.Contains(body, "/status") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "/radar") || !strings.Contains(body, "/mcp-guide") || strings.Contains(body, "/status") || strings.Contains(body, "/mcp</loc>") {
 		t.Fatalf("unexpected /sitemap.xml response: %d %s", rec.Code, body)
 	}
 }

@@ -56,7 +56,7 @@ export default {
       method: request.method,
       headers: upstreamHeaders,
       body: request.method === "POST" ? await request.arrayBuffer() : undefined,
-      redirect: "follow",
+      redirect: "manual",
     });
 
     const outHeaders = new Headers();

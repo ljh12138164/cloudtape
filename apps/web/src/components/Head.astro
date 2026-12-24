@@ -35,7 +35,7 @@ const alternates = buildHreflangs(siteOrigin, strippedPath);
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 {jsonLd && (
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />
 )}
 <script is:inline>
   (() => {

@@ -82,7 +82,7 @@ func Load() (*Config, error) {
 		CORSAllowOrigin:   envStr("CORS_ALLOW_ORIGIN", "*"),
 		ProvidersFilePath: providersPath,
 		MigrationsDir:     migrationsDir,
-		FailedSnapshotDir: envStr("FAILED_SNAPSHOT_DIR", "../../data/failed-snapshots"),
+		FailedSnapshotDir: envStr("FAILED_SNAPSHOT_DIR", defaultFailedDir()),
 		SchedulerEnabled:  envBool("SCHEDULER_ENABLED", true),
 		MaxConcurrency:    maxInt(1, envInt("SCHEDULER_MAX_CONCURRENCY", 1)),
 		GapBetweenJobs:    time.Duration(maxInt(1, envInt("SCHEDULER_GAP_SECONDS", 3))) * time.Second,
@@ -155,6 +155,13 @@ func loadDotEnv(path string) {
 			_ = os.Setenv(k, v)
 		}
 	}
+}
+
+func defaultFailedDir() string {
+	if _, err := os.Stat("../../docker-compose.yml"); err == nil {
+		return "../../data/failed-snapshots"
+	}
+	return "data/failed-snapshots"
 }
 
 func findExisting(candidates ...string) string {

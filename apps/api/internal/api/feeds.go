@@ -180,7 +180,7 @@ type rssItem struct {
 func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 	entries, updated, meta, err := s.collectFeedEntries(r.Context(), r)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -222,12 +222,17 @@ func (s *Server) handleRSSFeed(w http.ResponseWriter, r *http.Request) {
 	_ = xml.NewEncoder(w).Encode(doc)
 }
 
+type atomAuthor struct {
+	Name string `xml:"name"`
+}
+
 type atomFeed struct {
 	XMLName  xml.Name    `xml:"http://www.w3.org/2005/Atom feed"`
 	Title    string      `xml:"title"`
 	Subtitle string      `xml:"subtitle"`
 	ID       string      `xml:"id"`
 	Updated  string      `xml:"updated"`
+	Author   atomAuthor  `xml:"author"`
 	Links    []atomLink  `xml:"link"`
 	Entries  []atomEntry `xml:"entry"`
 }
@@ -249,7 +254,7 @@ type atomEntry struct {
 func (s *Server) handleAtomFeed(w http.ResponseWriter, r *http.Request) {
 	entries, updated, meta, err := s.collectFeedEntries(r.Context(), r)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -264,6 +269,7 @@ func (s *Server) handleAtomFeed(w http.ResponseWriter, r *http.Request) {
 		Subtitle: meta.Description,
 		ID:       origin + "/atom.xml",
 		Updated:  updated.UTC().Format(time.RFC3339),
+		Author:   atomAuthor{Name: "CloudTape"},
 		Links: []atomLink{
 			{Href: origin + r.URL.RequestURI(), Rel: "self", Type: "application/atom+xml"},
 			{Href: siteLink, Rel: "alternate", Type: "text/html"},
@@ -307,7 +313,7 @@ func (s *Server) handleLLMsTxt(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(fmt.Sprintf("- [Dedicated Auctions](%s/auctions)\n", origin))
 	b.WriteString(fmt.Sprintf("- [Price Drops & Alerts](%s/alerts)\n", origin))
 	b.WriteString(fmt.Sprintf("- [Providers Directory](%s/providers)\n", origin))
-	b.WriteString(fmt.Sprintf("- [MCP Guide](%s/mcp)\n\n", origin))
+	b.WriteString(fmt.Sprintf("- [MCP Guide](%s/mcp-guide)\n\n", origin))
 
 	b.WriteString("## Machine-Readable Endpoints\n")
 	b.WriteString(fmt.Sprintf("- MCP Streamable HTTP: `%s/mcp` (read-only, no API key required)\n", origin))

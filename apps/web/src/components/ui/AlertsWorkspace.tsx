@@ -81,9 +81,11 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
     const map: Record<string, string> = {
       price_drop: t.events.price_drop,
       price_up: t.events.price_up,
+      price_rise: t.events.price_up,
       restock: t.events.restock,
       new: t.events.new,
       out_of_stock: t.events.out_of_stock,
+      removed: t.events.out_of_stock,
     };
     return map[kind] || kind.toUpperCase();
   };

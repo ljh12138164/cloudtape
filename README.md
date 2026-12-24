@@ -42,7 +42,7 @@ pnpm build   # Go binary + 168-page static Astro dist
 ```
 
 ## Endpoints
-- **Web**: `/` (Homepage), `/radar` (Full filter radar), `/auctions`, `/alerts` (RSS/Atom builder), `/providers`, `/regions/:region`, `/mcp` (MCP setup guide) — prefixed by `/zh`, `/ja`, `/ko`, `/es`, `/de` with automatic browser language detection.
+- **Web**: `/` (Homepage), `/radar` (Full filter radar), `/auctions`, `/alerts` (RSS/Atom builder), `/providers`, `/regions/:region`, `/mcp-guide` (MCP setup guide) — prefixed by `/zh`, `/ja`, `/ko`, `/es`, `/de` with automatic browser language detection.
 - **Feeds & GEO**: `/rss.xml`, `/atom.xml`, `/feed.atom`, `/llms.txt`, `/data/latest.json`, `/sitemap.xml`.
 - **MCP (Streamable HTTP, read-only, no key)**: `POST /mcp`, `GET /mcp/server-card`.
 

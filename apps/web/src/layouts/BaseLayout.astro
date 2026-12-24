@@ -41,6 +41,9 @@ function formatDeltaLabel(delta: string) {
   if (up === "IN_STOCK" || up.includes("IN STOCK")) return `${t.tape.inStock} ▲`;
   if (up.includes("RESTOCK")) return `${t.tape.restock} ▲`;
   if (up.includes("NEW")) return `${t.tape.newListing} ▲`;
+  if (up.includes("OUT_OF_STOCK")) return `${t.table.outOfStock} ▼`;
+  if (up.includes("PRICE_DROP")) return `${t.events.price_drop} ▼`;
+  if (up.includes("PRICE_RISE")) return `${t.events.price_up} ▲`;
   return delta;
 }
 ---
@@ -71,7 +74,7 @@ function formatDeltaLabel(delta: string) {
           <a class:list={["nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
           <a class:list={["nav-link", activeNav === "providers" && "active"]} href={localizePath("/providers", locale)}>{t.nav.providers}</a>
           <a class:list={["nav-link", activeNav === "regions" && "active"]} href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
-          <a class:list={["nav-link", activeNav === "mcp" && "active"]} href={localizePath("/mcp", locale)}>{t.nav.mcp}</a>
+          <a class:list={["nav-link", activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>{t.nav.mcp}</a>
         </nav>
 
         <HeaderControls
@@ -144,7 +147,7 @@ function formatDeltaLabel(delta: string) {
         <div class="footer-links">
           <a href={feedHref("rss", locale)} target="_blank" rel="noopener">{t.pages.footerRss}</a>
           <a href={feedHref("atom", locale)} target="_blank" rel="noopener">{t.pages.footerAtom}</a>
-          <a href={localizePath("/mcp", locale)}>{t.pages.footerMcp}</a>
+          <a href={localizePath("/mcp-guide", locale)}>{t.pages.footerMcp}</a>
           <a href="/llms.txt" target="_blank" rel="noopener">{t.pages.footerLlms}</a>
           <a href="/data/latest.json" target="_blank" rel="noopener">{t.pages.footerJson}</a>
           <a href="/sitemap.xml" target="_blank" rel="noopener">{t.pages.footerSitemap}</a>
@@ -152,7 +155,7 @@ function formatDeltaLabel(delta: string) {
       </div>
     </footer>
 
-    <script is:inline define:vars={{ tapeCopy: t.tape }}>
+    <script is:inline define:vars={{ tapeCopy: t.tape, eventCopy: t.events, outLabel: t.table.outOfStock }}>
       (() => {
         const pauseBtn = document.getElementById("ct-tape-pause");
         const track = document.getElementById("ct-tape-track");
@@ -168,6 +171,9 @@ function formatDeltaLabel(delta: string) {
           if (up === "IN_STOCK" || up.includes("IN STOCK")) return `${tapeCopy.inStock} ▲`;
           if (up.includes("RESTOCK")) return `${tapeCopy.restock} ▲`;
           if (up.includes("NEW")) return `${tapeCopy.newListing} ▲`;
+          if (up.includes("OUT_OF_STOCK")) return `${outLabel} ▼`;
+          if (up.includes("PRICE_DROP")) return `${eventCopy.price_drop} ▼`;
+          if (up.includes("PRICE_RISE")) return `${eventCopy.price_up} ▲`;
           return raw;
         };
 

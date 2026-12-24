@@ -1,14 +1,16 @@
 FROM node:22-alpine AS builder
 WORKDIR /workspace
 RUN corepack enable
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY .npmrc package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/relay/package.json apps/relay/package.json
 COPY apps/web/package.json apps/web/package.json
 RUN pnpm --filter @cloudtape/web install --frozen-lockfile
 COPY apps/web apps/web
-ARG PUBLIC_API_BASE=""
 ARG PUBLIC_SITE_URL="https://cloudtape.example.com"
-ENV PUBLIC_API_BASE=$PUBLIC_API_BASE
+ARG BUILD_API_BASE="http://127.0.0.1:8090"
 ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL
+ENV BUILD_API_BASE=$BUILD_API_BASE
 RUN pnpm --filter @cloudtape/web build
 
 FROM nginx:1.27-alpine

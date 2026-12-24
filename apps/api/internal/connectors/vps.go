@@ -186,7 +186,10 @@ func (c *HetznerDedicatedConnector) Fetch(ctx context.Context, src config.Source
 		if len(m) < 3 {
 			continue
 		}
-		modelName, pageURL := m[1], m[2]
+		modelName, pageURL := m[1], strings.TrimSpace(m[2])
+		if !strings.HasPrefix(pageURL, "https://") && !strings.HasPrefix(pageURL, "http://") {
+			pageURL = src.WebsiteURL
+		}
 		cpu := strings.TrimSpace(cols[1])
 		ramStr := strings.TrimSpace(cols[2])
 		storage := strings.TrimSpace(cols[3])

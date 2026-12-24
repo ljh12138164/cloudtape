@@ -72,6 +72,16 @@ const jsonLd = {
   },
 };
 
+const evMap: Record<string, string> = {
+  price_drop: t.events.price_drop,
+  price_up: t.events.price_up,
+  price_rise: t.events.price_up,
+  restock: t.events.restock,
+  new: t.events.new,
+  out_of_stock: t.events.out_of_stock,
+  removed: t.events.out_of_stock,
+};
+
 const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; code: string }> = [
   { key: "vps", code: "01" },
   { key: "ai", code: "02" },
@@ -112,26 +122,26 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; code: string }>
         <a class="btn-ghost btn-lg" href={localizePath("/auctions", locale)}>
           {t.home.ctaAuctions}
         </a>
-        <a class="btn-ghost btn-lg" href={localizePath("/mcp", locale)}>
+        <a class="btn-ghost btn-lg" href={localizePath("/mcp-guide", locale)}>
           {t.home.ctaMcp}
         </a>
       </div>
 
       <div class="hero-stats">
         <div class="hero-stat-cell">
-          <span class="hero-stat-val">{meta.total_offers.toLocaleString()}</span>
+          <span class="hero-stat-val" id="home-kpi-total">{meta.total_offers.toLocaleString()}</span>
           <span class="hero-stat-lbl">{t.home.statOffers}</span>
         </div>
         <div class="hero-stat-cell">
-          <span class="hero-stat-val">{meta.in_stock_offers.toLocaleString()}</span>
+          <span class="hero-stat-val" id="home-kpi-instock">{meta.in_stock_offers.toLocaleString()}</span>
           <span class="hero-stat-lbl">{t.home.statInStock}</span>
         </div>
         <div class="hero-stat-cell">
-          <span class="hero-stat-val">{totalProviders}</span>
+          <span class="hero-stat-val" id="home-kpi-sources">{totalProviders}</span>
           <span class="hero-stat-lbl">{t.home.statSources}</span>
         </div>
         <div class="hero-stat-cell">
-          <span class="hero-stat-val">{meta.live_auctions.toLocaleString()}</span>
+          <span class="hero-stat-val" id="home-kpi-auctions">{meta.live_auctions.toLocaleString()}</span>
           <span class="hero-stat-lbl">{t.home.statAuctions}</span>
         </div>
       </div>
@@ -244,8 +254,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; code: string }>
                   : ev.event_type === "restock" || ev.event_type === "new"
                   ? "tag-restock"
                   : "";
-              const evLabel =
-                t.events[ev.event_type as keyof typeof t.events] || String(ev.event_type || "").toUpperCase();
+              const evLabel = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
               return (
                 <a class="showcase-row" href={ev.source_url} target="_blank" rel="noopener">
                   <div style="min-width:0;">
@@ -308,8 +317,25 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; code: string }>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <a class="btn-ghost" href={localizePath("/alerts", locale)}>{t.home.connectRss}</a>
-        <a class="btn-primary" href={localizePath("/mcp", locale)}>{t.home.connectMcp} →</a>
+        <a class="btn-primary" href={localizePath("/mcp-guide", locale)}>{t.home.connectMcp} →</a>
       </div>
     </div>
   </section>
+
+  <script is:inline>
+    (() => {
+      fetch("/api/v1/meta")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((m) => {
+          if (!m || typeof m.total_offers !== "number") return;
+          const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.textContent = Number(v).toLocaleString(); };
+          set("home-kpi-total", m.total_offers);
+          set("home-kpi-instock", m.in_stock_offers);
+          set("home-kpi-auctions", m.live_auctions);
+          const provs = (m.categories || []).reduce((acc, c) => acc + (c.providers || 0), 0);
+          if (provs > 0) set("home-kpi-sources", provs);
+        })
+        .catch(() => {});
+    })();
+  </script>
 </BaseLayout>
