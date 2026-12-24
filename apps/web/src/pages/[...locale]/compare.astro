@@ -1,0 +1,30 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { CompareWorkspace } from "@/components/ui/CompareWorkspace";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/compare"
+  activeNav="compare"
+  title={`${t.compare.title} — ${t.brand}`}
+  description={t.compare.desc}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{t.compare.title}</h1>
+      <p class="page-desc">{t.compare.desc}</p>
+    </div>
+  </div>
+
+  <CompareWorkspace client:load locale={locale} t={t} />
+</BaseLayout>

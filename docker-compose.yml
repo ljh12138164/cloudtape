@@ -60,7 +60,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://cloudtape.example.com}
+        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://cloud.ljhboard.cn}
     image: cloudtape-web:local
     profiles: ["app"]
     restart: unless-stopped

@@ -45,7 +45,8 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-cloudtape}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-cloudtape}?sslmode=disable
       APP_ADDR: ":8090"
-      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://cloudtape.ljhboard.cn}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://cloud.ljhboard.cn}
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       SCHEDULER_MAX_CONCURRENCY: ${SCHEDULER_MAX_CONCURRENCY:-1}
       SCHEDULER_GAP_SECONDS: ${SCHEDULER_GAP_SECONDS:-3}
     ports:

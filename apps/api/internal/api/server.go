@@ -23,6 +23,7 @@ type ReadStore interface {
 	Ping(ctx context.Context) error
 	GetMeta(ctx context.Context, schedulerMode string) (*model.MetaResponse, error)
 	QueryOffers(ctx context.Context, f db.OfferFilter) ([]model.Offer, int, error)
+	GetOffersByIDs(ctx context.Context, ids []int64) ([]model.Offer, error)
 	GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error)
 	GetOfferByProviderSlug(ctx context.Context, provider, slug string) (*model.Offer, []model.OfferHistory, error)
 	GetAuctions(ctx context.Context, limit int) ([]model.Offer, error)
@@ -69,6 +70,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/tape", s.handleTape)
 	s.mux.HandleFunc("GET /api/v1/offers", s.handleOffers)
 	s.mux.HandleFunc("GET /api/v1/offers/{id}", s.handleOfferDetail)
+	s.mux.HandleFunc("GET /api/v1/compare", s.handleCompare)
 	s.mux.HandleFunc("GET /api/v1/plans/{provider}/{slug}", s.handlePlanDetail)
 	s.mux.HandleFunc("GET /api/v1/auctions", s.handleAuctions)
 	s.mux.HandleFunc("GET /api/v1/alerts", s.handleAlerts)
@@ -82,10 +84,18 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /atom.xml", s.handleAtomFeed)
 	s.mux.HandleFunc("GET /feed.atom", s.handleAtomFeed)
 
-	// Public snapshots, GEO index & sitemap
+	// Public snapshots, GEO index, IndexNow & multilingual sitemaps
 	s.mux.HandleFunc("GET /data/latest.json", s.handleLatestSnapshot)
 	s.mux.HandleFunc("GET /llms.txt", s.handleLLMsTxt)
-	s.mux.HandleFunc("GET /sitemap.xml", s.handleSitemap)
+	s.mux.HandleFunc("GET /llms-full.txt", s.handleLLMsFullTxt)
+	s.mux.HandleFunc("GET /indexnow-key.txt", s.handleIndexNowKey)
+	s.mux.HandleFunc("GET /sitemap.xml", s.handleSitemapIndex)
+	for _, loc := range []string{"en", "zh", "ja", "ko", "es", "de"} {
+		localeCode := loc
+		s.mux.HandleFunc("GET /sitemap-"+localeCode+".xml", func(w http.ResponseWriter, r *http.Request) {
+			s.handleLocaleSitemap(w, r, localeCode)
+		})
+	}
 
 	// Read-only Streamable HTTP MCP server & Server Card
 	s.mux.HandleFunc("/mcp", s.handleMCP)
@@ -380,11 +390,94 @@ func (s *Server) handleLatestSnapshot(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
-	base := strings.TrimRight(s.cfg.PublicSiteURL, "/")
-	locales := []string{"", "/zh", "/ja", "/ko", "/es", "/de"}
+func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
+	raw := strings.TrimSpace(r.URL.Query().Get("ids"))
+	if raw == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []model.Offer{}, "missing_ids": []int64{}})
+		return
+	}
+	parts := strings.Split(raw, ",")
+	ids := make([]int64, 0, 4)
+	seen := map[int64]bool{}
+	for _, p := range parts {
+		id, err := strconv.ParseInt(strings.TrimSpace(p), 10, 64)
+		if err != nil || id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+		if len(ids) >= 4 {
+			break
+		}
+	}
+	if len(ids) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid offer ids"})
+		return
+	}
+	items, err := s.store.GetOffersByIDs(r.Context(), ids)
+	if err != nil {
+		s.writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	found := map[int64]bool{}
+	for _, it := range items {
+		found[it.ID] = true
+	}
+	missing := []int64{}
+	for _, id := range ids {
+		if !found[id] {
+			missing = append(missing, id)
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "missing_ids": missing})
+}
+
+func (s *Server) handleIndexNowKey(w http.ResponseWriter, r *http.Request) {
+	key := strings.TrimSpace(s.cfg.IndexNowKey)
+	if key == "" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write([]byte(key + "\n"))
+}
+
+var canonicalCollectionSlugs = []string{
+	"budget-vps-under-5",
+	"japan-singapore-vps",
+	"nvme-ecc-auctions",
+	"low-cost-llm-apis",
+	"spot-gpu-under-1",
+	"asia-travel-esim",
+}
+
+func (s *Server) handleSitemapIndex(w http.ResponseWriter, r *http.Request) {
+	base := strings.TrimRight(s.publicOrigin(r), "/")
+	nowStr := time.Now().UTC().Format("2006-01-02")
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	for _, loc := range []string{"en", "zh", "ja", "ko", "es", "de"} {
+		b.WriteString(fmt.Sprintf("  <sitemap><loc>%s/sitemap-%s.xml</loc><lastmod>%s</lastmod></sitemap>\n", base, loc, nowStr))
+	}
+	b.WriteString(`</sitemapindex>`)
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, locale string) {
+	base := strings.TrimRight(s.publicOrigin(r), "/")
+	prefix := ""
+	if locale != "en" {
+		prefix = "/" + locale
+	}
 	staticPaths := []string{
-		"/", "/radar", "/auctions", "/alerts", "/providers", "/mcp-guide",
+		"/", "/radar", "/auctions", "/alerts", "/providers",
+		"/collections", "/compare", "/about", "/mcp-guide",
 		"/regions/us-west", "/regions/us-east", "/regions/eu", "/regions/jp", "/regions/sg", "/regions/hk",
 	}
 
@@ -393,14 +486,15 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
 	nowStr := time.Now().UTC().Format("2006-01-02")
 
-	for _, loc := range locales {
-		for _, p := range staticPaths {
-			full := base + loc + p
-			if p == "/" && loc != "" {
-				full = base + loc + "/"
-			}
-			b.WriteString(fmt.Sprintf("  <url><loc>%s</loc><lastmod>%s</lastmod></url>\n", full, nowStr))
+	for _, p := range staticPaths {
+		full := base + prefix + p
+		if p == "/" && prefix != "" {
+			full = base + prefix + "/"
 		}
+		b.WriteString(fmt.Sprintf("  <url><loc>%s</loc><lastmod>%s</lastmod></url>\n", full, nowStr))
+	}
+	for _, slug := range canonicalCollectionSlugs {
+		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/collections/%s</loc><lastmod>%s</lastmod></url>\n", base, prefix, slug, nowStr))
 	}
 
 	providers, _, _ := s.store.GetProvidersStatus(r.Context())
@@ -408,9 +502,7 @@ func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
 		if !pr.Enabled {
 			continue
 		}
-		for _, loc := range locales {
-			b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s</loc><lastmod>%s</lastmod></url>\n", base, loc, pr.Slug, nowStr))
-		}
+		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s</loc><lastmod>%s</lastmod></url>\n", base, prefix, pr.Slug, nowStr))
 	}
 
 	b.WriteString(`</urlset>`)

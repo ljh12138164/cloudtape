@@ -10,6 +10,7 @@ import "@fontsource/jetbrains-mono/700.css";
 import "@/styles/swiss-tape.css";
 
 import Head from "@/components/Head.astro";
+import { CompareBar } from "@/components/ui/CompareBar";
 import { HeaderControls } from "@/components/ui/HeaderControls";
 import { DICT } from "@/i18n/dict";
 import {
@@ -23,13 +24,15 @@ import { fetchBuildJSON } from "@/lib/api";
 interface Props {
   locale: SupportedLocale;
   strippedPath: string;
-  activeNav: "home" | "radar" | "auctions" | "alerts" | "providers" | "regions" | "mcp";
+  activeNav: "home" | "radar" | "auctions" | "collections" | "compare" | "alerts" | "providers" | "regions" | "mcp" | "about";
   title: string;
   description: string;
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
+  noindex?: boolean;
+  disableAutoLang?: boolean;
 }
 
-const { locale, strippedPath, activeNav, title, description, jsonLd } = Astro.props;
+const { locale, strippedPath, activeNav, title, description, jsonLd, noindex = false, disableAutoLang = false } = Astro.props;
 const t = DICT[locale];
 const locCfg = LOCALE_CONFIGS[locale];
 
@@ -48,7 +51,7 @@ function formatDeltaLabel(delta: string) {
 }
 ---
 <!doctype html>
-<html lang={locCfg.htmlLang} data-locale={locale}>
+<html lang={locCfg.htmlLang} data-locale={locale} data-no-autolang={disableAutoLang ? "true" : undefined}>
   <head>
     <Head
       locale={locale}
@@ -56,6 +59,7 @@ function formatDeltaLabel(delta: string) {
       title={title}
       description={description}
       jsonLd={jsonLd}
+      noindex={noindex}
     />
   </head>
   <body>
@@ -71,6 +75,8 @@ function formatDeltaLabel(delta: string) {
           <a class:list={["nav-link", activeNav === "home" && "active"]} href={localizePath("/", locale)}>{t.nav.home}</a>
           <a class:list={["nav-link", activeNav === "radar" && "active"]} href={localizePath("/radar", locale)}>{t.nav.radar}</a>
           <a class:list={["nav-link", activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
+          <a class:list={["nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
+          <a class:list={["nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
           <a class:list={["nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
           <a class:list={["nav-link", activeNav === "providers" && "active"]} href={localizePath("/providers", locale)}>{t.nav.providers}</a>
           <a class:list={["nav-link", activeNav === "regions" && "active"]} href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
@@ -82,6 +88,7 @@ function formatDeltaLabel(delta: string) {
           locale={locale}
           strippedPath={strippedPath}
           labels={{
+            searchShortcut: t.nav.searchShortcut,
             langLabel: t.nav.langLabel,
             langMenuAria: t.nav.langMenuAria,
             themeAria: t.nav.themeAria,
@@ -89,6 +96,15 @@ function formatDeltaLabel(delta: string) {
             themeSystem: t.nav.themeSystem,
             themeDark: t.nav.themeDark,
             rss: t.nav.rss,
+            search: {
+              ...t.search,
+              navRadar: t.nav.radar,
+              navAuctions: t.nav.auctions,
+              navCollections: t.nav.collections,
+              navCompare: t.nav.compare,
+              navAlerts: t.nav.alerts,
+              navMcp: t.nav.mcp,
+            },
           }}
         />
       </div>
@@ -145,15 +161,27 @@ function formatDeltaLabel(delta: string) {
       <div class="footer-inner">
         <span>{t.pages.disclaimer}</span>
         <div class="footer-links">
+          <a href={localizePath("/about", locale)}>{t.pages.footerAbout}</a>
           <a href={feedHref("rss", locale)} target="_blank" rel="noopener">{t.pages.footerRss}</a>
           <a href={feedHref("atom", locale)} target="_blank" rel="noopener">{t.pages.footerAtom}</a>
           <a href={localizePath("/mcp-guide", locale)}>{t.pages.footerMcp}</a>
           <a href="/llms.txt" target="_blank" rel="noopener">{t.pages.footerLlms}</a>
+          <a href={locale === "en" ? "/llms-full.txt" : `/llms-full.txt?lang=${locale}`} target="_blank" rel="noopener">{t.pages.footerLlmsFull}</a>
           <a href="/data/latest.json" target="_blank" rel="noopener">{t.pages.footerJson}</a>
           <a href="/sitemap.xml" target="_blank" rel="noopener">{t.pages.footerSitemap}</a>
         </div>
       </div>
     </footer>
+
+    <CompareBar
+      client:load
+      locale={locale}
+      labels={{
+        barCount: t.compare.barCount,
+        barCompare: t.compare.barCompare,
+        barClear: t.compare.barClear,
+      }}
+    />
 
     <script is:inline define:vars={{ tapeCopy: t.tape, eventCopy: t.events, outLabel: t.table.outOfStock }}>
       (() => {

@@ -1,0 +1,47 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+
+const sections = [
+  { code: "01", title: t.about.sec1Title, body: t.about.sec1Body },
+  { code: "02", title: t.about.sec2Title, body: t.about.sec2Body },
+  { code: "03", title: t.about.sec3Title, body: t.about.sec3Body },
+  { code: "04", title: t.about.sec4Title, body: t.about.sec4Body },
+];
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/about"
+  activeNav="about"
+  title={`${t.about.title} — ${t.brand}`}
+  description={t.about.intro}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{t.about.title}</h1>
+      <p class="page-desc">{t.about.intro}</p>
+    </div>
+    <a class="btn-primary btn-compact" href={localizePath("/radar", locale)}>
+      {t.about.backRadar} →
+    </a>
+  </div>
+
+  <div class="about-grid">
+    {sections.map((s) => (
+      <article class="principle-card" style="border:1px solid var(--border);">
+        <span class="principle-code">{s.code}</span>
+        <h2 class="principle-title">{s.title}</h2>
+        <p class="principle-desc">{s.body}</p>
+      </article>
+    ))}
+  </div>
+</BaseLayout>

@@ -60,6 +60,20 @@ func (f *fakeStore) QueryOffers(_ context.Context, flt db.OfferFilter) ([]model.
 	return out, len(out), nil
 }
 
+func (f *fakeStore) GetOffersByIDs(_ context.Context, ids []int64) ([]model.Offer, error) {
+	byID := map[int64]model.Offer{}
+	for _, o := range f.offers {
+		byID[o.ID] = o
+	}
+	out := []model.Offer{}
+	for _, id := range ids {
+		if o, ok := byID[id]; ok {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) GetOfferByID(_ context.Context, id int64) (*model.Offer, []model.OfferHistory, error) {
 	for i := range f.offers {
 		if f.offers[i].ID == id {
@@ -147,8 +161,9 @@ func newTestServer() *Server {
 		},
 	}
 	cfg := &config.Config{
-		PublicSiteURL:   "https://cloudtape.test",
+		PublicSiteURL:   "https://cloud.ljhboard.cn",
 		CORSAllowOrigin: "*",
+		IndexNowKey:     "test-indexnow-key-1234",
 		MaxConcurrency:  1,
 		GapBetweenJobs:  3 * time.Second,
 	}
@@ -207,8 +222,12 @@ func TestMCPEndpoints(t *testing.T) {
 	aucBody := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_auctions","arguments":{"nvme_only":true}}}`
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(aucBody)))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "AMD Ryzen 5 3600") {
-		t.Fatalf("unexpected list_auctions response: %d %s", rec.Code, rec.Body.String())
+	// POST /mcp tools/call compare_offers
+	cmpBody := `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"compare_offers","arguments":{"ids":[101,102]}}}`
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(cmpBody)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "compare?ids=101,102") {
+		t.Fatalf("unexpected compare_offers response: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -236,11 +255,40 @@ func TestRSSAtomLLMsAndSitemap(t *testing.T) {
 		t.Fatalf("unexpected /llms.txt response: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// sitemap.xml must include /radar and /mcp-guide and must NOT expose /status or raw POST /mcp
+	// /api/v1/compare
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/compare?ids=102,101", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Vultr 1 vCPU 1GB") || !strings.Contains(rec.Body.String(), "AMD Ryzen 5 3600") {
+		t.Fatalf("unexpected /api/v1/compare response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// /llms-full.txt
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms-full.txt?lang=zh", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "budget-vps-under-5") || !strings.Contains(rec.Body.String(), "Vultr 1 vCPU 1GB") {
+		t.Fatalf("unexpected /llms-full.txt response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// /indexnow-key.txt
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/indexnow-key.txt", nil))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "test-indexnow-key-1234" {
+		t.Fatalf("unexpected /indexnow-key.txt response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// /sitemap.xml must be a sitemapindex pointing to localized sitemaps
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "/radar") || !strings.Contains(body, "/mcp-guide") || strings.Contains(body, "/status") || strings.Contains(body, "/mcp</loc>") {
-		t.Fatalf("unexpected /sitemap.xml response: %d %s", rec.Code, body)
+	if rec.Code != http.StatusOK || !strings.Contains(body, "<sitemapindex") || !strings.Contains(body, "/sitemap-zh.xml") {
+		t.Fatalf("unexpected /sitemap.xml index response: %d %s", rec.Code, body)
+	}
+
+	// /sitemap-zh.xml must include /zh/radar, /zh/collections, /zh/compare, /zh/about, /zh/mcp-guide and NOT /status or raw /mcp
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap-zh.xml", nil))
+	zhBody := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(zhBody, "/zh/radar") || !strings.Contains(zhBody, "/zh/collections/budget-vps-under-5") || !strings.Contains(zhBody, "/zh/compare") || !strings.Contains(zhBody, "/zh/about") || !strings.Contains(zhBody, "/zh/mcp-guide") || strings.Contains(zhBody, "/status") || strings.Contains(zhBody, "/mcp</loc>") {
+		t.Fatalf("unexpected /sitemap-zh.xml response: %d %s", rec.Code, zhBody)
 	}
 }

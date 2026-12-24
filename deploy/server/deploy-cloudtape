@@ -5,7 +5,7 @@ STACK=/opt/stacks/cloudtape
 WEB_ROOT=/var/www/cloudtape
 NGINX_BIN=/www/server/nginx/sbin/nginx
 NGINX_CONF=/www/server/nginx/conf/nginx.conf
-NGINX_SITE_CONF=/www/server/panel/vhost/nginx/cloudtape.ljhboard.cn.conf
+NGINX_SITE_CONF=/www/server/panel/vhost/nginx/cloud.ljhboard.cn.conf
 TAG=${1:-}
 
 if [[ $# -ne 1 || ! "$TAG" =~ ^sha-[0-9a-f]{40}$ ]]; then
@@ -32,7 +32,7 @@ FILES=(
   deploy/server/deploy-cloudtape
   deploy/server/cloudtape-deploy-gate
   deploy/server/cloudtape-deploy.sudoers
-  deploy/server/cloudtape.ljhboard.cn.conf
+  deploy/server/cloud.ljhboard.cn.conf
 )
 
 # Consume the SSH stream once. Never use archive paths before checking the allowlist.
@@ -229,8 +229,8 @@ mv -Tf "$WEB_ROOT/current.next" "$WEB_ROOT/current"
 
 exec 8>/run/lock/ljhboard-nginx.lock
 flock -w 30 8
-if [[ ! -f "$NGINX_SITE_CONF" ]] || ! cmp -s "$TEMP/deploy/server/cloudtape.ljhboard.cn.conf" "$NGINX_SITE_CONF"; then
-  install -m 644 "$TEMP/deploy/server/cloudtape.ljhboard.cn.conf" "$NGINX_SITE_CONF"
+if [[ ! -f "$NGINX_SITE_CONF" ]] || ! cmp -s "$TEMP/deploy/server/cloud.ljhboard.cn.conf" "$NGINX_SITE_CONF"; then
+  install -m 644 "$TEMP/deploy/server/cloud.ljhboard.cn.conf" "$NGINX_SITE_CONF"
   reload_nginx
 else
   "$NGINX_BIN" -t -c "$NGINX_CONF"

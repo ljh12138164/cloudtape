@@ -311,17 +311,92 @@ func (s *Server) handleLLMsTxt(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(fmt.Sprintf("- [Home](%s/)\n", origin))
 	b.WriteString(fmt.Sprintf("- [Live Radar](%s/radar)\n", origin))
 	b.WriteString(fmt.Sprintf("- [Dedicated Auctions](%s/auctions)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Curated Collections](%s/collections)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Side-by-Side Compare](%s/compare)\n", origin))
 	b.WriteString(fmt.Sprintf("- [Price Drops & Alerts](%s/alerts)\n", origin))
 	b.WriteString(fmt.Sprintf("- [Providers Directory](%s/providers)\n", origin))
+	b.WriteString(fmt.Sprintf("- [About & Methodology](%s/about)\n", origin))
 	b.WriteString(fmt.Sprintf("- [MCP Guide](%s/mcp-guide)\n\n", origin))
 
 	b.WriteString("## Machine-Readable Endpoints\n")
+	b.WriteString(fmt.Sprintf("- Full Catalog Index: %s/llms-full.txt (supports ?lang=en|zh|ja|ko|es|de)\n", origin))
 	b.WriteString(fmt.Sprintf("- MCP Streamable HTTP: `%s/mcp` (read-only, no API key required)\n", origin))
 	b.WriteString(fmt.Sprintf("- MCP Server Card: %s/mcp/server-card\n", origin))
 	b.WriteString(fmt.Sprintf("- RSS 2.0 Feed: %s/rss.xml (supports ?category=&region=&provider=&max_usd=&lang=)\n", origin))
 	b.WriteString(fmt.Sprintf("- Atom 1.0 Feed: %s/atom.xml (alias: /feed.atom)\n", origin))
 	b.WriteString(fmt.Sprintf("- Latest JSON Snapshot: %s/data/latest.json\n", origin))
-	b.WriteString(fmt.Sprintf("- Sitemap: %s/sitemap.xml\n", origin))
+	b.WriteString(fmt.Sprintf("- Sitemap Index: %s/sitemap.xml\n", origin))
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func (s *Server) handleLLMsFullTxt(w http.ResponseWriter, r *http.Request) {
+	origin := s.publicOrigin(r)
+	lang := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("lang")))
+	metaInfo, ok := feedLocaleMeta[lang]
+	if !ok {
+		lang = "en"
+		metaInfo = feedLocaleMeta["en"]
+	}
+	prefix := metaInfo.SitePrefix
+
+	mode := fmt.Sprintf("serial (max=%d, gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
+	summary, _ := s.store.GetMeta(r.Context(), mode)
+	providers, _, _ := s.store.GetProvidersStatus(r.Context())
+
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("# %s (Full Index)\n\n", metaInfo.Title))
+	b.WriteString(fmt.Sprintf("> %s Summary guide: %s/llms.txt\n\n", metaInfo.Description, origin))
+	if summary != nil {
+		b.WriteString(fmt.Sprintf("- Total tracked: %d | Verified in stock: %d | Live auctions: %d\n\n", summary.TotalOffers, summary.InStockOffers, summary.LiveAuctions))
+	}
+
+	b.WriteString("## Curated Collections\n")
+	for _, slug := range canonicalCollectionSlugs {
+		b.WriteString(fmt.Sprintf("- %s%s/collections/%s\n", origin, prefix, slug))
+	}
+	b.WriteString("\n## Providers\n")
+	for _, p := range providers {
+		if !p.Enabled {
+			continue
+		}
+		b.WriteString(fmt.Sprintf("- [%s](%s%s/providers/%s) (%s, %d/%d in stock) — %s\n", p.Name, origin, prefix, p.Slug, p.Category, p.InStockCount, p.ActiveCount, p.WebsiteURL))
+	}
+
+	categories := []struct {
+		key   string
+		title string
+	}{
+		{"vps", "VPS & Dedicated (Lowest In-Stock)"},
+		{"ai", "AI GPU & LLM API (Lowest In-Stock)"},
+		{"esim", "Global eSIM (Lowest In-Stock)"},
+		{"cloud", "Domains & Cloud Infra (Lowest In-Stock)"},
+	}
+	for _, cat := range categories {
+		offers, _, err := s.store.QueryOffers(r.Context(), db.OfferFilter{
+			Category: cat.key,
+			Stock:    "in_stock",
+			Sort:     "price_asc",
+			Limit:    25,
+		})
+		if err != nil || len(offers) == 0 {
+			continue
+		}
+		b.WriteString(fmt.Sprintf("\n## %s\n", cat.title))
+		for _, o := range offers {
+			loc := o.Datacenter
+			if loc == "" {
+				loc = strings.ToUpper(o.Region)
+			}
+			link := o.SourceURL
+			if !o.IsEphemeral {
+				link = fmt.Sprintf("%s%s/plan?id=%d", origin, prefix, o.ID)
+			}
+			b.WriteString(fmt.Sprintf("- [%s](%s) — %s | %s | %s %.4g (%s) | Official: %s\n", o.Title, link, o.ProviderName, loc, o.Currency, o.PriceAmount, o.BillingCycle, o.SourceURL))
+		}
+	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=300")

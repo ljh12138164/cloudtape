@@ -1,0 +1,36 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { DICT } from "@/i18n/dict";
+
+const t = DICT.en;
+---
+
+<BaseLayout
+  locale="en"
+  strippedPath="/404"
+  activeNav="home"
+  title={`404 · ${t.notFound.title} — ${t.brand}`}
+  description={t.notFound.desc}
+  noindex={true}
+  disableAutoLang={true}
+>
+  <section class="panel-box" style="max-width:640px;margin:48px auto;padding:36px 28px;display:flex;flex-direction:column;gap:14px;align-items:flex-start;">
+    <span class="tag-badge tag-blue mono">HTTP 404</span>
+    <h1 id="nf-title" class="page-title">{t.notFound.title}</h1>
+    <p id="nf-desc" class="page-desc" style="margin:0;">{t.notFound.desc}</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+      <a id="nf-home" class="btn-primary" href="/">{t.notFound.backHome}</a>
+      <a id="nf-radar" class="btn-ghost" href="/radar">{t.notFound.openRadar}</a>
+    </div>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const m = (window.location.pathname || "").match(/^\/(zh|ja|ko|es|de)(?:\/|$)/);
+      if (!m) return;
+      const prefix = "/" + m[1];
+      document.getElementById("nf-home")?.setAttribute("href", prefix + "/");
+      document.getElementById("nf-radar")?.setAttribute("href", prefix + "/radar");
+    })();
+  </script>
+</BaseLayout>

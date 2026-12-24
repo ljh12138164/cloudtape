@@ -11,7 +11,7 @@ export function getStaticPaths() {
 const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
 
-const siteOrigin = (Astro.site?.toString() || "http://127.0.0.1:4321").replace(/\/+$/, "");
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const mcpEndpoint = `${siteOrigin}/mcp`;
 
 const claudeCmd = `claude mcp add --transport http cloudtape ${mcpEndpoint}`;
@@ -148,16 +148,11 @@ const vscodeJson = JSON.stringify(
 
   <script is:inline>
     (() => {
-      const origin = window.location.origin;
-      const endpoint = origin + "/mcp";
-      const epEl = document.getElementById("mcp-live-endpoint");
-      if (epEl) epEl.textContent = endpoint;
-      // Rewrite placeholder origin inside code blocks to current host when previewed locally
-      document.querySelectorAll(".code-card code").forEach((el) => {
-        if (el.textContent && el.textContent.includes("cloudtape.example.com")) {
-          el.textContent = el.textContent.replaceAll("https://cloudtape.example.com", origin);
-        }
-      });
+      if (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") {
+        const origin = window.location.origin;
+        const epEl = document.getElementById("mcp-live-endpoint");
+        if (epEl) epEl.textContent = origin + "/mcp";
+      }
     })();
   </script>
 </BaseLayout>

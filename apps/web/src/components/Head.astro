@@ -7,33 +7,53 @@ interface Props {
   title: string;
   description: string;
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
+  noindex?: boolean;
 }
 
-const { locale, strippedPath, title, description, jsonLd } = Astro.props;
+const { locale, strippedPath, title, description, jsonLd, noindex = false } = Astro.props;
 const locCfg = LOCALE_CONFIGS[locale];
-const siteOrigin = (Astro.site?.toString() || "https://cloudtape.example.com").replace(/\/+$/, "");
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const canonicalUrl = `${siteOrigin}${localizePath(strippedPath, locale)}`;
 const alternates = buildHreflangs(siteOrigin, strippedPath);
+const ogImageUrl = `${siteOrigin}/og/${locale === "zh" ? "og-zh.png" : "og-en.png"}`;
+
+const googleVerify = (import.meta.env.GOOGLE_SITE_VERIFICATION as string | undefined)?.trim() || "";
+const bingVerify = (import.meta.env.BING_SITE_VERIFICATION as string | undefined)?.trim() || "";
+const baiduVerify = (import.meta.env.BAIDU_SITE_VERIFICATION as string | undefined)?.trim() || "";
 ---
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <title>{title}</title>
 <meta name="description" content={description} />
-<link rel="canonical" href={canonicalUrl} />
-{alternates.map((alt) => (
-  <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
-))}
+{noindex ? (
+  <meta name="robots" content="noindex, nofollow" />
+) : (
+  <>
+    <link rel="canonical" href={canonicalUrl} />
+    {alternates.map((alt) => (
+      <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+    ))}
+  </>
+)}
 <link rel="alternate" type="application/rss+xml" title="CloudTape RSS 2.0 Feed" href={feedHref("rss", locale)} />
 <link rel="alternate" type="application/atom+xml" title="CloudTape Atom Feed" href={feedHref("atom", locale)} />
+{googleVerify && <meta name="google-site-verification" content={googleVerify} />}
+{bingVerify && <meta name="msvalidate.01" content={bingVerify} />}
+{baiduVerify && <meta name="baidu-site-verification" content={baiduVerify} />}
 <meta property="og:type" content="website" />
+<meta property="og:site_name" content="CloudTape" />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:url" content={canonicalUrl} />
 <meta property="og:locale" content={locCfg.ogLocale} />
+<meta property="og:image" content={ogImageUrl} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={ogImageUrl} />
 {jsonLd && (
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />
 )}
@@ -54,7 +74,7 @@ const alternates = buildHreflangs(siteOrigin, strippedPath);
       const currentLocale = document.documentElement.getAttribute("data-locale") || "en";
       const ua = navigator.userAgent || "";
       const isBot = /googlebot|bingbot|baiduspider|applebot|oai-searchbot|chatgpt-user|perplexitybot|claudebot|gptbot|bytespider|duckduckbot|yandexbot|lighthouse/i.test(ua);
-      if (currentLocale === "en" && !isBot) {
+      if (currentLocale === "en" && !isBot && document.documentElement.getAttribute("data-no-autolang") !== "true") {
         let savedLang = null;
         try { savedLang = localStorage.getItem("cloudtape-lang"); } catch {}
         if (!savedLang) {

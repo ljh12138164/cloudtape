@@ -7,7 +7,7 @@ Mirrors OpenPick's zero-secret-in-repo, forced-command SSH streaming deployment 
   - `postgres` (`postgres:18-alpine`, `160m`, `127.0.0.1:55433`)
   - `api` (`cloudtape-api:sha-<commit>`, `96m`, `127.0.0.1:18090`)
 - `/var/www/cloudtape/` (`0755 root:root`): static Astro `dist/` extracted to `releases/<TAG>` with atomic symlink `current` served directly by host Baota Nginx (0 extra web container RAM).
-- `/www/server/panel/vhost/nginx/cloudtape.ljhboard.cn.conf`: synced automatically under shared lock `/run/lock/ljhboard-nginx.lock`, validated via `nginx -t` before `nginx -s reload`.
+- `/www/server/panel/vhost/nginx/cloud.ljhboard.cn.conf`: synced automatically under shared lock `/run/lock/ljhboard-nginx.lock`, validated via `nginx -t` before `nginx -s reload`.
 
 ## One-Time Server Bootstrap (Run as `root` on ECS)
 ```bash
@@ -35,7 +35,8 @@ visudo -cf /etc/sudoers.d/cloudtape-deploy
 In GitHub repo **Settings -> Environments -> `production`** (and optionally Repository Variables for `PUBLIC_URL`):
 - Variables:
   - `DEPLOY_HOST`: ECS IP or hostname
-  - `PUBLIC_URL`: `https://cloudtape.ljhboard.cn`
+  - `PUBLIC_URL`: `https://cloud.ljhboard.cn`
+  - Optional: `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION`, `BAIDU_SITE_VERIFICATION`
 - Secrets:
   - `DEPLOY_SSH_KEY`: private key matching `/home/cloudtape-deploy/.ssh/authorized_keys`
   - `DEPLOY_KNOWN_HOSTS`: output of `ssh-keyscan -H <DEPLOY_HOST>`

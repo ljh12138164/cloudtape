@@ -1,0 +1,72 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { CollectionWorkspace } from "@/components/ui/CollectionWorkspace";
+import { DICT } from "@/i18n/dict";
+import { DEFAULT_LOCALE, SUPPORTED_LOCALES, localizePath, type SupportedLocale } from "@/i18n/locales";
+import { fetchBuildJSON, type OfferDTO } from "@/lib/api";
+import { CURATED_COLLECTIONS, applyCollectionFilter, getCollectionBySlug } from "@/lib/collections";
+
+export function getStaticPaths() {
+  const paths = [];
+  for (const code of SUPPORTED_LOCALES) {
+    for (const col of CURATED_COLLECTIONS) {
+      paths.push({
+        params: { locale: code === DEFAULT_LOCALE ? undefined : code, slug: col.slug },
+        props: { locale: code, slug: col.slug },
+      });
+    }
+  }
+  return paths;
+}
+
+const { locale, slug } = Astro.props as { locale: SupportedLocale; slug: string };
+const t = DICT[locale];
+const col = getCollectionBySlug(slug)!;
+const copy = col.copy[locale];
+
+const rawRes = await fetchBuildJSON<{ items: OfferDTO[] }>(col.endpoint, { items: [] });
+const items = applyCollectionFilter(col, rawRes.items || []);
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: `${copy.title} — ${t.brand}`,
+  description: copy.subtitle,
+  numberOfItems: items.length,
+  itemListElement: items.slice(0, 15).map((o, idx) => ({
+    "@type": "ListItem",
+    position: idx + 1,
+    name: o.title,
+    url: o.source_url,
+  })),
+};
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath={`/collections/${slug}`}
+  activeNav="collections"
+  title={`${copy.title} — ${t.brand}`}
+  description={copy.subtitle}
+  jsonLd={jsonLd}
+>
+  <div class="page-header">
+    <div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+        <a class="inspect-link" href={localizePath("/collections", locale)}>← {t.collections.backAll}</a>
+        <span class="tag-badge tag-blue">{copy.badge}</span>
+      </div>
+      <h1 class="page-title">{copy.title}</h1>
+      <p class="page-desc">{copy.subtitle}</p>
+    </div>
+  </div>
+
+  <CollectionWorkspace
+    client:load
+    slug={slug}
+    locale={locale}
+    t={t}
+    title={copy.title}
+    initialItems={items}
+  />
+</BaseLayout>

@@ -1,0 +1,237 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, CornerDownLeft, Flame, Globe, Layers, Scale, Search, Server, X } from "lucide-react";
+import { localizePath, type SupportedLocale } from "@/i18n/locales";
+import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+
+export interface CommandSearchLabels {
+  dialogAria: string;
+  placeholder: string;
+  quickNav: string;
+  matchesHeading: string;
+  searching: string;
+  noMatches: string;
+  viewAllRadar: string;
+  hintKeys: string;
+  close: string;
+  navRadar: string;
+  navAuctions: string;
+  navCollections: string;
+  navCompare: string;
+  navAlerts: string;
+  navMcp: string;
+}
+
+interface CommandSearchProps {
+  open: boolean;
+  onClose: () => void;
+  locale: SupportedLocale;
+  labels: CommandSearchLabels;
+}
+
+export function CommandSearch({ open, onClose, locale, labels }: CommandSearchProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<OfferDTO[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const quickLinks = [
+    { label: labels.navRadar, hint: "/radar", href: localizePath("/radar", locale), Icon: Server },
+    { label: labels.navAuctions, hint: "/auctions", href: localizePath("/auctions", locale), Icon: Flame },
+    { label: labels.navCollections, hint: "/collections", href: localizePath("/collections", locale), Icon: Layers },
+    { label: labels.navCompare, hint: "/compare", href: localizePath("/compare", locale), Icon: Scale },
+    { label: labels.navAlerts, hint: "/alerts", href: localizePath("/alerts", locale), Icon: Globe },
+    { label: labels.navMcp, hint: "/mcp-guide", href: localizePath("/mcp-guide", locale), Icon: ArrowRight },
+  ];
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setResults([]);
+    setActiveIndex(0);
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setLoading(false);
+      setActiveIndex(0);
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(
+          `/api/v1/offers?q=${encodeURIComponent(trimmed)}&stock=in_stock&sort=price_asc&limit=8`,
+          { signal: ctrl.signal },
+        );
+        if (!res.ok) return;
+        const d = (await res.json()) as { items?: OfferDTO[] };
+        if (!ctrl.signal.aborted) {
+          setResults(Array.isArray(d.items) ? d.items : []);
+          setActiveIndex(0);
+        }
+      } catch {
+      } finally {
+        if (!ctrl.signal.aborted) setLoading(false);
+      }
+    }, 170);
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [open, query]);
+
+  if (!open) return null;
+
+  const trimmed = query.trim();
+  const showQuick = !trimmed;
+  const totalCount = showQuick ? quickLinks.length : results.length;
+
+  const openEntry = (idx: number) => {
+    if (showQuick) {
+      const target = quickLinks[idx];
+      if (target) {
+        onClose();
+        window.location.href = target.href;
+      }
+      return;
+    }
+    const offer = results[idx];
+    if (offer) {
+      onClose();
+      if (offer.is_ephemeral) {
+        window.open(offer.source_url, "_blank", "noopener");
+      } else {
+        window.location.href = `${localizePath("/plan", locale)}?id=${offer.id}`;
+      }
+    } else if (trimmed) {
+      onClose();
+      window.location.href = `${localizePath("/radar", locale)}?q=${encodeURIComponent(trimmed)}`;
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (totalCount > 0) setActiveIndex((i) => (i + 1) % totalCount);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (totalCount > 0) setActiveIndex((i) => (i - 1 + totalCount) % totalCount);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      openEntry(activeIndex);
+    }
+  };
+
+  return (
+    <div
+      className="cmd-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={labels.dialogAria}
+      onClick={onClose}
+      onKeyDown={handleKeyDown}
+    >
+      <div className="cmd-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="cmd-head">
+          <Search size={16} style={{ color: "var(--ink-muted)", flexShrink: 0 }} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            className="cmd-input"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={labels.placeholder}
+            autoComplete="off"
+          />
+          <button type="button" className="btn-ghost btn-compact" onClick={onClose} aria-label={labels.close}>
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="cmd-body">
+          {showQuick ? (
+            <>
+              <div className="cmd-section-lbl">{labels.quickNav}</div>
+              {quickLinks.map((ql, idx) => {
+                const Icon = ql.Icon;
+                return (
+                  <button
+                    key={ql.href}
+                    type="button"
+                    className={idx === activeIndex ? "cmd-item active" : "cmd-item"}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() => openEntry(idx)}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                      <Icon size={14} style={{ color: "var(--accent)", flexShrink: 0 }} aria-hidden="true" />
+                      <span style={{ fontWeight: 700 }}>{ql.label}</span>
+                    </span>
+                    <span className="mono" style={{ fontSize: "11px", color: "var(--ink-muted)" }}>{ql.hint}</span>
+                  </button>
+                );
+              })}
+            </>
+          ) : loading ? (
+            <div className="cmd-empty">{labels.searching}</div>
+          ) : results.length > 0 ? (
+            <>
+              <div className="cmd-section-lbl">{labels.matchesHeading}</div>
+              {results.map((o, idx) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  className={idx === activeIndex ? "cmd-item active" : "cmd-item"}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => openEntry(idx)}
+                >
+                  <span style={{ minWidth: 0, textAlign: "left" }}>
+                    <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {o.title}
+                    </span>
+                    <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                    </span>
+                  </span>
+                  <span className="mono" style={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>
+                    {formatCurrency(o.price_amount, o.currency)}
+                    {formatCycle(o.price_basis, o.billing_cycle)}
+                  </span>
+                </button>
+              ))}
+              <a
+                className="cmd-all-link"
+                href={`${localizePath("/radar", locale)}?q=${encodeURIComponent(trimmed)}`}
+              >
+                <span>{labels.viewAllRadar}</span>
+                <CornerDownLeft size={13} aria-hidden="true" />
+              </a>
+            </>
+          ) : (
+            <div className="cmd-empty">
+              <div>{labels.noMatches}</div>
+              <a
+                className="inspect-link"
+                style={{ marginTop: "8px" }}
+                href={`${localizePath("/radar", locale)}?q=${encodeURIComponent(trimmed)}`}
+              >
+                {labels.viewAllRadar} →
+              </a>
+            </div>
+          )}
+        </div>
+
+        <div className="cmd-foot mono">{labels.hintKeys}</div>
+      </div>
+    </div>
+  );
+}

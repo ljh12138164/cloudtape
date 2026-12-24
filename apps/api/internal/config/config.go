@@ -50,6 +50,7 @@ type Config struct {
 	AppAddr            string
 	PublicSiteURL      string
 	CORSAllowOrigin    string
+	IndexNowKey        string
 	ProvidersFilePath  string
 	MigrationsDir      string
 	FailedSnapshotDir  string
@@ -78,8 +79,9 @@ func Load() (*Config, error) {
 		DatabaseURL:       envStr("DATABASE_URL", "postgres://cloudtape:cloudtape_dev_change_me@127.0.0.1:55433/cloudtape?sslmode=disable"),
 		DBMaxConns:        int32(envInt("DB_MAX_CONNS", 4)),
 		AppAddr:           envStr("APP_ADDR", ":8090"),
-		PublicSiteURL:     strings.TrimRight(envStr("PUBLIC_SITE_URL", "http://localhost:4321"), "/"),
+		PublicSiteURL:     strings.TrimRight(envStr("PUBLIC_SITE_URL", "https://cloud.ljhboard.cn"), "/"),
 		CORSAllowOrigin:   envStr("CORS_ALLOW_ORIGIN", "*"),
+		IndexNowKey:       strings.TrimSpace(os.Getenv("INDEXNOW_KEY")),
 		ProvidersFilePath: providersPath,
 		MigrationsDir:     migrationsDir,
 		FailedSnapshotDir: envStr("FAILED_SNAPSHOT_DIR", defaultFailedDir()),

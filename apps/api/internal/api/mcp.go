@@ -386,6 +386,24 @@ func mcpToolDefinitions() []map[string]any {
 				"properties":           map[string]any{},
 			},
 		},
+		{
+			"name":        "compare_offers",
+			"description": "Compare two to four distinct CloudTape offer IDs side by side with full specs, pricing, stock, and official links.",
+			"annotations": ann,
+			"inputSchema": map[string]any{
+				"type":                 "object",
+				"additionalProperties": false,
+				"required":             []string{"ids"},
+				"properties": map[string]any{
+					"ids": map[string]any{
+						"type":     "array",
+						"minItems": 2,
+						"maxItems": 4,
+						"items":    map[string]any{"type": "integer", "minimum": 1},
+					},
+				},
+			},
+		},
 	}
 }
 
@@ -628,6 +646,43 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 			"categories":         meta.Categories,
 			"radar_url":          origin + "/radar",
 			"rss_url":            origin + "/rss.xml",
+		})
+
+	case "compare_offers":
+		var args struct {
+			IDs []int64 `json:"ids"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil || len(args.IDs) < 2 || len(args.IDs) > 4 {
+			return mcpToolErr("Provide between 2 and 4 offer IDs.")
+		}
+		seen := map[int64]bool{}
+		clean := make([]int64, 0, len(args.IDs))
+		for _, id := range args.IDs {
+			if id <= 0 || seen[id] {
+				continue
+			}
+			seen[id] = true
+			clean = append(clean, id)
+		}
+		if len(clean) < 2 {
+			return mcpToolErr("Provide at least 2 distinct positive offer IDs.")
+		}
+		items, err := s.store.GetOffersByIDs(readCtx, clean)
+		if err != nil {
+			return mcpToolErr("Failed to load offers for comparison.")
+		}
+		out := make([]map[string]any, 0, len(items))
+		idStrs := make([]string, 0, len(clean))
+		for _, id := range clean {
+			idStrs = append(idStrs, fmt.Sprintf("%d", id))
+		}
+		for _, o := range items {
+			out = append(out, presentMCPOffer(o, origin))
+		}
+		return mcpToolResult(map[string]any{
+			"count":       len(out),
+			"items":       out,
+			"compare_url": origin + "/compare?ids=" + strings.Join(idStrs, ","),
 		})
 
 	default:

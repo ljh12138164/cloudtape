@@ -41,10 +41,10 @@ pnpm test    # go test ./...
 pnpm build   # Go binary + 168-page static Astro dist
 ```
 
-## Endpoints
-- **Web**: `/` (Homepage), `/radar` (Full filter radar), `/auctions`, `/alerts` (RSS/Atom builder), `/providers`, `/regions/:region`, `/mcp-guide` (MCP setup guide) — prefixed by `/zh`, `/ja`, `/ko`, `/es`, `/de` with automatic browser language detection.
-- **Feeds & GEO**: `/rss.xml`, `/atom.xml`, `/feed.atom`, `/llms.txt`, `/data/latest.json`, `/sitemap.xml`.
-- **MCP (Streamable HTTP, read-only, no key)**: `POST /mcp`, `GET /mcp/server-card`.
+## Endpoints (`https://cloud.ljhboard.cn`)
+- **Web**: `/` (Homepage), `/radar` (Full filter radar), `/auctions`, `/collections` & `/collections/:slug` (Curated shortlists), `/compare` (Side-by-side compare + Markdown export), `/alerts` (RSS/Atom builder), `/providers`, `/regions/:region`, `/about`, `/mcp-guide` (MCP setup guide) — prefixed by `/zh`, `/ja`, `/ko`, `/es`, `/de` with automatic browser language detection and `⌘K` quick search.
+- **Feeds & SEO/GEO**: `/rss.xml`, `/atom.xml`, `/feed.atom`, `/llms.txt`, `/llms-full.txt`, `/data/latest.json`, `/sitemap.xml` (sitemap index + `/sitemap-{lang}.xml`), `/indexnow-key.txt`, `/og/og-{en,zh}.png`.
+- **MCP (Streamable HTTP, read-only, no key)**: `POST /mcp` (7 tools incl. `compare_offers`), `GET /mcp/server-card`.
 
 ## Email Alerting (QQ Mail / 163 / Gmail / Generic SMTP)
 Configure `SMTP_*` and `ALERT_TO_EMAILS` in `.env`, then test:

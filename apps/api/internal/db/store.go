@@ -677,6 +677,44 @@ func (s *Store) GetAuctions(ctx context.Context, limit int) ([]model.Offer, erro
 	return out, nil
 }
 
+func (s *Store) GetOffersByIDs(ctx context.Context, ids []int64) ([]model.Offer, error) {
+	if len(ids) == 0 {
+		return []model.Offer{}, nil
+	}
+	if len(ids) > 8 {
+		ids = ids[:8]
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+		       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+		       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+		       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+		       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+		FROM offers o
+		JOIN providers p ON p.slug = o.provider_slug
+		WHERE o.id = ANY($1)
+	`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	byID := make(map[int64]model.Offer, len(ids))
+	for rows.Next() {
+		o, err := scanOffer(rows)
+		if err != nil {
+			return nil, err
+		}
+		byID[o.ID] = o
+	}
+	out := make([]model.Offer, 0, len(byID))
+	for _, id := range ids {
+		if o, ok := byID[id]; ok {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,

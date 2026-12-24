@@ -13,8 +13,12 @@ export function CopySnippet({ title, code, copyLabel, copiedLabel }: CopySnippet
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (code.includes("cloudtape.example.com") && typeof window !== "undefined") {
-      setResolvedCode(code.replaceAll("https://cloudtape.example.com", window.location.origin));
+    if (
+      typeof window !== "undefined" &&
+      (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
+      code.includes("https://cloud.ljhboard.cn")
+    ) {
+      setResolvedCode(code.replaceAll("https://cloud.ljhboard.cn", window.location.origin));
     }
   }, [code]);
 

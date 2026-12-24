@@ -37,7 +37,10 @@ jobs:
 
       - name: Build all apps (Turborepo)
         env:
-          PUBLIC_SITE_URL: ${{ vars.PUBLIC_URL || 'https://cloudtape.ljhboard.cn' }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_URL || 'https://cloud.ljhboard.cn' }}
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION || '' }}
+          BING_SITE_VERIFICATION: ${{ vars.BING_SITE_VERIFICATION || '' }}
+          BAIDU_SITE_VERIFICATION: ${{ vars.BAIDU_SITE_VERIFICATION || '' }}
         run: pnpm build
 
       - name: Check deployment scripts and release packaging
@@ -62,7 +65,7 @@ jobs:
             deploy/server/deploy-cloudtape \
             deploy/server/cloudtape-deploy-gate \
             deploy/server/cloudtape-deploy.sudoers \
-            deploy/server/cloudtape.ljhboard.cn.conf
+            deploy/server/cloud.ljhboard.cn.conf
 
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -114,5 +117,7 @@ jobs:
           curl -fsS --retry 5 --retry-all-errors --max-time 10 "${PUBLIC_URL%/}/health" >/dev/null
           curl -fsS --retry 5 --retry-all-errors --max-time 10 "${PUBLIC_URL%/}/zh/" -o /dev/null
           curl -fsS --retry 5 --retry-all-errors --max-time 10 "${PUBLIC_URL%/}/mcp/server-card" >/dev/null
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "${PUBLIC_URL%/}/llms-full.txt" >/dev/null
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "${PUBLIC_URL%/}/sitemap-zh.xml" >/dev/null
           test "$(curl -sS -o /dev/null -w '%{http_code}' "${PUBLIC_URL%/}/zh/status")" = 404
           test "$(curl -sS -o /dev/null -w '%{http_code}' "${PUBLIC_URL%/}/api/v1/status")" = 404

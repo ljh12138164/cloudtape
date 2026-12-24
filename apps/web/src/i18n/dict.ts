@@ -8,17 +8,86 @@ export interface Dictionary {
     home: string;
     radar: string;
     auctions: string;
+    collections: string;
+    compare: string;
     alerts: string;
     providers: string;
     regions: string;
     mcp: string;
     rss: string;
+    about: string;
+    searchShortcut: string;
     langLabel: string;
     langMenuAria: string;
     themeAria: string;
     themeLight: string;
     themeSystem: string;
     themeDark: string;
+  };
+  search: {
+    dialogAria: string;
+    placeholder: string;
+    quickNav: string;
+    matchesHeading: string;
+    searching: string;
+    noMatches: string;
+    viewAllRadar: string;
+    hintKeys: string;
+    close: string;
+  };
+  compare: {
+    title: string;
+    desc: string;
+    barCount: string;
+    barCompare: string;
+    barClear: string;
+    addBtn: string;
+    addedBtn: string;
+    maxTip: string;
+    searchPlaceholder: string;
+    diffOnly: string;
+    showAll: string;
+    copyMd: string;
+    copiedMd: string;
+    copyLink: string;
+    copiedLink: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    openRadar: string;
+    fieldCol: string;
+    monthlyEq: string;
+    billingCycle: string;
+    setupFee: string;
+    officialLink: string;
+  };
+  collections: {
+    title: string;
+    desc: string;
+    openCollection: string;
+    backAll: string;
+    filterInRadar: string;
+    copyMd: string;
+    copiedMd: string;
+    liveCount: string;
+  };
+  about: {
+    title: string;
+    intro: string;
+    sec1Title: string;
+    sec1Body: string;
+    sec2Title: string;
+    sec2Body: string;
+    sec3Title: string;
+    sec3Body: string;
+    sec4Title: string;
+    sec4Body: string;
+    backRadar: string;
+  };
+  notFound: {
+    title: string;
+    desc: string;
+    backHome: string;
+    openRadar: string;
   };
   tape: {
     liveTape: string;
@@ -61,6 +130,9 @@ export interface Dictionary {
     matrixEntryFrom: string;
     matrixProviders: string;
     matrixOpen: string;
+    collectionsTitle: string;
+    collectionsDesc: string;
+    collectionsAll: string;
     highlightsTitle: string;
     recentAlertsTitle: string;
     recentAlertsAll: string;
@@ -153,6 +225,7 @@ export interface Dictionary {
     planInspectorTitle: string;
     missingPlan: string;
     notFoundPlan: string;
+    close: string;
   };
   mcp: {
     title: string;
@@ -198,6 +271,8 @@ export interface Dictionary {
     footerAtom: string;
     footerMcp: string;
     footerLlms: string;
+    footerLlmsFull: string;
+    footerAbout: string;
     footerJson: string;
     footerSitemap: string;
   };
@@ -214,11 +289,15 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       home: "首页",
       radar: "行情雷达",
       auctions: "独服拍卖",
+      collections: "场景专题",
+      compare: "套餐对比",
       alerts: "异动与 RSS",
       providers: "商家目录",
       regions: "区域比价",
       mcp: "MCP",
       rss: "RSS",
+      about: "关于",
+      searchShortcut: "搜索",
       langLabel: "界面语言",
       langMenuAria: "选择界面语言",
       themeAria: "切换明暗模式",
@@ -226,20 +305,73 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       themeSystem: "跟随系统",
       themeDark: "深色模式",
     },
-    tape: {
-      liveTape: "实时行情",
-      pause: "暂停",
-      resume: "继续",
-      inStock: "现货",
-      restock: "补货",
-      newListing: "新上架",
+    search: {
+      dialogAria: "全局快捷搜索",
+      placeholder: "搜套餐、商家、机房、GPU 型号或域名后缀...",
+      quickNav: "直达入口",
+      matchesHeading: "匹配现货",
+      searching: "正在检索...",
+      noMatches: "没找到直接匹配的现货，可回车到行情雷达全量筛。",
+      viewAllRadar: "去行情雷达查看全部结果",
+      hintKeys: "↑↓ 切换 · Enter 打开 · Esc 关闭",
+      close: "关闭",
     },
-    cats: {
-      vps: "VPS 与独服",
-      ai: "AI 算力 / API",
-      esim: "全球 eSIM",
-      cloud: "域名与云件",
+    compare: {
+      title: "多方案并排对比",
+      desc: "并排对比 2 到 4 个 VPS、独服、GPU、eSIM 或域名套餐的原币价、月折合价和规格差异。",
+      barCount: "已选对比",
+      barCompare: "开始对比",
+      barClear: "清空",
+      addBtn: "对比",
+      addedBtn: "已选",
+      maxTip: "最多同时对比 4 项",
+      searchPlaceholder: "再加一个套餐（搜名称、商家或机房）...",
+      diffOnly: "只看差异项",
+      showAll: "显示全部维度",
+      copyMd: "复制 Markdown 对比表",
+      copiedMd: "已复制 Markdown",
+      copyLink: "复制对比链接",
+      copiedLink: "已复制链接",
+      emptyTitle: "还没选好要比的套餐",
+      emptyDesc: "可以在上方搜索框直接添加，或在行情雷达表格里勾选 2–4 个套餐。",
+      openRadar: "去行情雷达挑选",
+      fieldCol: "对比项",
+      monthlyEq: "折合月价 (USD)",
+      billingCycle: "付款周期",
+      setupFee: "一次性安装费",
+      officialLink: "原站核验",
     },
+    collections: {
+      title: "场景专题榜单",
+      desc: "按常见选型场景自动过滤实时现货，不用手填一堆筛选条件，支持一键导出 Markdown 表格。",
+      openCollection: "查看现货",
+      backAll: "全部场景专题",
+      filterInRadar: "在行情雷达继续筛选",
+      copyMd: "复制 Markdown 表",
+      copiedMd: "已复制表",
+      liveCount: "条匹配现货",
+    },
+    about: {
+      title: "关于云价带与数据口径",
+      intro: "云价带（CloudTape）是一个只读、免登录的云基建价格与补货雷达，目标是把分散在各家官网的公开目录收拢到一张表里。",
+      sec1Title: "1. 数据来源与采集方式",
+      sec1Body: "全部 15 家数据源均为商家官方公开报价 API 或公开目录页，不抓取需登录的后台，也不绕过验证码或反爬校验。后台采用单并发串行错峰队列按周期轮询，降低对上游站点的请求压力。",
+      sec2Title: "2. 原币计价与补货确认规则",
+      sec2Body: "价格严格按商家原币（如 EUR、USD）入库并记录历史变动；参考美元月价与单位性价比仅用于跨商家排序，汇率波动不会触发降价提醒。缺货转现货需连续两轮采集确认后才标为补货，过滤偶发闪断。",
+      sec3Title: "3. 开放接口与机器可读",
+      sec3Body: "全站支持标准 RSS 2.0、Atom 1.0、JSON 快照、llms.txt / llms-full.txt 索引以及只读 Streamable HTTP MCP，方便订阅器与 AI 编程助手直接查价。",
+      sec4Title: "4. 免责声明",
+      sec4Body: "本站仅做公开信息聚合与比价参考，不售卖资源、不参与交易也不经手任何付款。最终含税价格、线路质量与实时库存请以点击跳转后的原站结算页为准。",
+      backRadar: "返回行情雷达",
+    },
+    notFound: {
+      title: "页面不存在",
+      desc: "这个链接可能已经调整，或者套餐已下架。可以回首页或直接去行情雷达查当前现货。",
+      backHome: "回到首页",
+      openRadar: "打开行情雷达",
+    },
+    tape: { liveTape: "实时行情", pause: "暂停", resume: "继续", inStock: "现货", restock: "补货", newListing: "新上架" },
+    cats: { vps: "VPS 与独服", ai: "AI 算力 / API", esim: "全球 eSIM", cloud: "域名与云件" },
     catDesc: {
       vps: "查 Hetzner 独服拍卖、OVH Eco、Linode、Vultr 和搬瓦工的现货与月付底价。",
       ai: "对照 OpenRouter、DeepInfra 的百万 Token 报价，以及 RunPod、Shadeform 的 GPU 时租。",
@@ -267,6 +399,9 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       matrixEntryFrom: "现货起价",
       matrixProviders: "家数据源",
       matrixOpen: "进入比价",
+      collectionsTitle: "热门选型专题",
+      collectionsDesc: "按预算、地区和硬件条件自动聚类的实时现货清单。",
+      collectionsAll: "全部场景专题",
       highlightsTitle: "最新动态",
       recentAlertsTitle: "近期调价与补货",
       recentAlertsAll: "全部异动与 RSS",
@@ -306,13 +441,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       feedFormat: "订阅格式",
       openFeed: "浏览器打开",
     },
-    kpi: {
-      tracked: "在库报价",
-      inStock: "现货",
-      changes24h: "24h 异动",
-      updated: "同步时间",
-      auctionsLive: "在拍独服",
-    },
+    kpi: { tracked: "在库报价", inStock: "现货", changes24h: "24h 异动", updated: "同步时间", auctionsLive: "在拍独服" },
     table: {
       planProvider: "套餐与商家",
       specs: "规格",
@@ -338,13 +467,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       liveUnit: "台在拍",
       eventsUnit: "条变动记录",
     },
-    events: {
-      price_drop: "降价",
-      price_up: "涨价",
-      restock: "补货",
-      new: "新上架",
-      out_of_stock: "售罄",
-    },
+    events: { price_drop: "降价", price_up: "涨价", restock: "补货", new: "新上架", out_of_stock: "售罄" },
     drawer: {
       historyTitle: "原币历史走势",
       noHistory: "已记下首次报价，等下次调价或补货后这里会画出曲线。",
@@ -359,6 +482,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       planInspectorTitle: "套餐详情",
       missingPlan: "缺少套餐编号，请从行情雷达点进来查看。",
       notFoundPlan: "没找到这个套餐，可能已经下架。",
+      close: "关闭",
     },
     mcp: {
       title: "CloudTape MCP 接入指南",
@@ -386,6 +510,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       tools: [
         { name: "search_offers", desc: "按品类、关键词、地区、商家、现货状态和 USD 上限检索报价。" },
         { name: "get_offer_detail", desc: "按 ID 或 provider + slug 读取单条套餐的完整规格与原币历史。" },
+        { name: "compare_offers", desc: "传入 2–4 个套餐 ID 并排输出完整规格、报价与官方核验链接。" },
         { name: "list_auctions", desc: "查询 Hetzner 在拍独服，支持 NVMe、ECC、机房和欧元上限筛选。" },
         { name: "list_alerts", desc: "获取近期原币降价、二次确认补货和新上架记录。" },
         { name: "list_providers", desc: "列出全部 15 家数据源的在库数量、现货数与官网地址。" },
@@ -394,7 +519,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
     },
     pages: {
       homeTitle: "云价带 CloudTape — VPS 独服、AI 算力、eSIM 与域名实时比价",
-      homeDesc: "查 VPS、独服拍卖、AI GPU/API、全球 eSIM 和域名续费价，原币记账、现货核对，支持 RSS 与 MCP。",
+      homeDesc: "查 VPS、独服拍卖、AI GPU/API、全球 eSIM 和域名续费价，原币记账、现货核对，支持并排对比、RSS 与 MCP。",
       radarTitle: "实时行情雷达",
       radarDesc: "按品类、地区、商家和价格上限快速筛出当前有货的云资源。",
       geoSummaryPrefix: "直采 15 家公开接口，按原币记录调价，有货状态二次确认。",
@@ -416,19 +541,12 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       footerAtom: "Atom",
       footerMcp: "MCP 接入",
       footerLlms: "llms.txt",
+      footerLlmsFull: "llms-full.txt",
+      footerAbout: "关于与口径",
       footerJson: "JSON 快照",
       footerSitemap: "Sitemap",
     },
-    regions: {
-      "us-west": "美西",
-      "us-east": "美东 / 加拿大",
-      eu: "欧洲",
-      jp: "日本",
-      sg: "新加坡",
-      hk: "香港",
-      au: "澳大利亚",
-      global: "全球",
-    },
+    regions: { "us-west": "美西", "us-east": "美东 / 加拿大", eu: "欧洲", jp: "日本", sg: "新加坡", hk: "香港", au: "澳大利亚", global: "全球" },
     providerNotes: {
       hetzner_auction: "Hetzner 实时独服拍卖场，欧元/美元原币报价，含 IPv4 未税月封顶价。",
       hetzner_dedicated: "Hetzner 常规独服目录，月租与一次性安装费分开展示。",
@@ -455,11 +573,15 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       home: "Home",
       radar: "Radar",
       auctions: "Auctions",
+      collections: "Collections",
+      compare: "Compare",
       alerts: "Alerts & RSS",
       providers: "Providers",
       regions: "Regions",
       mcp: "MCP",
       rss: "RSS",
+      about: "About",
+      searchShortcut: "Search",
       langLabel: "Language",
       langMenuAria: "Choose display language",
       themeAria: "Switch color theme",
@@ -467,20 +589,73 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       themeSystem: "System",
       themeDark: "Dark",
     },
-    tape: {
-      liveTape: "LIVE TAPE",
-      pause: "Pause",
-      resume: "Resume",
-      inStock: "IN STOCK",
-      restock: "RESTOCK",
-      newListing: "NEW",
+    search: {
+      dialogAria: "Quick search",
+      placeholder: "Search plans, providers, DCs, GPUs, or TLDs...",
+      quickNav: "Quick jump",
+      matchesHeading: "In-stock matches",
+      searching: "Searching...",
+      noMatches: "No direct matches. Press Enter to open full Radar filters.",
+      viewAllRadar: "Search all in Live Radar",
+      hintKeys: "↑↓ Navigate · Enter Open · Esc Close",
+      close: "Close",
     },
-    cats: {
-      vps: "VPS & Dedicated",
-      ai: "AI GPU & API",
-      esim: "Global eSIM",
-      cloud: "Domains & Cloud",
+    compare: {
+      title: "Side-by-Side Offer Comparison",
+      desc: "Line up 2 to 4 VPS, dedicated, GPU, eSIM, or domain offers to compare native pricing, monthly equivalents, and spec differences.",
+      barCount: "Selected",
+      barCompare: "Compare",
+      barClear: "Clear",
+      addBtn: "Compare",
+      addedBtn: "Added",
+      maxTip: "Up to 4 offers",
+      searchPlaceholder: "Add another offer (name, provider, DC)...",
+      diffOnly: "Diff only",
+      showAll: "Show all rows",
+      copyMd: "Copy Markdown Table",
+      copiedMd: "Markdown Copied",
+      copyLink: "Copy Share Link",
+      copiedLink: "Link Copied",
+      emptyTitle: "No offers queued yet",
+      emptyDesc: "Search above to add plans directly, or click Compare on 2–4 rows in Live Radar.",
+      openRadar: "Browse Live Radar",
+      fieldCol: "DIMENSION",
+      monthlyEq: "Monthly Eq. (USD)",
+      billingCycle: "Billing Cycle",
+      setupFee: "Setup Fee",
+      officialLink: "Official Link",
     },
+    collections: {
+      title: "Curated Collections",
+      desc: "Rule-driven live shortlists for common infrastructure budgets and regions—exportable as Markdown tables.",
+      openCollection: "View live plans",
+      backAll: "All collections",
+      filterInRadar: "Refine in Live Radar",
+      copyMd: "Copy Markdown",
+      copiedMd: "Copied",
+      liveCount: "matching offers",
+    },
+    about: {
+      title: "About CloudTape & Methodology",
+      intro: "CloudTape is a public, read-only cloud infrastructure price and restock radar aggregating official catalogs into one transparent board.",
+      sec1Title: "1. Data Sources & Serial Polling",
+      sec1Body: "All 15 sources come from public vendor APIs or official catalog pages. We never scrape logged-in portals or bypass anti-bot challenges, and collectors run strictly serially (max 1 concurrent) with polite cooldowns.",
+      sec2Title: "2. Original Currency & Double-Confirmed Restocks",
+      sec2Body: "Every quote is stored in its native currency (EUR, USD, etc.). FX conversion is only used for cross-provider sorting and unit-value bars so exchange-rate drift never causes fake price-drop alerts. Restocks require two consecutive in-stock reads.",
+      sec3Title: "3. Open Feeds & Machine-Readable Interfaces",
+      sec3Body: "CloudTape ships standard RSS 2.0, Atom 1.0, JSON snapshots, llms.txt / llms-full.txt, and a zero-auth read-only Streamable HTTP MCP server for AI assistants.",
+      sec4Title: "4. Non-Commercial Disclaimer",
+      sec4Body: "CloudTape only aggregates public catalogs for reference and research. We do not sell services or process payments. Always confirm VAT, routing, and live stock on the vendor's checkout page.",
+      backRadar: "Back to Live Radar",
+    },
+    notFound: {
+      title: "Page Not Found",
+      desc: "That URL may have moved or the plan is no longer listed. Jump back to the homepage or search live stock in Radar.",
+      backHome: "Go Home",
+      openRadar: "Open Live Radar",
+    },
+    tape: { liveTape: "LIVE TAPE", pause: "Pause", resume: "Resume", inStock: "IN STOCK", restock: "RESTOCK", newListing: "NEW" },
+    cats: { vps: "VPS & Dedicated", ai: "AI GPU & API", esim: "Global eSIM", cloud: "Domains & Cloud" },
     catDesc: {
       vps: "Track live Hetzner auctions, OVH Eco, Linode, Vultr, and BandwagonHost stock and monthly floors.",
       ai: "Compare per-1M-token LLM pricing on OpenRouter and DeepInfra alongside RunPod and Shadeform GPUs.",
@@ -508,6 +683,9 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       matrixEntryFrom: "From",
       matrixProviders: "sources",
       matrixOpen: "Compare",
+      collectionsTitle: "Curated shortlists",
+      collectionsDesc: "Live rule-driven lists by budget, region, and hardware spec.",
+      collectionsAll: "All collections",
       highlightsTitle: "Live tape highlights",
       recentAlertsTitle: "Recent drops & restocks",
       recentAlertsAll: "All alerts & RSS",
@@ -547,13 +725,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       feedFormat: "FORMAT",
       openFeed: "Open Feed",
     },
-    kpi: {
-      tracked: "TRACKED",
-      inStock: "IN STOCK",
-      changes24h: "24H CHANGES",
-      updated: "SYNCED",
-      auctionsLive: "AUCTIONS LIVE",
-    },
+    kpi: { tracked: "TRACKED", inStock: "IN STOCK", changes24h: "24H CHANGES", updated: "SYNCED", auctionsLive: "AUCTIONS LIVE" },
     table: {
       planProvider: "PLAN & PROVIDER",
       specs: "SPECIFICATIONS",
@@ -579,13 +751,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       liveUnit: "LIVE",
       eventsUnit: "events",
     },
-    events: {
-      price_drop: "PRICE DROP",
-      price_up: "PRICE UP",
-      restock: "RESTOCK",
-      new: "NEW",
-      out_of_stock: "OUT",
-    },
+    events: { price_drop: "PRICE DROP", price_up: "PRICE UP", restock: "RESTOCK", new: "NEW", out_of_stock: "OUT" },
     drawer: {
       historyTitle: "ORIGINAL-CURRENCY PRICE HISTORY",
       noHistory: "Baseline recorded. The sparkline updates on the next price or stock change.",
@@ -600,6 +766,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       planInspectorTitle: "Plan Inspector",
       missingPlan: "Missing plan ID. Open a plan from the Radar table.",
       notFoundPlan: "Plan not found or no longer listed.",
+      close: "Close",
     },
     mcp: {
       title: "CloudTape MCP Server",
@@ -627,6 +794,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       tools: [
         { name: "search_offers", desc: "Search live offers by channel, keyword, region, provider, stock, and USD cap." },
         { name: "get_offer_detail", desc: "Read full specs and original-currency price history by ID or provider + slug." },
+        { name: "compare_offers", desc: "Compare 2–4 offer IDs side by side with full specs, pricing, and official links." },
         { name: "list_auctions", desc: "Filter live Hetzner auctions by NVMe, ECC, datacenter, CPU, or EUR cap." },
         { name: "list_alerts", desc: "Fetch recent price drops, confirmed restocks, and newly listed plans." },
         { name: "list_providers", desc: "List all 15 tracked providers with offer counts and official links." },
@@ -657,19 +825,12 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       footerAtom: "Atom",
       footerMcp: "MCP",
       footerLlms: "llms.txt",
+      footerLlmsFull: "llms-full.txt",
+      footerAbout: "About",
       footerJson: "JSON Snapshot",
       footerSitemap: "Sitemap",
     },
-    regions: {
-      "us-west": "US West",
-      "us-east": "US East / CA",
-      eu: "Europe",
-      jp: "Japan",
-      sg: "Singapore",
-      hk: "Hong Kong",
-      au: "Australia",
-      global: "Global",
-    },
+    regions: { "us-west": "US West", "us-east": "US East / CA", eu: "Europe", jp: "Japan", sg: "Singapore", hk: "Hong Kong", au: "Australia", global: "Global" },
     providerNotes: {
       hetzner_auction: "Live dedicated server auction in EUR/USD. Monthly cap includes IPv4, excl. VAT.",
       hetzner_dedicated: "Regular dedicated server catalog with monthly rent and setup fee separated.",
@@ -696,17 +857,86 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       home: "ホーム",
       radar: "レーダー",
       auctions: "オークション",
+      collections: "特集",
+      compare: "比較",
       alerts: "変動・RSS",
       providers: "提供元",
       regions: "リージョン",
       mcp: "MCP",
       rss: "RSS",
+      about: "概要",
+      searchShortcut: "検索",
       langLabel: "表示言語",
       langMenuAria: "表示言語を選択",
       themeAria: "テーマ切替",
       themeLight: "ライト",
       themeSystem: "システム",
       themeDark: "ダーク",
+    },
+    search: {
+      dialogAria: "クイック検索",
+      placeholder: "プラン・提供元・DC・GPU・ドメインを検索...",
+      quickNav: "クイック移動",
+      matchesHeading: "在庫あり一致",
+      searching: "検索中...",
+      noMatches: "一致する在庫がありません。Enter でレーダー検索を開きます。",
+      viewAllRadar: "レーダーで全件検索",
+      hintKeys: "↑↓ 選択 · Enter 開く · Esc 閉じる",
+      close: "閉じる",
+    },
+    compare: {
+      title: "プラン横並び比較",
+      desc: "2〜4件の VPS・専用サーバ・GPU・eSIM・ドメインを並べて価格とスペック差分を確認できます。",
+      barCount: "選択中",
+      barCompare: "比較する",
+      barClear: "クリア",
+      addBtn: "比較",
+      addedBtn: "追加済",
+      maxTip: "最大4件まで比較可能",
+      searchPlaceholder: "プランを追加（名前・提供元・DC）...",
+      diffOnly: "差分のみ",
+      showAll: "すべて表示",
+      copyMd: "Markdown 表をコピー",
+      copiedMd: "コピー済",
+      copyLink: "比較リンクをコピー",
+      copiedLink: "リンクをコピー済",
+      emptyTitle: "比較対象のプランがありません",
+      emptyDesc: "上の検索欄から追加するか、レーダー一覧で2〜4件の「比較」ボタンを押してください。",
+      openRadar: "レーダーで選ぶ",
+      fieldCol: "比較項目",
+      monthlyEq: "月額換算 (USD)",
+      billingCycle: "請求周期",
+      setupFee: "初期費用",
+      officialLink: "公式サイト",
+    },
+    collections: {
+      title: "用途別コレクション",
+      desc: "予算・地域・ハードウェア条件で自動抽出したリアルタイム在庫リスト。Markdown 出力に対応。",
+      openCollection: "在庫を見る",
+      backAll: "全コレクション",
+      filterInRadar: "レーダーでさらに絞る",
+      copyMd: "Markdown コピー",
+      copiedMd: "コピー済",
+      liveCount: "件の在庫",
+    },
+    about: {
+      title: "CloudTape について・収集方針",
+      intro: "CloudTape は公開カタログのみを対象にした読み取り専用・ログイン不要のクラウド価格レーダーです。",
+      sec1Title: "1. データソースと直列収集",
+      sec1Body: "全15ソースは公式公開 API または公開料金ページから取得しています。認証が必要な画面やボット対策の回避は行わず、同時実行1の直列キューで巡回します。",
+      sec2Title: "2. 元通貨管理と再入荷の二重確認",
+      sec2Body: "価格は元の通貨（EUR・USD 等）で記録し、為替変動による誤った値下げ通知を防ぎます。再入荷は2回連続で在庫確認できた場合のみ反映します。",
+      sec3Title: "3. オープン配信と AI 連携",
+      sec3Body: "RSS 2.0・Atom 1.0・JSON・llms.txt / llms-full.txt・読み取り専用 Streamable HTTP MCP を標準提供します。",
+      sec4Title: "4. 免責事項",
+      sec4Body: "公開情報の整理のみ行い、販売や決済には関与しません。最終的な税額・在庫は公式サイトでご確認ください。",
+      backRadar: "レーダーへ戻る",
+    },
+    notFound: {
+      title: "ページが見つかりません",
+      desc: "URL が変更されたか、掲載終了した可能性があります。",
+      backHome: "ホームへ",
+      openRadar: "レーダーを開く",
     },
     tape: { liveTape: "ライブ速報", pause: "一時停止", resume: "再開", inStock: "在庫あり", restock: "再入荷", newListing: "新着" },
     cats: { vps: "VPS・専用サーバ", ai: "AI GPU・API", esim: "海外 eSIM", cloud: "ドメイン・クラウド" },
@@ -737,6 +967,9 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       matrixEntryFrom: "最安",
       matrixProviders: "ソース",
       matrixOpen: "比較する",
+      collectionsTitle: "定番コレクション",
+      collectionsDesc: "予算・地域・構成ごとに自動整理された在庫リスト。",
+      collectionsAll: "すべての特集",
       highlightsTitle: "最新ハイライト",
       recentAlertsTitle: "直近の値下げ・再入荷",
       recentAlertsAll: "すべてと RSS",
@@ -817,6 +1050,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       planInspectorTitle: "プラン詳細",
       missingPlan: "プラン ID が指定されていません。",
       notFoundPlan: "該当するプランが見つかりません。",
+      close: "閉じる",
     },
     mcp: {
       title: "CloudTape MCP 接続ガイド",
@@ -843,6 +1077,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       tools: [
         { name: "search_offers", desc: "カテゴリ・地域・提供元・予算で公開プランを検索。" },
         { name: "get_offer_detail", desc: "ID または provider + slug からスペックと価格履歴を取得。" },
+        { name: "compare_offers", desc: "2〜4件のプラン ID を横並び比較して詳細と公式リンクを返す。" },
         { name: "list_auctions", desc: "Hetzner オークションを NVMe/ECC/予算で絞り込み。" },
         { name: "list_alerts", desc: "直近の値下げ・再入荷・新着一覧を取得。" },
         { name: "list_providers", desc: "監視中の全15ソースと公式リンクを一覧表示。" },
@@ -873,6 +1108,8 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       footerAtom: "Atom",
       footerMcp: "MCP",
       footerLlms: "llms.txt",
+      footerLlmsFull: "llms-full.txt",
+      footerAbout: "概要",
       footerJson: "JSON スナップショット",
       footerSitemap: "Sitemap",
     },
@@ -903,17 +1140,86 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       home: "홈",
       radar: "레이더",
       auctions: "서버 경매",
+      collections: "컬렉션",
+      compare: "비교",
       alerts: "변동·RSS",
       providers: "공급사",
       regions: "리전별",
       mcp: "MCP",
       rss: "RSS",
+      about: "소개",
+      searchShortcut: "검색",
       langLabel: "언어",
       langMenuAria: "표시 언어 선택",
       themeAria: "테마 전환",
       themeLight: "라이트",
       themeSystem: "시스템",
       themeDark: "다크",
+    },
+    search: {
+      dialogAria: "빠른 검색",
+      placeholder: "플랜, 공급사, 데이터센터, GPU, 도메인 검색...",
+      quickNav: "빠른 이동",
+      matchesHeading: "재고 일치 결과",
+      searching: "검색 중...",
+      noMatches: "일치하는 재고가 없습니다. Enter로 레이더에서 전체 검색하세요.",
+      viewAllRadar: "레이더에서 전체 보기",
+      hintKeys: "↑↓ 이동 · Enter 열기 · Esc 닫기",
+      close: "닫기",
+    },
+    compare: {
+      title: "플랜 나란히 비교",
+      desc: "2~4개 상품을 한 화면에 두고 원통화 가격, 월 환산액, 상세 사양 차이를 비교합니다.",
+      barCount: "선택됨",
+      barCompare: "비교하기",
+      barClear: "비우기",
+      addBtn: "비교",
+      addedBtn: "선택됨",
+      maxTip: "최대 4개까지 비교 가능",
+      searchPlaceholder: "비교할 상품 추가 검색...",
+      diffOnly: "차이만 보기",
+      showAll: "전체 보기",
+      copyMd: "Markdown 표 복사",
+      copiedMd: "복사됨",
+      copyLink: "공유 링크 복사",
+      copiedLink: "링크 복사됨",
+      emptyTitle: "비교할 상품이 아직 없습니다",
+      emptyDesc: "위 검색창에서 추가하거나 레이더 표에서 2~4개 상품을 선택하세요.",
+      openRadar: "레이더에서 고르기",
+      fieldCol: "비교 항목",
+      monthlyEq: "월 환산가 (USD)",
+      billingCycle: "결제 주기",
+      setupFee: "설치비",
+      officialLink: "공식 링크",
+    },
+    collections: {
+      title: "목적별 컬렉션",
+      desc: "예산·리전·하드웨어 조건별로 실시간 재고를 자동 묶어 제공합니다.",
+      openCollection: "재고 보기",
+      backAll: "전체 컬렉션",
+      filterInRadar: "레이더에서 더 필터링",
+      copyMd: "Markdown 복사",
+      copiedMd: "복사됨",
+      liveCount: "개 일치 상품",
+    },
+    about: {
+      title: "CloudTape 소개 및 수집 기준",
+      intro: "CloudTape는 공식 공개 카탈로그만 수집하는 읽기 전용 클라우드 인프라 가격·재고 레이더입니다.",
+      sec1Title: "1. 데이터 출처 및 순차 수집",
+      sec1Body: "15개 소스는 모두 공식 공개 API·가격표에서 가져오며 동시 실행 1의 순차 스케줄러로 안전하게 수집합니다.",
+      sec2Title: "2. 원통화 기록 및 재입고 이중 확인",
+      sec2Body: "EUR·USD 등 원통화를 그대로 저장해 환율 변동으로 가짜 할인 알림이 뜨지 않으며, 재입고는 2회 연속 확인 후 반영합니다.",
+      sec3Title: "3. 개방형 피드 및 MCP",
+      sec3Body: "RSS 2.0, Atom 1.0, JSON, llms.txt / llms-full.txt 및 무인증 읽기 전용 MCP를 제공합니다.",
+      sec4Title: "4. 면책 안내",
+      sec4Body: "공개 정보 집계 전용이며 판매·결제에 관여하지 않습니다. 최종 세금과 재고는 공식 사이트에서 확인하세요.",
+      backRadar: "레이더로 돌아가기",
+    },
+    notFound: {
+      title: "페이지를 찾을 수 없습니다",
+      desc: "주소가 변경되었거나 종료된 상품일 수 있습니다.",
+      backHome: "홈으로",
+      openRadar: "레이더 열기",
     },
     tape: { liveTape: "실시간 테이프", pause: "일시정지", resume: "재개", inStock: "재고 있음", restock: "재입고", newListing: "신규" },
     cats: { vps: "VPS·단독서버", ai: "AI GPU·API", esim: "글로벌 eSIM", cloud: "도메인·클라우드" },
@@ -944,6 +1250,9 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       matrixEntryFrom: "최저",
       matrixProviders: "개 소스",
       matrixOpen: "비교하기",
+      collectionsTitle: "추천 컬렉션",
+      collectionsDesc: "예산과 리전별로 자동 선별된 실시간 재고 리스트.",
+      collectionsAll: "전체 컬렉션",
       highlightsTitle: "최신 동향",
       recentAlertsTitle: "최근 인하·재입고",
       recentAlertsAll: "전체 알림·RSS",
@@ -1024,6 +1333,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       planInspectorTitle: "플랜 상세",
       missingPlan: "플랜 ID가 없습니다.",
       notFoundPlan: "해당 플랜을 찾을 수 없습니다.",
+      close: "닫기",
     },
     mcp: {
       title: "CloudTape MCP 서버",
@@ -1050,6 +1360,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       tools: [
         { name: "search_offers", desc: "카테고리, 리전, 공급사, 예산으로 실시간 상품 검색." },
         { name: "get_offer_detail", desc: "ID 또는 provider + slug로 상세 사양과 가격 이력 조회." },
+        { name: "compare_offers", desc: "2~4개 상품 ID를 나란히 비교하고 공식 링크 반환." },
         { name: "list_auctions", desc: "NVMe, ECC, 데이터센터, 유로 상한으로 Hetzner 경매 조회." },
         { name: "list_alerts", desc: "최근 가격 인하, 재입고, 신규 등록 이벤트 조회." },
         { name: "list_providers", desc: "15개 공식 데이터 소스 및 재고 수량 목록." },
@@ -1080,6 +1391,8 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       footerAtom: "Atom",
       footerMcp: "MCP",
       footerLlms: "llms.txt",
+      footerLlmsFull: "llms-full.txt",
+      footerAbout: "소개",
       footerJson: "JSON 스냅샷",
       footerSitemap: "Sitemap",
     },
@@ -1110,17 +1423,86 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       home: "Inicio",
       radar: "Radar",
       auctions: "Subastas",
+      collections: "Colecciones",
+      compare: "Comparar",
       alerts: "Alertas y RSS",
       providers: "Proveedores",
       regions: "Regiones",
       mcp: "MCP",
       rss: "RSS",
+      about: "Acerca de",
+      searchShortcut: "Buscar",
       langLabel: "Idioma",
       langMenuAria: "Seleccionar idioma",
       themeAria: "Cambiar tema",
       themeLight: "Claro",
       themeSystem: "Sistema",
       themeDark: "Oscuro",
+    },
+    search: {
+      dialogAria: "Búsqueda rápida",
+      placeholder: "Buscar planes, proveedores, DC, GPU o dominios...",
+      quickNav: "Acceso rápido",
+      matchesHeading: "Resultados en stock",
+      searching: "Buscando...",
+      noMatches: "Sin coincidencias directas. Pulsa Enter para abrir el Radar.",
+      viewAllRadar: "Ver todo en el Radar",
+      hintKeys: "↑↓ Navegar · Enter Abrir · Esc Cerrar",
+      close: "Cerrar",
+    },
+    compare: {
+      title: "Comparativa lado a lado",
+      desc: "Compara de 2 a 4 planes de VPS, dedicados, GPU, eSIM o dominios con moneda original y diferencias clave.",
+      barCount: "Seleccionados",
+      barCompare: "Comparar",
+      barClear: "Limpiar",
+      addBtn: "Comparar",
+      addedBtn: "Añadido",
+      maxTip: "Máximo 4 ofertas",
+      searchPlaceholder: "Añadir oferta (nombre, proveedor, DC)...",
+      diffOnly: "Solo diferencias",
+      showAll: "Mostrar todo",
+      copyMd: "Copiar tabla Markdown",
+      copiedMd: "Markdown copiado",
+      copyLink: "Copiar enlace",
+      copiedLink: "Enlace copiado",
+      emptyTitle: "Aún no hay planes para comparar",
+      emptyDesc: "Busca arriba para añadir planes o pulsa Comparar en 2–4 filas del Radar.",
+      openRadar: "Explorar Radar",
+      fieldCol: "DIMENSIÓN",
+      monthlyEq: "Equiv. mensual (USD)",
+      billingCycle: "Ciclo",
+      setupFee: "Alta",
+      officialLink: "Enlace oficial",
+    },
+    collections: {
+      title: "Colecciones destacadas",
+      desc: "Listas dinámicas en stock filtradas por presupuesto, región y hardware, exportables en Markdown.",
+      openCollection: "Ver ofertas",
+      backAll: "Todas las colecciones",
+      filterInRadar: "Refinar en el Radar",
+      copyMd: "Copiar Markdown",
+      copiedMd: "Copiado",
+      liveCount: "ofertas activas",
+    },
+    about: {
+      title: "Acerca de CloudTape y metodología",
+      intro: "CloudTape es un radar público de solo lectura que agrega catálogos oficiales de infraestructura cloud.",
+      sec1Title: "1. Fuentes y consulta serial",
+      sec1Body: "Las 15 fuentes provienen de APIs o catálogos públicos oficiales y se consultan en serie (máx. 1 a la vez).",
+      sec2Title: "2. Moneda original y doble verificación",
+      sec2Body: "Cada precio se registra en su divisa nativa y las reposiciones requieren dos lecturas seguidas en stock.",
+      sec3Title: "3. Feeds abiertos y MCP",
+      sec3Body: "Ofrecemos RSS 2.0, Atom 1.0, JSON, llms.txt / llms-full.txt y servidor MCP Streamable HTTP sin clave.",
+      sec4Title: "4. Aviso legal",
+      sec4Body: "Solo referencia informativa: no procesamos pagos ni vendemos servicios. Confirma impuestos y stock en el proveedor.",
+      backRadar: "Volver al Radar",
+    },
+    notFound: {
+      title: "Página no encontrada",
+      desc: "Esta ruta no existe o el plan ya no está listado.",
+      backHome: "Ir al inicio",
+      openRadar: "Abrir Radar",
     },
     tape: { liveTape: "EN VIVO", pause: "Pausar", resume: "Reanudar", inStock: "EN STOCK", restock: "REPUESTO", newListing: "NUEVO" },
     cats: { vps: "VPS y Dedicados", ai: "IA GPU y API", esim: "eSIM Global", cloud: "Dominios y Cloud" },
@@ -1151,6 +1533,9 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       matrixEntryFrom: "Desde",
       matrixProviders: "fuentes",
       matrixOpen: "Comparar",
+      collectionsTitle: "Colecciones curadas",
+      collectionsDesc: "Listas dinámicas en stock por presupuesto, región y hardware.",
+      collectionsAll: "Todas las colecciones",
       highlightsTitle: "Actividad reciente",
       recentAlertsTitle: "Últimas rebajas y reposiciones",
       recentAlertsAll: "Todas y RSS",
@@ -1231,6 +1616,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       planInspectorTitle: "Detalle del plan",
       missingPlan: "Falta el ID del plan.",
       notFoundPlan: "Plan no encontrado.",
+      close: "Cerrar",
     },
     mcp: {
       title: "Servidor MCP de CloudTape",
@@ -1257,6 +1643,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       tools: [
         { name: "search_offers", desc: "Filtra ofertas por canal, región, proveedor, stock y tope USD." },
         { name: "get_offer_detail", desc: "Devuelve especificaciones e historial por ID o provider + slug." },
+        { name: "compare_offers", desc: "Compara 2–4 IDs de ofertas lado a lado con enlaces oficiales." },
         { name: "list_auctions", desc: "Filtra subastas Hetzner por NVMe, ECC, datacenter o tope EUR." },
         { name: "list_alerts", desc: "Últimas bajadas de precio, reposiciones y altas." },
         { name: "list_providers", desc: "Lista de las 15 fuentes activas y sus enlaces oficiales." },
@@ -1287,6 +1674,8 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       footerAtom: "Atom",
       footerMcp: "MCP",
       footerLlms: "llms.txt",
+      footerLlmsFull: "llms-full.txt",
+      footerAbout: "Acerca de",
       footerJson: "JSON",
       footerSitemap: "Sitemap",
     },
@@ -1317,17 +1706,86 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       home: "Start",
       radar: "Radar",
       auctions: "Börse",
+      collections: "Sammlungen",
+      compare: "Vergleich",
       alerts: "Signale & RSS",
       providers: "Anbieter",
       regions: "Regionen",
       mcp: "MCP",
       rss: "RSS",
+      about: "Über",
+      searchShortcut: "Suche",
       langLabel: "Sprache",
       langMenuAria: "Sprache wählen",
       themeAria: "Farbschema wechseln",
       themeLight: "Hell",
       themeSystem: "System",
       themeDark: "Dunkel",
+    },
+    search: {
+      dialogAria: "Schnellsuche",
+      placeholder: "Tarife, Anbieter, RZ, GPUs oder Domains suchen...",
+      quickNav: "Schnellzugriff",
+      matchesHeading: "Verfügbare Treffer",
+      searching: "Suche läuft...",
+      noMatches: "Keine direkten Treffer. Enter öffnet die vollständige Radarsuche.",
+      viewAllRadar: "Alle im Radar anzeigen",
+      hintKeys: "↑↓ Wählen · Enter Öffnen · Esc Schließen",
+      close: "Schließen",
+    },
+    compare: {
+      title: "Direktvergleich",
+      desc: "Vergleiche 2 bis 4 VPS-, Dedicated-, GPU-, eSIM- oder Domain-Tarife nebeneinander inklusive Originalwährung.",
+      barCount: "Ausgewählt",
+      barCompare: "Vergleichen",
+      barClear: "Leeren",
+      addBtn: "Vergleichen",
+      addedBtn: "Gewählt",
+      maxTip: "Maximal 4 Tarife",
+      searchPlaceholder: "Tarif hinzufügen (Name, Anbieter, RZ)...",
+      diffOnly: "Nur Unterschiede",
+      showAll: "Alle Zeilen",
+      copyMd: "Markdown kopieren",
+      copiedMd: "Kopiert",
+      copyLink: "Link kopieren",
+      copiedLink: "Link kopiert",
+      emptyTitle: "Noch keine Tarife im Vergleich",
+      emptyDesc: "Suche oben nach Tarifen oder wähle im Live-Radar 2–4 Zeilen über Vergleichen aus.",
+      openRadar: "Radar öffnen",
+      fieldCol: "MERKMAL",
+      monthlyEq: "Monatswert (USD)",
+      billingCycle: "Abrechnung",
+      setupFee: "Setup-Gebühr",
+      officialLink: "Offizieller Link",
+    },
+    collections: {
+      title: "Kuratierte Sammlungen",
+      desc: "Regelbasierte Live-Bestandslisten nach Budget, Region und Hardware – als Markdown exportierbar.",
+      openCollection: "Angebote ansehen",
+      backAll: "Alle Sammlungen",
+      filterInRadar: "Im Radar verfeinern",
+      copyMd: "Markdown kopieren",
+      copiedMd: "Kopiert",
+      liveCount: "passende Angebote",
+    },
+    about: {
+      title: "Über CloudTape & Methodik",
+      intro: "CloudTape ist ein öffentlicher, schreibgeschützter Preis- und Bestandsradar für Cloud-Infrastruktur.",
+      sec1Title: "1. Quellen & serieller Abruf",
+      sec1Body: "Alle 15 Quellen stammen aus öffentlichen Anbieter-APIs und laufen strikt seriell (max. 1 gleichzeitig).",
+      sec2Title: "2. Originalwährung & Doppelprüfung",
+      sec2Body: "Preise werden in Originalwährung gespeichert; Restocks gelten erst nach zwei bestätigten Prüfungen.",
+      sec3Title: "3. Offene Feeds & MCP",
+      sec3Body: "RSS 2.0, Atom 1.0, JSON, llms.txt / llms-full.txt und Streamable-HTTP-MCP ohne API-Key.",
+      sec4Title: "4. Hinweis",
+      sec4Body: "Nur zur Information: kein Verkauf, keine Zahlungen. Endpreis und MwSt. stets beim Anbieter prüfen.",
+      backRadar: "Zurück zum Radar",
+    },
+    notFound: {
+      title: "Seite nicht gefunden",
+      desc: "Diese URL existiert nicht oder der Tarif ist nicht mehr aktiv.",
+      backHome: "Zur Startseite",
+      openRadar: "Radar öffnen",
     },
     tape: { liveTape: "LIVE-BAND", pause: "Pause", resume: "Weiter", inStock: "VERFÜGBAR", restock: "WIEDER DA", newListing: "NEU" },
     cats: { vps: "VPS & Dedicated", ai: "KI-GPU & API", esim: "Globale eSIM", cloud: "Domains & Cloud" },
@@ -1358,6 +1816,9 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       matrixEntryFrom: "Ab",
       matrixProviders: "Quellen",
       matrixOpen: "Vergleichen",
+      collectionsTitle: "Kuratierte Listen",
+      collectionsDesc: "Automatisch gefilterte Live-Listen nach Budget, Region und Hardware.",
+      collectionsAll: "Alle Sammlungen",
       highlightsTitle: "Aktuelle Bewegungen",
       recentAlertsTitle: "Neueste Senkungen & Restocks",
       recentAlertsAll: "Alle & RSS",
@@ -1438,6 +1899,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       planInspectorTitle: "Tarifdetails",
       missingPlan: "Tarif-ID fehlt.",
       notFoundPlan: "Tarif nicht gefunden.",
+      close: "Schließen",
     },
     mcp: {
       title: "CloudTape MCP-Server",
@@ -1464,6 +1926,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       tools: [
         { name: "search_offers", desc: "Angebote nach Kanal, Region, Anbieter, Bestand und USD-Limit filtern." },
         { name: "get_offer_detail", desc: "Technische Daten und Preisverlauf per ID oder provider + slug laden." },
+        { name: "compare_offers", desc: "Vergleiche 2–4 Tarif-IDs nebeneinander mit offiziellen Links." },
         { name: "list_auctions", desc: "Hetzner-Börse nach NVMe, ECC, RZ oder EUR-Limit durchsuchen." },
         { name: "list_alerts", desc: "Letzte Preissenkungen, Restocks und Neuzugänge abrufen." },
         { name: "list_providers", desc: "Alle 15 Datenquellen inklusive Bestand und offiziellen Links." },
@@ -1494,6 +1957,8 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       footerAtom: "Atom",
       footerMcp: "MCP",
       footerLlms: "llms.txt",
+      footerLlmsFull: "llms-full.txt",
+      footerAbout: "Über",
       footerJson: "JSON",
       footerSitemap: "Sitemap",
     },

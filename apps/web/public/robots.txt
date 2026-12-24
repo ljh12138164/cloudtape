@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/v1/status
 Disallow: /mcp
 
-Sitemap: /sitemap.xml
+Sitemap: https://cloud.ljhboard.cn/sitemap.xml

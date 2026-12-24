@@ -21,7 +21,7 @@ class ReleasePackagingTest(unittest.TestCase):
             'deploy/server/deploy-cloudtape',
             'deploy/server/cloudtape-deploy-gate',
             'deploy/server/cloudtape-deploy.sudoers',
-            'deploy/server/cloudtape.ljhboard.cn.conf',
+            'deploy/server/cloud.ljhboard.cn.conf',
         ]
         for case in ['ok', 'missing', 'duplicate', 'extra', 'link', 'truncated']:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:

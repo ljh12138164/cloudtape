@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ExternalLink, RotateCcw, Rss, Search, X } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Rss, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type MetaDTO, type OfferDTO } from "@/lib/api";
+import {
+  COMPARE_EVENT,
+  MAX_COMPARE_ITEMS,
+  readCompareList,
+  toggleCompareOffer,
+  type CompareEntry,
+} from "@/lib/compareStore";
 import { UiSelect } from "./UiSelect";
 
 interface ProviderBrief {
@@ -54,6 +61,15 @@ export function RadarWorkspace({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [detail, setDetail] = useState<OfferDetailPayload | null>(null);
+  const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
+    sync();
+    const onCustom = (e: Event) => sync((e as CustomEvent<CompareEntry[]>).detail);
+    window.addEventListener(COMPARE_EVENT, onCustom);
+    return () => window.removeEventListener(COMPARE_EVENT, onCustom);
+  }, []);
 
   const initializedRef = useRef(false);
   const limit = 40;
@@ -498,10 +514,25 @@ export function RadarWorkspace({
                           )}
                         </td>
                         <td>
-                          <span className="inspect-link">
-                            {t.table.inspect}
-                            <ArrowRight size={12} aria-hidden="true" />
-                          </span>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+                            <button
+                              type="button"
+                              className={compareIds.has(o.id) ? "compare-mini-btn active" : "compare-mini-btn"}
+                              disabled={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS}
+                              title={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS ? t.compare.maxTip : t.compare.addBtn}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleCompareOffer(o);
+                              }}
+                            >
+                              {compareIds.has(o.id) ? <Check size={11.5} aria-hidden="true" /> : <Plus size={11.5} aria-hidden="true" />}
+                              <span>{compareIds.has(o.id) ? t.compare.addedBtn : t.compare.addBtn}</span>
+                            </button>
+                            <span className="inspect-link">
+                              {t.table.inspect}
+                              <ArrowRight size={12} aria-hidden="true" />
+                            </span>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -555,7 +586,7 @@ export function RadarWorkspace({
           <button
             type="button"
             className="btn-ghost btn-compact"
-            aria-label="Close"
+            aria-label={t.drawer.close}
             onClick={() => {
               setDrawerOpen(false);
               setSelectedId(null);

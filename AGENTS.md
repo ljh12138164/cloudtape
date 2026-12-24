@@ -4,7 +4,7 @@
 - `apps/api` (`@cloudtape/api`): Single Go binary serving the read-only JSON API, RSS 2.0 (`/rss.xml`), Atom 1.0 (`/atom.xml`, `/feed.atom`), `/llms.txt`, Streamable HTTP MCP server (`POST /mcp`, `GET /mcp/server-card`), serial staggered collector, and SMTP (`wneessen/go-mail`) alerts against PostgreSQL 18.
 - `apps/web` (`@cloudtape/web`): Astro 5 static site (`output: "static"`) + React 19 interactive islands using unified Radix UI (`@radix-ui/react-select`, `@radix-ui/react-dropdown-menu`) + Lucide icons + self-hosted `@fontsource/inter` and `@fontsource/jetbrains-mono`. Served behind Nginx.
 - `apps/relay` (`@cloudtape/relay`): Optional Cloudflare Worker allowlisted relay for China-blocked upstream catalogs (`X-Relay-Secret`).
-- `deploy/`: Production ECS deployment bundle (`deploy/compose.yaml` + `deploy/server/deploy-cloudtape`, `cloudtape-deploy-gate`, `cloudtape-deploy.sudoers`, `cloudtape.ljhboard.cn.conf`, `test-release-packaging.py`). GitHub Actions packages the Go API image, static Astro `dist/`, and host Nginx vhost into `cloudtape-release.tar.gz` and syncs Nginx atomically under `/run/lock/ljhboard-nginx.lock`.
+- `deploy/`: Production ECS deployment bundle (`deploy/compose.yaml` + `deploy/server/deploy-cloudtape`, `cloudtape-deploy-gate`, `cloudtape-deploy.sudoers`, `cloud.ljhboard.cn.conf`, `test-release-packaging.py`). Production domain is `https://cloud.ljhboard.cn`. GitHub Actions packages the Go API image, static Astro `dist/`, and host Nginx vhost into `cloudtape-release.tar.gz` and syncs Nginx atomically under `/run/lock/ljhboard-nginx.lock`.
 
 ## Commands (run from repo root)
 - `pnpm db:up`: Start dedicated low-memory PostgreSQL 18 container (`127.0.0.1:55433`).
