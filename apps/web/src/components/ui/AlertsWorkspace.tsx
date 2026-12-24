@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Rss } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
+import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
 export interface AlertEventDTO {
@@ -26,16 +27,47 @@ interface AlertsWorkspaceProps {
 
 export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspaceProps) {
   const [format, setFormat] = useState<"rss" | "atom">("rss");
+  const [eventFilter, setEventFilter] = useState<string>("all");
   const [category, setCategory] = useState<string>("all");
   const [region, setRegion] = useState<string>("all");
   const [maxUsd, setMaxUsd] = useState<string>("");
   const [events, setEvents] = useState<AlertEventDTO[]>(initialEvents);
+  const [loading, setLoading] = useState<boolean>(initialEvents.length === 0);
   const [origin, setOrigin] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
 
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
+
+  useEffect(() => {
+    const p = new URLSearchParams();
+    p.set("limit", "100");
+    if (category !== "all") p.set("category", category);
+    if (region !== "all") p.set("region", region);
+    if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
+    const ctrl = new AbortController();
+    setLoading(true);
+    fetch(`/api/v1/alerts?${p.toString()}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { items?: AlertEventDTO[] } | null) => {
+        if (!ctrl.signal.aborted && d && Array.isArray(d.items)) setEvents(d.items);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [category, region, maxUsd]);
+
+  const filteredEvents = useMemo(() => {
+    if (eventFilter === "all") return events;
+    return events.filter((ev) => {
+      if (eventFilter === "price_up") return ev.event_type === "price_up" || ev.event_type === "price_rise";
+      if (eventFilter === "out_of_stock") return ev.event_type === "out_of_stock" || ev.event_type === "removed";
+      return ev.event_type === eventFilter;
+    });
+  }, [events, eventFilter]);
 
   const buildFeedPath = () => {
     const base = format === "rss" ? "/rss.xml" : "/atom.xml";
@@ -47,22 +79,6 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
     const qs = p.toString();
     return qs ? `${base}?${qs}` : base;
   };
-
-  useEffect(() => {
-    const p = new URLSearchParams();
-    if (category !== "all") p.set("category", category);
-    if (region !== "all") p.set("region", region);
-    if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
-    const qs = p.toString();
-    const ctrl = new AbortController();
-    fetch(qs ? `/api/v1/alerts?${qs}` : "/api/v1/alerts", { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { items?: AlertEventDTO[] } | null) => {
-        if (d && Array.isArray(d.items)) setEvents(d.items);
-      })
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [category, region, maxUsd]);
 
   const feedPath = buildFeedPath();
   const fullUrl = origin ? `${origin}${feedPath}` : feedPath;
@@ -90,105 +106,92 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
     return map[kind] || kind.toUpperCase();
   };
 
+  const eventTabs = [
+    { key: "all", label: t.filters.all },
+    { key: "price_drop", label: t.events.price_drop },
+    { key: "restock", label: t.events.restock },
+    { key: "new", label: t.events.new },
+    { key: "out_of_stock", label: t.events.out_of_stock },
+  ];
+
+  const catTabs = [
+    { key: "all", label: t.filters.all },
+    { key: "vps", label: t.cats.vps },
+    { key: "ai", label: t.cats.ai },
+    { key: "esim", label: t.cats.esim },
+    { key: "cloud", label: t.cats.cloud },
+  ];
+
   return (
     <>
-      <section className="panel-box" style={{ padding: "18px" }}>
-        <div className="filter-label" style={{ marginBottom: "12px" }}>{t.pages.feedBuilderTitle}</div>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))",
-            gap: "12px",
-            alignItems: "end",
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label className="filter-label" htmlFor="ab-fmt">{t.filters.feedFormat}</label>
-            <UiSelect
-              id="ab-fmt"
-              ariaLabel={t.filters.feedFormat}
-              value={format}
-              onValueChange={(v) => setFormat(v as "rss" | "atom")}
-              options={[
-                { value: "rss", label: "RSS 2.0 (/rss.xml)" },
-                { value: "atom", label: "Atom 1.0 (/atom.xml)" },
-              ]}
-            />
+      <section className="panel-box alerts-toolbar">
+        <div className="alerts-toolbar-row">
+          <div className="chip-grid" role="tablist" aria-label={t.table.event}>
+            {eventTabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={eventFilter === tab.key}
+                className={eventFilter === tab.key ? "chip-btn active" : "chip-btn"}
+                onClick={() => setEventFilter(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label className="filter-label" htmlFor="ab-cat">{t.filters.type}</label>
-            <UiSelect
-              id="ab-cat"
-              ariaLabel={t.filters.type}
-              value={category}
-              onValueChange={setCategory}
-              options={[
-                { value: "all", label: t.filters.all },
-                { value: "vps", label: t.cats.vps },
-                { value: "ai", label: t.cats.ai },
-                { value: "esim", label: t.cats.esim },
-                { value: "cloud", label: t.cats.cloud },
-              ]}
-            />
+          <span className="tag-badge tag-blue mono">
+            {loading ? <span className="sk sk-pill" style={{ width: "48px", height: "13px" }} /> : `${filteredEvents.length} ${t.table.eventsUnit}`}
+          </span>
+        </div>
+
+        <div className="alerts-toolbar-row">
+          <div className="chip-grid" role="tablist" aria-label={t.filters.type}>
+            {catTabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={category === tab.key}
+                className={category === tab.key ? "chip-btn active" : "chip-btn"}
+                onClick={() => setCategory(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label className="filter-label" htmlFor="ab-reg">{t.filters.region}</label>
-            <UiSelect
-              id="ab-reg"
-              ariaLabel={t.filters.region}
-              value={region}
-              onValueChange={setRegion}
-              options={[
-                { value: "all", label: t.filters.all },
-                ...CANONICAL_REGIONS.map((r) => ({ value: r, label: t.regions[r] || r.toUpperCase() })),
-              ]}
-            />
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-            <label className="filter-label" htmlFor="ab-max">{t.filters.maxPrice}</label>
+          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ width: "145px" }}>
+              <UiSelect
+                id="ab-reg"
+                ariaLabel={t.filters.region}
+                value={region}
+                onValueChange={setRegion}
+                options={[
+                  { value: "all", label: `${t.filters.region}: ${t.filters.all}` },
+                  ...CANONICAL_REGIONS.map((r) => ({ value: r, label: t.regions[r] || r.toUpperCase() })),
+                ]}
+              />
+            </div>
             <input
               id="ab-max"
               className="text-input mono"
+              style={{ width: "148px", height: "32px", fontSize: "12px" }}
               type="number"
               min="0"
               value={maxUsd}
               onChange={(e) => setMaxUsd(e.target.value)}
-              placeholder="25"
+              placeholder={t.filters.maxPrice}
             />
           </div>
-
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button type="button" className="btn-primary" style={{ flex: 1 }} onClick={handleCopy}>
-              {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-              <span>{copied ? t.filters.copied : format === "rss" ? t.filters.copyRss : t.filters.copyAtom}</span>
-            </button>
-            <a className="btn-ghost" href={feedPath} target="_blank" rel="noopener" title={t.filters.openFeed}>
-              <ExternalLink size={13} aria-hidden="true" />
-            </a>
-          </div>
-        </div>
-
-        <div
-          className="mono"
-          style={{
-            marginTop: "12px",
-            padding: "9px 12px",
-            background: "var(--bg-canvas)",
-            border: "1px solid var(--border-hair)",
-            fontSize: "12px",
-            wordBreak: "break-all",
-          }}
-        >
-          {fullUrl}
         </div>
       </section>
 
       <section className="panel-box">
         <div className="table-wrap">
-          <table className="spec-table">
+          <table className={`spec-table${loading && filteredEvents.length > 0 ? " table-refreshing" : ""}`}>
             <thead>
               <tr>
                 <th>{t.table.event}</th>
@@ -199,26 +202,36 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
               </tr>
             </thead>
             <tbody>
-              {events.length > 0 ? (
-                events.map((ev) => {
+              {loading && filteredEvents.length === 0 ? (
+                <TableSkeletonRows rows={7} cols={5} hideCols={[2]} />
+              ) : filteredEvents.length > 0 ? (
+                filteredEvents.map((ev) => {
                   const badgeCls =
                     ev.event_type === "price_drop"
                       ? "tag-drop"
                       : ev.event_type === "restock" || ev.event_type === "new"
                       ? "tag-restock"
                       : "";
-                  const price =
-                    ev.old_price != null && ev.old_price !== ev.new_price
-                      ? `${ev.currency} ${ev.old_price} → ${ev.new_price}`
-                      : `${ev.currency} ${ev.new_price}`;
+                  const hasDelta = ev.old_price != null && ev.old_price > 0 && ev.old_price !== ev.new_price;
+                  const pctDiff = hasDelta ? Math.round(((ev.new_price - ev.old_price!) / ev.old_price!) * 100) : null;
+                  const price = hasDelta
+                    ? `${ev.currency} ${ev.old_price} → ${ev.new_price}`
+                    : `${ev.currency} ${ev.new_price}`;
                   return (
                     <tr key={ev.id}>
                       <td>
                         <span className={`tag-badge ${badgeCls}`}>{eventLabel(ev.event_type)}</span>
                       </td>
                       <td>
-                        <a className="plan-title" href={ev.source_url} target="_blank" rel="noopener">
-                          {ev.offer_title}
+                        <a
+                          className="plan-title"
+                          style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
+                          href={ev.source_url}
+                          target="_blank"
+                          rel="noopener"
+                        >
+                          <span>{ev.offer_title}</span>
+                          <ArrowUpRight size={12} style={{ color: "var(--accent)", flexShrink: 0 }} aria-hidden="true" />
                         </a>
                         <span className="plan-sub">
                           {ev.provider_name} · {t.cats[ev.category as keyof Dictionary["cats"]] || ev.category}
@@ -227,16 +240,26 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                       <td className="mono col-hide-sm">
                         {t.regions[ev.region] || String(ev.region || "").toUpperCase()}
                       </td>
-                      <td className="mono" style={{ fontWeight: 700 }}>{price}</td>
-                      <td className="mono" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>
-                        {String(ev.recorded_at || "").replace("T", " ").slice(0, 19)}
+                      <td className="mono" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                        <span>{price}</span>
+                        {pctDiff !== null && pctDiff !== 0 && (
+                          <span
+                            className={`tag-badge ${pctDiff < 0 ? "tag-drop" : ""}`}
+                            style={{ marginLeft: "6px" }}
+                          >
+                            {pctDiff > 0 ? `+${pctDiff}%` : `${pctDiff}%`}
+                          </span>
+                        )}
+                      </td>
+                      <td className="mono" style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+                        {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)}
                       </td>
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan={5} style={{ padding: "32px", textAlign: "center", color: "var(--ink-muted)" }}>
+                  <td colSpan={5} style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
                     {t.drawer.noHistory}
                   </td>
                 </tr>
@@ -245,6 +268,52 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
           </table>
         </div>
       </section>
+
+      <details className="rss-details">
+        <summary>
+          <Rss size={13.5} aria-hidden="true" />
+          <span>{t.pages.feedBuilderTitle}</span>
+          <ChevronDown size={13.5} style={{ marginLeft: "auto" }} aria-hidden="true" />
+        </summary>
+        <div className="rss-details-body">
+          <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ width: "180px" }}>
+              <UiSelect
+                id="ab-fmt"
+                ariaLabel={t.filters.feedFormat}
+                value={format}
+                onValueChange={(v) => setFormat(v as "rss" | "atom")}
+                options={[
+                  { value: "rss", label: "RSS 2.0 (/rss.xml)" },
+                  { value: "atom", label: "Atom 1.0 (/atom.xml)" },
+                ]}
+              />
+            </div>
+            <div
+              className="mono"
+              style={{
+                flex: "1 1 260px",
+                padding: "7px 10px",
+                background: "var(--bg-canvas)",
+                border: "1px solid var(--border-hair)",
+                fontSize: "12px",
+                wordBreak: "break-all",
+              }}
+            >
+              {fullUrl}
+            </div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button type="button" className="btn-ghost btn-compact" onClick={handleCopy}>
+                {copied ? <Check size={12.5} aria-hidden="true" /> : <Copy size={12.5} aria-hidden="true" />}
+                <span>{copied ? t.filters.copied : format === "rss" ? t.filters.copyRss : t.filters.copyAtom}</span>
+              </button>
+              <a className="btn-ghost btn-compact" href={feedPath} target="_blank" rel="noopener" title={t.filters.openFeed}>
+                <ExternalLink size={12.5} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </details>
     </>
   );
 }

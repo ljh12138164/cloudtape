@@ -12,6 +12,7 @@ import {
   toggleCompareOffer,
   writeCompareList,
 } from "@/lib/compareStore";
+import { TableSkeletonRows } from "./SkeletonRows";
 
 interface CompareWorkspaceProps {
   locale: SupportedLocale;
@@ -307,8 +308,21 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       </section>
 
       {loading ? (
-        <div className="panel-box" style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
-          {t.table.loading}
+        <div className="panel-box">
+          <div className="table-wrap">
+            <table className="spec-table">
+              <thead>
+                <tr>
+                  <th style={{ width: "180px" }}>{t.compare.fieldCol}</th>
+                  <th><span className="sk sk-line" style={{ width: "130px" }} /></th>
+                  <th><span className="sk sk-line" style={{ width: "130px" }} /></th>
+                </tr>
+              </thead>
+              <tbody>
+                <TableSkeletonRows rows={7} cols={3} />
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : offers.length === 0 ? (
         <div className="panel-box" style={{ padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>

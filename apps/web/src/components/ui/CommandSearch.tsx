@@ -182,7 +182,17 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
               })}
             </>
           ) : loading ? (
-            <div className="cmd-empty">{labels.searching}</div>
+            <div aria-hidden="true" style={{ padding: "4px 2px", display: "flex", flexDirection: "column", gap: "4px" }}>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={`csk-${i}`} className="cmd-item" style={{ cursor: "default" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <span className="sk sk-line" style={{ width: `${55 + (i % 3) * 14}%` }} />
+                    <span className="sk sk-line-sm" style={{ width: "42%" }} />
+                  </div>
+                  <span className="sk sk-line" style={{ width: "64px", flexShrink: 0 }} />
+                </div>
+              ))}
+            </div>
           ) : results.length > 0 ? (
             <>
               <div className="cmd-section-lbl">{labels.matchesHeading}</div>

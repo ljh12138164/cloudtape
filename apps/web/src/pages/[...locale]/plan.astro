@@ -20,8 +20,8 @@ const t = DICT[locale];
 >
   <div class="page-header">
     <div>
-      <h1 class="page-title" id="pl-title">{t.table.loading}</h1>
-      <p class="page-desc mono" id="pl-sub">—</p>
+      <h1 class="page-title" id="pl-title"><span class="sk sk-line" style="width:260px;height:26px;"></span></h1>
+      <p class="page-desc mono" id="pl-sub"><span class="sk sk-line" style="width:320px;height:14px;"></span></p>
     </div>
     <a id="pl-verify" class="btn-primary" href="#" target="_blank" rel="noopener">{t.drawer.verifyCta} →</a>
   </div>
@@ -29,12 +29,26 @@ const t = DICT[locale];
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-top:18px;">
     <section class="panel-box" style="margin-top:0;padding:20px;">
       <div class="filter-label" style="margin-bottom:10px;">{t.drawer.historyTitle}</div>
-      <div id="pl-spark" class="spark-box"></div>
-      <div id="pl-meta" class="kv-list" style="margin-top:16px;"></div>
+      <div id="pl-spark" class="spark-box"><span class="sk sk-spark"></span></div>
+      <div id="pl-meta" class="kv-list" style="margin-top:16px;">
+        {[0, 1, 2, 3, 4].map(() => (
+          <div class="kv-row" aria-hidden="true">
+            <span class="sk sk-line" style="width:84px;"></span>
+            <span class="sk sk-line" style="width:130px;"></span>
+          </div>
+        ))}
+      </div>
     </section>
     <section class="panel-box" style="margin-top:0;padding:20px;">
       <div class="filter-label" style="margin-bottom:10px;">{t.drawer.specsTitle}</div>
-      <div id="pl-specs" class="kv-list"></div>
+      <div id="pl-specs" class="kv-list">
+        {[0, 1, 2, 3, 4, 5].map(() => (
+          <div class="kv-row" aria-hidden="true">
+            <span class="sk sk-line" style="width:96px;"></span>
+            <span class="sk sk-line" style="width:120px;"></span>
+          </div>
+        ))}
+      </div>
     </section>
   </div>
 
