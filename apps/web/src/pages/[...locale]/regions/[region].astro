@@ -1,0 +1,122 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { DICT } from "@/i18n/dict";
+import {
+  CANONICAL_REGIONS,
+  DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
+  localizePath,
+  type SupportedLocale,
+} from "@/i18n/locales";
+import {
+  fetchBuildJSON,
+  formatCurrency,
+  formatCycle,
+  summarizeSpecs,
+  type OfferDTO,
+} from "@/lib/api";
+
+export function getStaticPaths() {
+  const paths = [];
+  for (const code of SUPPORTED_LOCALES) {
+    for (const region of CANONICAL_REGIONS) {
+      paths.push({
+        params: { locale: code === DEFAULT_LOCALE ? undefined : code, region },
+        props: { locale: code, region },
+      });
+    }
+  }
+  return paths;
+}
+
+const { locale, region } = Astro.props as { locale: SupportedLocale; region: string };
+const t = DICT[locale];
+const regionLabel = t.regions[region] || region.toUpperCase();
+
+const res = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
+  `/api/v1/offers?region=${region}&stock=in_stock&sort=price_asc&limit=80`,
+  { total: 0, items: [] },
+);
+const items = res.items || [];
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: `${regionLabel} — ${t.pages.regionsTitle}`,
+  numberOfItems: res.total,
+  itemListElement: items.slice(0, 15).map((o, idx) => ({
+    "@type": "ListItem",
+    position: idx + 1,
+    name: o.title,
+    url: o.source_url,
+  })),
+};
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath={`/regions/${region}`}
+  activeNav="regions"
+  title={`${regionLabel} · ${t.pages.regionsTitle} — ${t.brand}`}
+  description={`${regionLabel}: ${t.pages.regionsDesc}`}
+  jsonLd={jsonLd}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{regionLabel} · {t.pages.regionsTitle}</h1>
+      <p class="page-desc">{t.pages.regionsDesc}</p>
+    </div>
+    <div class="chip-grid">
+      {CANONICAL_REGIONS.map((r) => (
+        <a class:list={["chip-btn", r === region && "active"]} href={localizePath(`/regions/${r}`, locale)}>
+          {t.regions[r] || r.toUpperCase()}
+        </a>
+      ))}
+    </div>
+  </div>
+
+  <div class="panel-box">
+    <div class="table-wrap">
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>{t.table.planProvider}</th>
+            <th class="col-hide-sm">{t.table.channel}</th>
+            <th>{t.table.specs}</th>
+            <th class="col-hide-sm">{t.table.dc}</th>
+            <th>{t.table.price}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.length > 0 ? items.map((o) => (
+            <tr>
+              <td>
+                <span class="plan-title">{o.title}</span>
+                <span class="plan-sub">{o.provider_name}</span>
+              </td>
+              <td class="col-hide-sm">
+                <span class="tag-badge">{t.cats[o.category as keyof typeof t.cats] || o.category.toUpperCase()}</span>
+              </td>
+              <td class="mono" style="font-size:12px;">{summarizeSpecs(o)}</td>
+              <td class="mono col-hide-sm" style="font-size:12px;">{o.datacenter || "—"}</td>
+              <td>
+                <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{formatCycle(o.price_basis, o.billing_cycle)}</span>
+                {o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" && (
+                  <span class="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}/mo</span>
+                )}
+              </td>
+              <td>
+                <a class="inspect-link" href={o.is_ephemeral ? o.source_url : `${localizePath("/plan", locale)}?id=${o.id}`} target={o.is_ephemeral ? "_blank" : undefined} rel={o.is_ephemeral ? "noopener" : undefined}>
+                  {t.table.inspect} →
+                </a>
+              </td>
+            </tr>
+          )) : (
+            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.empty}</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</BaseLayout>

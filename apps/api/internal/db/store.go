@@ -1,0 +1,943 @@
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"cloudtape/internal/config"
+	"cloudtape/internal/model"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+type ReconcileSummary struct {
+	FetchedCount  int
+	InStockCount  int
+	ChangesCount  int
+	Guarded       bool
+	GuardReason   string
+	PreviousCount int
+}
+
+type OfferFilter struct {
+	Category string
+	Provider string
+	Region   string
+	Stock    string // in_stock | all
+	Query    string
+	MaxUSD   *float64
+	MinCPU   *int
+	MinRAMGB *float64
+	Sort     string // price_asc | price_desc | unit_asc | updated_desc
+	Limit    int
+	Offset   int
+}
+
+func Connect(ctx context.Context, databaseURL string, maxConns int32) (*Store, error) {
+	pcfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse database url: %w", err)
+	}
+	pcfg.MaxConns = maxConns
+	pcfg.MinConns = 1
+	pcfg.MaxConnIdleTime = 5 * time.Minute
+	pcfg.MaxConnLifetime = 30 * time.Minute
+
+	pool, err := pgxpool.NewWithConfig(ctx, pcfg)
+	if err != nil {
+		return nil, fmt.Errorf("connect postgres: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ping postgres: %w", err)
+	}
+	return &Store{pool: pool}, nil
+}
+
+func (s *Store) Close() {
+	if s.pool != nil {
+		s.pool.Close()
+	}
+}
+
+func (s *Store) Ping(ctx context.Context) error {
+	return s.pool.Ping(ctx)
+}
+
+func (s *Store) Migrate(ctx context.Context, migrationsDir string) error {
+	entries, err := os.ReadDir(migrationsDir)
+	if err != nil {
+		return fmt.Errorf("read migrations dir %q: %w", migrationsDir, err)
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
+			files = append(files, e.Name())
+		}
+	}
+	sort.Strings(files)
+	for _, name := range files {
+		raw, err := os.ReadFile(filepath.Join(migrationsDir, name))
+		if err != nil {
+			return fmt.Errorf("read migration %s: %w", name, err)
+		}
+		if _, err := s.pool.Exec(ctx, string(raw)); err != nil {
+			return fmt.Errorf("exec migration %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) SyncProviders(ctx context.Context, sources []config.SourceConfig) error {
+	for _, src := range sources {
+		_, err := s.pool.Exec(ctx, `
+			INSERT INTO providers (
+				slug, name, category, connector_type, website_url, source_url,
+				relay_mode, interval_minutes, enabled, is_ephemeral, notes, updated_at
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
+			ON CONFLICT (slug) DO UPDATE SET
+				name = EXCLUDED.name,
+				category = EXCLUDED.category,
+				connector_type = EXCLUDED.connector_type,
+				website_url = EXCLUDED.website_url,
+				source_url = EXCLUDED.source_url,
+				relay_mode = EXCLUDED.relay_mode,
+				interval_minutes = EXCLUDED.interval_minutes,
+				enabled = EXCLUDED.enabled,
+				is_ephemeral = EXCLUDED.is_ephemeral,
+				notes = EXCLUDED.notes,
+				updated_at = NOW()
+		`, src.Slug, src.Name, src.Category, src.Connector, src.WebsiteURL, src.SourceURL,
+			src.Relay, src.IntervalMinutes, src.Enabled, src.Ephemeral, src.Notes)
+		if err != nil {
+			return fmt.Errorf("upsert provider %s: %w", src.Slug, err)
+		}
+	}
+	return nil
+}
+
+func (s *Store) UpsertFXRates(ctx context.Context, rates map[string]float64, source string) error {
+	for cur, rate := range rates {
+		if rate <= 0 {
+			continue
+		}
+		_, err := s.pool.Exec(ctx, `
+			INSERT INTO fx_rates (currency, rate_to_usd, source, updated_at)
+			VALUES ($1, $2, $3, NOW())
+			ON CONFLICT (currency) DO UPDATE SET
+				rate_to_usd = EXCLUDED.rate_to_usd,
+				source = EXCLUDED.source,
+				updated_at = NOW()
+		`, strings.ToUpper(cur), rate, source)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) GetFXRates(ctx context.Context) (map[string]float64, error) {
+	rows, err := s.pool.Query(ctx, `SELECT currency, rate_to_usd::float8 FROM fx_rates`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]float64{"USD": 1.0}
+	for rows.Next() {
+		var c string
+		var r float64
+		if err := rows.Scan(&c, &r); err == nil && r > 0 {
+			out[c] = r
+		}
+	}
+	return out, nil
+}
+
+// ReconcileSnapshot applies 5-layer anti-redesign contract guards and updates offers + change history atomically.
+func (s *Store) ReconcileSnapshot(
+	ctx context.Context,
+	src config.SourceConfig,
+	offers []model.RawOffer,
+	sourceVersion string,
+	fx map[string]float64,
+) (*ReconcileSummary, error) {
+	summary := &ReconcileSummary{FetchedCount: len(offers)}
+
+	var prevActive int
+	_ = s.pool.QueryRow(ctx, `SELECT count(*) FROM offers WHERE provider_slug = $1 AND is_active = TRUE`, src.Slug).Scan(&prevActive)
+	summary.PreviousCount = prevActive
+
+	// Guard 1: Zero-count guard (never wipe live offers on silent parse failure)
+	if len(offers) == 0 {
+		summary.Guarded = true
+		summary.GuardReason = "PARSE_ZERO: connector returned 0 offers; previous snapshot preserved"
+		return summary, nil
+	}
+
+	// Guard 2: Severe drop guard (>50% sudden drop for non-ephemeral sources with >= 10 active rows)
+	if !src.Ephemeral && prevActive >= 10 && len(offers) < prevActive/2 {
+		summary.Guarded = true
+		summary.GuardReason = fmt.Sprintf("COUNT_DROP: fetched %d < 50%% of previous %d active offers; snapshot preserved", len(offers), prevActive)
+		return summary, nil
+	}
+
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	type existingRow struct {
+		id           int64
+		currency     string
+		price        float64
+		stock        string
+		pendingStock string
+		isActive     bool
+	}
+	existing := make(map[string]existingRow, prevActive+32)
+	rows, err := tx.Query(ctx, `
+		SELECT id, offer_key, currency, price_amount::float8, stock_status, pending_stock_status, is_active
+		FROM offers WHERE provider_slug = $1
+	`, src.Slug)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var key string
+		var r existingRow
+		if err := rows.Scan(&r.id, &key, &r.currency, &r.price, &r.stock, &r.pendingStock, &r.isActive); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		existing[key] = r
+	}
+	rows.Close()
+
+	now := time.Now().UTC()
+	seen := make(map[string]struct{}, len(offers))
+	inStock := 0
+	changes := 0
+
+	for _, o := range offers {
+		if o.OfferKey == "" || o.Title == "" {
+			continue
+		}
+		if _, dup := seen[o.OfferKey]; dup {
+			continue
+		}
+		seen[o.OfferKey] = struct{}{}
+
+		if o.Currency == "" {
+			o.Currency = "USD"
+		}
+		if o.StockStatus == "" {
+			o.StockStatus = model.StockUnknown
+		}
+		if o.StockStatus == model.StockInStock || o.StockStatus == model.StockLowStock {
+			inStock++
+		}
+
+		// Compute normalized USD monthly equivalent if not already set
+		normUSD := o.NormalizedMonthlyUSD
+		if normUSD == nil {
+			if rate, ok := fx[strings.ToUpper(o.Currency)]; ok && rate > 0 {
+				v := calcMonthlyEquivalent(o.PriceAmount*rate, o.PriceBasis, o.BillingCycle)
+				if v != nil {
+					normUSD = v
+				}
+			}
+		}
+
+		specsJSON, err := json.Marshal(o.Specs)
+		if err != nil || len(specsJSON) == 0 {
+			specsJSON = []byte("{}")
+		}
+		tags := o.Tags
+		if tags == nil {
+			tags = []string{}
+		}
+
+		var lastInStock *time.Time
+		if o.StockStatus == model.StockInStock || o.StockStatus == model.StockLowStock {
+			lastInStock = &now
+		}
+
+		prev, exists := existing[o.OfferKey]
+		if !exists {
+			var newID int64
+			err := tx.QueryRow(ctx, `
+				INSERT INTO offers (
+					provider_slug, category, sub_category, offer_key, slug, title,
+					region, datacenter, currency, price_amount, setup_fee, price_basis, billing_cycle,
+					normalized_monthly_usd, unit_metric_usd, unit_metric_label,
+					stock_status, pending_stock_status, is_ephemeral, is_active,
+					source_url, specs, tags, first_seen_at, last_seen_at, last_in_stock_at, last_change_at, updated_at
+				) VALUES (
+					$1,$2,$3,$4,$5,$6,
+					$7,$8,$9,$10,$11,$12,$13,
+					$14,$15,$16,
+					$17,'',$18,TRUE,
+					$19,$20,$21,$22,$22,$23,$22,$22
+				) RETURNING id
+			`, src.Slug, o.Category, o.SubCategory, o.OfferKey, o.Slug, o.Title,
+				o.Region, o.Datacenter, o.Currency, o.PriceAmount, o.SetupFee, o.PriceBasis, o.BillingCycle,
+				normUSD, o.UnitMetricUSD, o.UnitMetricLabel,
+				o.StockStatus, o.IsEphemeral,
+				o.SourceURL, specsJSON, tags, now, lastInStock).Scan(&newID)
+			if err != nil {
+				return nil, fmt.Errorf("insert offer %s/%s: %w", src.Slug, o.OfferKey, err)
+			}
+			// Record initial 'new' event only if provider already had baseline data (prevents boot flood)
+			if prevActive > 0 {
+				if err := insertHistory(ctx, tx, newID, src.Slug, o.Category, "new", o.Currency, nil, o.PriceAmount, "", o.StockStatus, now); err != nil {
+					return nil, err
+				}
+				changes++
+			}
+			continue
+		}
+
+		// Original-currency price delta (never triggered by FX drift)
+		priceChanged := prev.currency == o.Currency && math.Abs(o.PriceAmount-prev.price) >= 0.000001
+		eventType := ""
+		effectiveStock := o.StockStatus
+		nextPending := ""
+
+		if priceChanged {
+			if o.PriceAmount < prev.price {
+				eventType = "price_drop"
+			} else {
+				eventType = "price_rise"
+			}
+		}
+
+		// Double-confirmation for restocks on non-ephemeral sources to avoid flapping false positives
+		if prev.stock == model.StockOutOfStock && (o.StockStatus == model.StockInStock || o.StockStatus == model.StockLowStock) {
+			if src.Ephemeral || prev.pendingStock == model.StockInStock {
+				effectiveStock = o.StockStatus
+				nextPending = ""
+				if eventType == "" {
+					eventType = "restock"
+				}
+			} else {
+				// First observation of restock: keep stock as previous until next fresh cycle confirms
+				effectiveStock = prev.stock
+				nextPending = model.StockInStock
+			}
+		} else if (prev.stock == model.StockInStock || prev.stock == model.StockLowStock) && o.StockStatus == model.StockOutOfStock {
+			if eventType == "" {
+				eventType = "out_of_stock"
+			}
+		}
+
+		var changeAt *time.Time
+		if eventType != "" {
+			changeAt = &now
+		}
+
+		_, err = tx.Exec(ctx, `
+			UPDATE offers SET
+				sub_category = $2,
+				slug = $3,
+				title = $4,
+				region = $5,
+				datacenter = $6,
+				currency = $7,
+				price_amount = $8,
+				setup_fee = $9,
+				price_basis = $10,
+				billing_cycle = $11,
+				normalized_monthly_usd = $12,
+				unit_metric_usd = $13,
+				unit_metric_label = $14,
+				stock_status = $15,
+				pending_stock_status = $16,
+				is_active = TRUE,
+				source_url = $17,
+				specs = $18,
+				tags = $19,
+				last_seen_at = $20,
+				last_in_stock_at = COALESCE($21, last_in_stock_at),
+				last_change_at = COALESCE($22, last_change_at),
+				updated_at = $20
+			WHERE id = $1
+		`, prev.id, o.SubCategory, o.Slug, o.Title, o.Region, o.Datacenter,
+			o.Currency, o.PriceAmount, o.SetupFee, o.PriceBasis, o.BillingCycle,
+			normUSD, o.UnitMetricUSD, o.UnitMetricLabel,
+			effectiveStock, nextPending, o.SourceURL, specsJSON, tags, now, lastInStock, changeAt)
+		if err != nil {
+			return nil, fmt.Errorf("update offer %d: %w", prev.id, err)
+		}
+
+		if eventType != "" {
+			oldP := prev.price
+			if err := insertHistory(ctx, tx, prev.id, src.Slug, o.Category, eventType, o.Currency, &oldP, o.PriceAmount, prev.stock, effectiveStock, now); err != nil {
+				return nil, err
+			}
+			changes++
+		}
+	}
+
+	// Mark disappeared offers as inactive/removed (never infer "sold out" for auctions, just departed)
+	for key, prev := range existing {
+		if !prev.isActive {
+			continue
+		}
+		if _, ok := seen[key]; !ok {
+			_, err := tx.Exec(ctx, `
+				UPDATE offers SET is_active = FALSE, stock_status = 'removed', updated_at = $2
+				WHERE id = $1
+			`, prev.id, now)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	summary.InStockCount = inStock
+	summary.ChangesCount = changes
+	return summary, nil
+}
+
+func insertHistory(ctx context.Context, tx pgx.Tx, offerID int64, provider, category, eventType, currency string, oldPrice *float64, newPrice float64, oldStock, newStock string, at time.Time) error {
+	_, err := tx.Exec(ctx, `
+		INSERT INTO offer_history (
+			offer_id, provider_slug, category, event_type, currency, old_price, new_price, old_stock, new_stock, recorded_at
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	`, offerID, provider, category, eventType, currency, oldPrice, newPrice, oldStock, newStock, at)
+	return err
+}
+
+func (s *Store) RecordScanRun(ctx context.Context, run model.ScanRun, nextRunAt time.Time) (int, int, error) {
+	var prevFailures int
+	_ = s.pool.QueryRow(ctx, `SELECT consecutive_failures FROM providers WHERE slug = $1`, run.ProviderSlug).Scan(&prevFailures)
+
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO scan_runs (
+			provider_slug, started_at, finished_at, duration_ms, status, http_status,
+			fetched_count, in_stock_count, changes_count, source_version, error_code, error_message
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+	`, run.ProviderSlug, run.StartedAt, run.FinishedAt, run.DurationMS, run.Status, run.HTTPStatus,
+		run.FetchedCount, run.InStockCount, run.ChangesCount, run.SourceVersion, run.ErrorCode, run.ErrorMessage)
+	if err != nil {
+		return prevFailures, prevFailures, err
+	}
+
+	newFailures := 0
+	if run.Status == "ok" {
+		_, err = s.pool.Exec(ctx, `
+			UPDATE providers SET
+				consecutive_failures = 0,
+				last_status = 'ok',
+				last_error = '',
+				last_source_version = $2,
+				last_offer_count = $3,
+				last_run_at = $4,
+				last_success_at = $4,
+				next_run_at = $5,
+				updated_at = NOW()
+			WHERE slug = $1
+		`, run.ProviderSlug, run.SourceVersion, run.FetchedCount, run.FinishedAt, nextRunAt)
+	} else {
+		newFailures = prevFailures + 1
+		_, err = s.pool.Exec(ctx, `
+			UPDATE providers SET
+				consecutive_failures = $2,
+				last_status = $3,
+				last_error = $4,
+				last_run_at = $5,
+				next_run_at = $6,
+				updated_at = NOW()
+			WHERE slug = $1
+		`, run.ProviderSlug, newFailures, run.Status, run.ErrorMessage, run.FinishedAt, nextRunAt)
+	}
+	if err != nil {
+		return prevFailures, newFailures, err
+	}
+
+	// Keep scan_runs compact on 2C2G: retain 7 days
+	_, _ = s.pool.Exec(ctx, `DELETE FROM scan_runs WHERE started_at < NOW() - INTERVAL '7 days'`)
+	return prevFailures, newFailures, nil
+}
+
+func (s *Store) ShouldSendAlert(ctx context.Context, providerSlug, alertType string, cooldownHours int) bool {
+	var count int
+	err := s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM alert_events
+		WHERE provider_slug = $1 AND alert_type = $2
+		  AND sent_at > NOW() - ($3::int * INTERVAL '1 hour')
+	`, providerSlug, alertType, cooldownHours).Scan(&count)
+	if err != nil {
+		return true
+	}
+	return count == 0
+}
+
+func (s *Store) RecordAlertEvent(ctx context.Context, providerSlug, alertType, severity, subject, body string, sentOK bool, errMsg string) {
+	_, _ = s.pool.Exec(ctx, `
+		INSERT INTO alert_events (provider_slug, alert_type, severity, subject, body, sent_ok, error_message, sent_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+	`, providerSlug, alertType, severity, subject, body, sentOK, errMsg)
+}
+
+func (s *Store) GetMeta(ctx context.Context, schedulerMode string) (*model.MetaResponse, error) {
+	meta := &model.MetaResponse{
+		Service:       "CloudTape",
+		GeneratedAt:   time.Now().UTC(),
+		SchedulerMode: schedulerMode,
+	}
+	_ = s.pool.QueryRow(ctx, `
+		SELECT
+			count(*) FILTER (WHERE is_active),
+			count(*) FILTER (WHERE is_active AND stock_status IN ('in_stock', 'low_stock')),
+			count(*) FILTER (WHERE is_active AND is_ephemeral),
+			max(last_seen_at)
+		FROM offers
+	`).Scan(&meta.TotalOffers, &meta.InStockOffers, &meta.LiveAuctions, &meta.LastUpdatedAt)
+
+	_ = s.pool.QueryRow(ctx, `
+		SELECT count(*) FROM offer_history WHERE recorded_at > NOW() - INTERVAL '24 hours'
+	`).Scan(&meta.RecentChanges)
+
+	meta.FXRates, _ = s.GetFXRates(ctx)
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.category,
+		       count(DISTINCT p.slug) FILTER (WHERE p.enabled),
+		       count(o.id) FILTER (WHERE o.is_active),
+		       count(o.id) FILTER (WHERE o.is_active AND o.stock_status IN ('in_stock', 'low_stock'))
+		FROM providers p
+		LEFT JOIN offers o ON o.provider_slug = p.slug
+		GROUP BY p.category
+		ORDER BY CASE p.category WHEN 'vps' THEN 1 WHEN 'ai' THEN 2 WHEN 'esim' THEN 3 ELSE 4 END
+	`)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var cs model.CategorySummary
+			if err := rows.Scan(&cs.Category, &cs.Providers, &cs.TotalOffers, &cs.InStockCount); err == nil {
+				meta.Categories = append(meta.Categories, cs)
+			}
+		}
+	}
+	return meta, nil
+}
+
+func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, int, error) {
+	if f.Limit <= 0 || f.Limit > 200 {
+		f.Limit = 50
+	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
+
+	where := []string{"o.is_active = TRUE"}
+	args := []any{}
+	idx := 1
+
+	if f.Category != "" && f.Category != "all" {
+		where = append(where, fmt.Sprintf("o.category = $%d", idx))
+		args = append(args, f.Category)
+		idx++
+	}
+	if f.Provider != "" {
+		where = append(where, fmt.Sprintf("o.provider_slug = $%d", idx))
+		args = append(args, f.Provider)
+		idx++
+	}
+	if f.Region != "" && f.Region != "all" {
+		where = append(where, fmt.Sprintf("LOWER(o.region) = LOWER($%d)", idx))
+		args = append(args, f.Region)
+		idx++
+	}
+	if f.Stock == "in_stock" {
+		where = append(where, "o.stock_status IN ('in_stock', 'low_stock')")
+	}
+	if f.Query != "" {
+		where = append(where, fmt.Sprintf("(o.title ILIKE $%d OR p.name ILIKE $%d OR o.datacenter ILIKE $%d OR o.region ILIKE $%d)", idx, idx, idx, idx))
+		args = append(args, "%"+f.Query+"%")
+		idx++
+	}
+	if f.MaxUSD != nil {
+		where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
+		args = append(args, *f.MaxUSD)
+		idx++
+	}
+	if f.MinCPU != nil && *f.MinCPU > 0 {
+		where = append(where, fmt.Sprintf("COALESCE((o.specs->>'vcpu')::numeric, 0) >= $%d", idx))
+		args = append(args, *f.MinCPU)
+		idx++
+	}
+	if f.MinRAMGB != nil && *f.MinRAMGB > 0 {
+		where = append(where, fmt.Sprintf("COALESCE((o.specs->>'ram_gb')::numeric, 0) >= $%d", idx))
+		args = append(args, *f.MinRAMGB)
+		idx++
+	}
+
+	whereSQL := strings.Join(where, " AND ")
+
+	var total int
+	countSQL := `SELECT count(*) FROM offers o JOIN providers p ON p.slug = o.provider_slug WHERE ` + whereSQL
+	if err := s.pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	orderSQL := "CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, o.normalized_monthly_usd ASC NULLS LAST, o.price_amount ASC"
+	switch f.Sort {
+	case "price_desc":
+		orderSQL = "o.normalized_monthly_usd DESC NULLS LAST, o.price_amount DESC"
+	case "unit_asc":
+		orderSQL = "CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, o.unit_metric_usd ASC NULLS LAST, o.normalized_monthly_usd ASC NULLS LAST"
+	case "updated_desc":
+		orderSQL = "o.last_seen_at DESC, o.id DESC"
+	}
+
+	listSQL := fmt.Sprintf(`
+		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+		       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+		       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+		       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+		       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+		FROM offers o
+		JOIN providers p ON p.slug = o.provider_slug
+		WHERE %s
+		ORDER BY %s
+		LIMIT $%d OFFSET $%d
+	`, whereSQL, orderSQL, idx, idx+1)
+	args = append(args, f.Limit, f.Offset)
+
+	rows, err := s.pool.Query(ctx, listSQL, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var items []model.Offer
+	for rows.Next() {
+		o, err := scanOffer(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		items = append(items, o)
+	}
+	if items == nil {
+		items = []model.Offer{}
+	}
+	return items, total, nil
+}
+
+func (s *Store) GetAuctions(ctx context.Context, limit int) ([]model.Offer, error) {
+	if limit <= 0 || limit > 250 {
+		limit = 150
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+		       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+		       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+		       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+		       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+		FROM offers o
+		JOIN providers p ON p.slug = o.provider_slug
+		WHERE o.is_active = TRUE AND o.is_ephemeral = TRUE
+		ORDER BY o.normalized_monthly_usd ASC NULLS LAST, o.price_amount ASC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Offer{}
+	for rows.Next() {
+		o, err := scanOffer(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+func (s *Store) GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+		       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+		       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+		       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+		       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+		FROM offers o
+		JOIN providers p ON p.slug = o.provider_slug
+		WHERE o.id = $1
+	`, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return nil, nil, pgx.ErrNoRows
+	}
+	o, err := scanOffer(rows)
+	if err != nil {
+		return nil, nil, err
+	}
+	rows.Close()
+
+	hRows, err := s.pool.Query(ctx, `
+		SELECT id, offer_id, provider_slug, category, event_type, currency,
+		       old_price::float8, new_price::float8, old_stock, new_stock, recorded_at
+		FROM offer_history
+		WHERE offer_id = $1
+		ORDER BY recorded_at DESC
+		LIMIT 60
+	`, id)
+	if err != nil {
+		return &o, nil, err
+	}
+	defer hRows.Close()
+	history := []model.OfferHistory{}
+	for hRows.Next() {
+		var h model.OfferHistory
+		if err := hRows.Scan(&h.ID, &h.OfferID, &h.ProviderSlug, &h.Category, &h.EventType, &h.Currency,
+			&h.OldPrice, &h.NewPrice, &h.OldStock, &h.NewStock, &h.RecordedAt); err == nil {
+			history = append(history, h)
+		}
+	}
+	return &o, history, nil
+}
+
+func (s *Store) GetOfferByProviderSlug(ctx context.Context, providerSlug, offerSlug string) (*model.Offer, []model.OfferHistory, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `
+		SELECT id FROM offers WHERE provider_slug = $1 AND (slug = $2 OR offer_key = $2) LIMIT 1
+	`, providerSlug, offerSlug).Scan(&id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.GetOfferByID(ctx, id)
+}
+
+func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int) ([]model.OfferHistory, error) {
+	if limit <= 0 || limit > 150 {
+		limit = 50
+	}
+	where := []string{"1=1"}
+	args := []any{}
+	idx := 1
+	if category != "" && category != "all" {
+		where = append(where, fmt.Sprintf("h.category = $%d", idx))
+		args = append(args, category)
+		idx++
+	}
+	if provider != "" {
+		where = append(where, fmt.Sprintf("h.provider_slug = $%d", idx))
+		args = append(args, provider)
+		idx++
+	}
+	if region != "" && region != "all" {
+		where = append(where, fmt.Sprintf("LOWER(o.region) = LOWER($%d)", idx))
+		args = append(args, region)
+		idx++
+	}
+	if maxUSD != nil {
+		where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
+		args = append(args, *maxUSD)
+		idx++
+	}
+	args = append(args, limit)
+
+	q := fmt.Sprintf(`
+		SELECT h.id, h.offer_id, h.provider_slug, p.name, o.title, o.slug, o.region, o.source_url,
+		       h.category, h.event_type, h.currency, h.old_price::float8, h.new_price::float8,
+		       h.old_stock, h.new_stock, h.recorded_at
+		FROM offer_history h
+		JOIN offers o ON o.id = h.offer_id
+		JOIN providers p ON p.slug = h.provider_slug
+		WHERE %s
+		ORDER BY h.recorded_at DESC
+		LIMIT $%d
+	`, strings.Join(where, " AND "), idx)
+
+	rows, err := s.pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.OfferHistory{}
+	for rows.Next() {
+		var h model.OfferHistory
+		if err := rows.Scan(&h.ID, &h.OfferID, &h.ProviderSlug, &h.ProviderName, &h.OfferTitle, &h.OfferSlug,
+			&h.Region, &h.SourceURL, &h.Category, &h.EventType, &h.Currency, &h.OldPrice, &h.NewPrice,
+			&h.OldStock, &h.NewStock, &h.RecordedAt); err == nil {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) GetProvidersStatus(ctx context.Context) ([]model.ProviderStatus, []model.ScanRun, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.slug, p.name, p.category, p.connector_type, p.website_url, p.source_url,
+		       p.relay_mode, p.interval_minutes, p.enabled, p.is_ephemeral, p.consecutive_failures,
+		       p.last_status, p.last_error, p.last_source_version, p.last_offer_count,
+		       count(o.id) FILTER (WHERE o.is_active) AS active_count,
+		       count(o.id) FILTER (WHERE o.is_active AND o.stock_status IN ('in_stock', 'low_stock')) AS in_stock_count,
+		       p.last_run_at, p.last_success_at, p.next_run_at, p.notes
+		FROM providers p
+		LEFT JOIN offers o ON o.provider_slug = p.slug
+		GROUP BY p.slug
+		ORDER BY CASE p.category WHEN 'vps' THEN 1 WHEN 'ai' THEN 2 WHEN 'esim' THEN 3 ELSE 4 END, p.slug
+	`)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	providers := []model.ProviderStatus{}
+	for rows.Next() {
+		var p model.ProviderStatus
+		if err := rows.Scan(
+			&p.Slug, &p.Name, &p.Category, &p.ConnectorType, &p.WebsiteURL, &p.SourceURL,
+			&p.RelayMode, &p.IntervalMinutes, &p.Enabled, &p.IsEphemeral, &p.ConsecutiveFailures,
+			&p.LastStatus, &p.LastError, &p.LastSourceVersion, &p.LastOfferCount,
+			&p.ActiveCount, &p.InStockCount, &p.LastRunAt, &p.LastSuccessAt, &p.NextRunAt, &p.Notes,
+		); err != nil {
+			return nil, nil, err
+		}
+		providers = append(providers, p)
+	}
+
+	rRows, err := s.pool.Query(ctx, `
+		SELECT id, provider_slug, started_at, finished_at, duration_ms, status, http_status,
+		       fetched_count, in_stock_count, changes_count, source_version, error_code, error_message
+		FROM scan_runs
+		ORDER BY started_at DESC
+		LIMIT 40
+	`)
+	if err != nil {
+		return providers, nil, err
+	}
+	defer rRows.Close()
+
+	runs := []model.ScanRun{}
+	for rRows.Next() {
+		var r model.ScanRun
+		if err := rRows.Scan(&r.ID, &r.ProviderSlug, &r.StartedAt, &r.FinishedAt, &r.DurationMS,
+			&r.Status, &r.HTTPStatus, &r.FetchedCount, &r.InStockCount, &r.ChangesCount,
+			&r.SourceVersion, &r.ErrorCode, &r.ErrorMessage); err == nil {
+			runs = append(runs, r)
+		}
+	}
+	return providers, runs, nil
+}
+
+func (s *Store) GetStableSitemapPlans(ctx context.Context, limit int) ([]struct {
+	ProviderSlug string
+	OfferSlug    string
+	UpdatedAt    time.Time
+}, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 300
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT provider_slug, slug, updated_at
+		FROM offers
+		WHERE is_active = TRUE AND is_ephemeral = FALSE AND stock_status IN ('in_stock', 'low_stock', 'unknown')
+		ORDER BY CASE category WHEN 'vps' THEN 1 WHEN 'ai' THEN 2 WHEN 'esim' THEN 3 ELSE 4 END,
+		         normalized_monthly_usd ASC NULLS LAST
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []struct {
+		ProviderSlug string
+		OfferSlug    string
+		UpdatedAt    time.Time
+	}
+	for rows.Next() {
+		var row struct {
+			ProviderSlug string
+			OfferSlug    string
+			UpdatedAt    time.Time
+		}
+		if err := rows.Scan(&row.ProviderSlug, &row.OfferSlug, &row.UpdatedAt); err == nil {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func scanOffer(rows pgx.Rows) (model.Offer, error) {
+	var o model.Offer
+	var specsBytes []byte
+	err := rows.Scan(
+		&o.ID, &o.ProviderSlug, &o.ProviderName, &o.Category, &o.SubCategory, &o.OfferKey, &o.Slug, &o.Title,
+		&o.Region, &o.Datacenter, &o.Currency, &o.PriceAmount, &o.SetupFee,
+		&o.PriceBasis, &o.BillingCycle, &o.NormalizedMonthlyUSD, &o.UnitMetricUSD,
+		&o.UnitMetricLabel, &o.StockStatus, &o.IsEphemeral, &o.IsActive, &o.SourceURL,
+		&specsBytes, &o.Tags, &o.FirstSeenAt, &o.LastSeenAt, &o.LastInStockAt, &o.LastChangeAt,
+	)
+	if err != nil {
+		return o, err
+	}
+	if len(specsBytes) > 0 {
+		_ = json.Unmarshal(specsBytes, &o.Specs)
+	}
+	if o.Specs == nil {
+		o.Specs = map[string]any{}
+	}
+	if o.Tags == nil {
+		o.Tags = []string{}
+	}
+	return o, nil
+}
+
+func calcMonthlyEquivalent(usdAmount float64, basis, cycle string) *float64 {
+	if usdAmount < 0 {
+		return nil
+	}
+	var v float64
+	switch strings.ToLower(basis) {
+	case "month", "monthly_cap", "monthly_quote":
+		v = usdAmount
+	case "year":
+		v = usdAmount / 12.0
+	case "term":
+		switch strings.ToLower(cycle) {
+		case "annual", "yearly":
+			v = usdAmount / 12.0
+		case "semiannual", "semi-annually":
+			v = usdAmount / 6.0
+		case "quarterly":
+			v = usdAmount / 3.0
+		case "monthly":
+			v = usdAmount
+		default:
+			return nil
+		}
+	case "hour", "per_1m_tokens", "plan", "gb_month":
+		// Keep direct comparable unit in normalized_monthly_usd for sorting within its category
+		v = usdAmount
+	default:
+		v = usdAmount
+	}
+	rounded := math.Round(v*1000000) / 1000000
+	return &rounded
+}

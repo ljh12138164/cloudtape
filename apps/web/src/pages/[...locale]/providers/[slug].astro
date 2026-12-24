@@ -1,0 +1,151 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { DICT } from "@/i18n/dict";
+import {
+  ALL_PROVIDER_SLUGS,
+  DEFAULT_LOCALE,
+  SUPPORTED_LOCALES,
+  feedHref,
+  localizePath,
+  type SupportedLocale,
+} from "@/i18n/locales";
+import {
+  fetchBuildJSON,
+  formatCurrency,
+  formatCycle,
+  summarizeSpecs,
+  type OfferDTO,
+  type ProviderDTO,
+} from "@/lib/api";
+
+export function getStaticPaths() {
+  const paths = [];
+  for (const code of SUPPORTED_LOCALES) {
+    for (const slug of ALL_PROVIDER_SLUGS) {
+      paths.push({
+        params: { locale: code === DEFAULT_LOCALE ? undefined : code, slug },
+        props: { locale: code, slug },
+      });
+    }
+  }
+  return paths;
+}
+
+const { locale, slug } = Astro.props as { locale: SupportedLocale; slug: string };
+const t = DICT[locale];
+
+const data = await fetchBuildJSON<{ provider: ProviderDTO | null; total: number; offers: OfferDTO[] }>(
+  `/api/v1/providers/${slug}`,
+  { provider: null, total: 0, offers: [] },
+);
+const provider = data.provider;
+const offers = data.offers || [];
+const displayName = provider?.name || slug;
+const note = t.providerNotes[slug] || provider?.notes || "";
+
+function stockLabel(status: string) {
+  if (status === "in_stock") return t.table.inStock;
+  if (status === "low_stock") return t.table.lowStock;
+  if (status === "out_of_stock") return t.table.outOfStock;
+  return t.table.unknown;
+}
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: `${displayName} — ${t.brand}`,
+  numberOfItems: data.total,
+  itemListElement: offers.slice(0, 15).map((o, idx) => ({
+    "@type": "ListItem",
+    position: idx + 1,
+    name: o.title,
+    url: o.source_url,
+  })),
+};
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath={`/providers/${slug}`}
+  activeNav="providers"
+  title={`${displayName} ${t.pages.providerDetailSuffix} — ${t.brand}`}
+  description={note || `${displayName} — ${t.pages.homeDesc}`}
+  jsonLd={jsonLd}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{displayName}</h1>
+      <p class="page-desc">{note}</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      {provider && (
+        <span class="tag-badge">
+          {t.cats[provider.category as keyof typeof t.cats] || provider.category.toUpperCase()}
+        </span>
+      )}
+      <a class="btn-ghost btn-compact" href={feedHref("rss", locale, `provider=${slug}`)} target="_blank" rel="noopener">
+        RSS 2.0
+      </a>
+      <a class="btn-ghost btn-compact" href={feedHref("atom", locale, `provider=${slug}`)} target="_blank" rel="noopener">
+        Atom
+      </a>
+      {provider?.website_url && (
+        <a class="btn-primary btn-compact" href={provider.website_url} target="_blank" rel="noopener">
+          {t.drawer.verifyCta} →
+        </a>
+      )}
+    </div>
+  </div>
+
+  <div class="panel-box">
+    <div class="table-wrap">
+      <table class="spec-table">
+        <thead>
+          <tr>
+            <th>{t.table.planProvider}</th>
+            <th>{t.table.specs}</th>
+            <th class="col-hide-sm">{t.table.region}</th>
+            <th>{t.table.stock}</th>
+            <th>{t.table.price}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {offers.length > 0 ? offers.map((o) => {
+            const stockCls = o.stock_status === "in_stock" ? "stock-in" : o.stock_status === "low_stock" ? "stock-low" : "stock-out";
+            return (
+              <tr>
+                <td>
+                  <span class="plan-title">{o.title}</span>
+                  <span class="plan-sub mono">{o.offer_key}</span>
+                </td>
+                <td class="mono" style="font-size:12px;">{summarizeSpecs(o)}</td>
+                <td class="mono col-hide-sm" style="font-size:12px;">
+                  {o.datacenter || t.regions[o.region] || o.region.toUpperCase()}
+                </td>
+                <td>
+                  <span class:list={["stock-pill", stockCls]}>
+                    <span class="stock-dot"></span>{stockLabel(o.stock_status)}
+                  </span>
+                </td>
+                <td>
+                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{formatCycle(o.price_basis, o.billing_cycle)}</span>
+                  {o.setup_fee > 0 && <span class="price-sub">+ {formatCurrency(o.setup_fee, o.currency)} {t.table.setup}</span>}
+                </td>
+                <td>
+                  {o.is_ephemeral ? (
+                    <a class="inspect-link" href={o.source_url} target="_blank" rel="noopener">{t.table.inspect} →</a>
+                  ) : (
+                    <a class="inspect-link" href={`${localizePath("/plan", locale)}?id=${o.id}`}>{t.table.inspect} →</a>
+                  )}
+                </td>
+              </tr>
+            );
+          }) : (
+            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.empty}</td></tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</BaseLayout>

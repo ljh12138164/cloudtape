@@ -1,0 +1,76 @@
+name: cloudtape
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cloudtape}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cloudtape_dev_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-cloudtape}
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - cloudtape-pgdata:/var/lib/postgresql
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=15
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=16MB
+      - -c
+      - effective_cache_size=64MB
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cloudtape} -d ${POSTGRES_DB:-cloudtape}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    image: cloudtape-api:local
+    profiles: ["app"]
+    restart: unless-stopped
+    mem_limit: 96m
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-cloudtape}:${POSTGRES_PASSWORD:-cloudtape_dev_change_me}@postgres:5432/${POSTGRES_DB:-cloudtape}?sslmode=disable
+      APP_ADDR: ":8090"
+    ports:
+      - "127.0.0.1:18090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        PUBLIC_API_BASE: ""
+        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://cloudtape.example.com}
+    image: cloudtape-web:local
+    profiles: ["app"]
+    restart: unless-stopped
+    mem_limit: 32m
+    ports:
+      - "127.0.0.1:18091:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  cloudtape-pgdata:

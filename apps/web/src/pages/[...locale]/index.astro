@@ -1,0 +1,315 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { HomeShowcase } from "@/components/ui/HomeShowcase";
+import { DICT } from "@/i18n/dict";
+import {
+  CANONICAL_REGIONS,
+  localeStaticPaths,
+  localizePath,
+  type SupportedLocale,
+} from "@/i18n/locales";
+import {
+  fetchBuildJSON,
+  formatCurrency,
+  formatCycle,
+  type MetaDTO,
+  type OfferDTO,
+} from "@/lib/api";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+
+const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await Promise.all([
+  fetchBuildJSON<MetaDTO>("/api/v1/meta", {
+    service: "CloudTape",
+    generated_at: new Date().toISOString(),
+    total_offers: 0,
+    in_stock_offers: 0,
+    live_auctions: 0,
+    recent_changes_24h: 0,
+    fx_rates: { USD: 1, EUR: 1.08 },
+    categories: [],
+    scheduler_mode: "serial (max=1)",
+  }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=vps&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=esim&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=cloud&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/auctions?limit=5", { items: [] }),
+  fetchBuildJSON<{ items: any[] }>("/api/v1/alerts?limit=6", { items: [] }),
+]);
+
+const samples = {
+  vps: vpsRes.items || [],
+  ai: aiRes.items || [],
+  esim: esimRes.items || [],
+  cloud: cloudRes.items || [],
+};
+
+const catMap: Record<string, { total: number; inStock: number; providers: number }> = {};
+for (const c of meta.categories || []) {
+  catMap[c.category] = { total: c.total_offers, inStock: c.in_stock_count, providers: c.providers };
+}
+const totalProviders = (meta.categories || []).reduce((acc, c) => acc + (c.providers || 0), 0) || 15;
+const liveAuctions = auctionsRes.items || [];
+const recentAlerts = alertsRes.items || [];
+
+const siteOrigin = (Astro.site?.toString() || "https://cloudtape.example.com").replace(/\/+$/, "");
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "CloudTape",
+  url: `${siteOrigin}${localizePath("/", locale)}`,
+  description: t.pages.homeDesc,
+  potentialAction: {
+    "@type": "SearchAction",
+    target: `${siteOrigin}${localizePath("/radar", locale)}?q={search_term_string}`,
+    "query-input": "required name=search_term_string",
+  },
+};
+
+const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; code: string }> = [
+  { key: "vps", code: "01" },
+  { key: "ai", code: "02" },
+  { key: "esim", code: "03" },
+  { key: "cloud", code: "04" },
+];
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/"
+  activeNav="home"
+  title={t.pages.homeTitle}
+  description={t.pages.homeDesc}
+  jsonLd={jsonLd}
+>
+  <!-- BAND 1: Editorial Split Hero + Live 4-Channel Market Board -->
+  <section class="home-hero">
+    <div class="home-hero-left">
+      <div class="hero-eyebrow">
+        <span class="stock-dot" style="background:var(--stock-in-dot);"></span>
+        <span>{t.home.eyebrow}</span>
+      </div>
+
+      <h1 class="hero-headline">
+        {t.home.heroTitleBefore}
+        <br />
+        <span class="hero-headline-accent">{t.home.heroTitleAccent}</span>
+      </h1>
+
+      <p class="hero-desc">{t.home.heroDesc}</p>
+
+      <div class="hero-ctas">
+        <a class="btn-primary btn-lg" href={localizePath("/radar", locale)}>
+          <span>{t.home.ctaRadar}</span>
+          <span aria-hidden="true">→</span>
+        </a>
+        <a class="btn-ghost btn-lg" href={localizePath("/auctions", locale)}>
+          {t.home.ctaAuctions}
+        </a>
+        <a class="btn-ghost btn-lg" href={localizePath("/mcp", locale)}>
+          {t.home.ctaMcp}
+        </a>
+      </div>
+
+      <div class="hero-stats">
+        <div class="hero-stat-cell">
+          <span class="hero-stat-val">{meta.total_offers.toLocaleString()}</span>
+          <span class="hero-stat-lbl">{t.home.statOffers}</span>
+        </div>
+        <div class="hero-stat-cell">
+          <span class="hero-stat-val">{meta.in_stock_offers.toLocaleString()}</span>
+          <span class="hero-stat-lbl">{t.home.statInStock}</span>
+        </div>
+        <div class="hero-stat-cell">
+          <span class="hero-stat-val">{totalProviders}</span>
+          <span class="hero-stat-lbl">{t.home.statSources}</span>
+        </div>
+        <div class="hero-stat-cell">
+          <span class="hero-stat-val">{meta.live_auctions.toLocaleString()}</span>
+          <span class="hero-stat-lbl">{t.home.statAuctions}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="home-hero-right">
+      <HomeShowcase
+        client:load
+        samples={samples}
+        radarBase={localizePath("/radar", locale)}
+        planBase={localizePath("/plan", locale)}
+        labels={{
+          heading: t.home.boardHeading,
+          openChannel: t.home.boardOpenChannel,
+          paused: t.home.boardPaused,
+          live: t.home.boardLive,
+          inStock: t.table.inStock,
+          cats: t.cats,
+        }}
+      />
+    </div>
+  </section>
+
+  <!-- BAND 2: 4-Market Matrix -->
+  <section class="home-section">
+    <div class="home-section-head">
+      <div>
+        <h2 class="home-section-title">{t.home.matrixTitle}</h2>
+        <p class="home-section-desc">{t.home.matrixDesc}</p>
+      </div>
+      <div class="chip-grid">
+        {CANONICAL_REGIONS.map((r) => (
+          <a class="chip-btn" href={localizePath(`/regions/${r}`, locale)}>
+            {t.regions[r] || r.toUpperCase()}
+          </a>
+        ))}
+      </div>
+    </div>
+
+    <div class="channel-matrix">
+      {marketCards.map(({ key, code }) => {
+        const stat = catMap[key] || { total: 0, inStock: 0, providers: 0 };
+        const cheapest = samples[key][0];
+        return (
+          <a class="matrix-card" href={`${localizePath("/radar", locale)}?category=${key}`}>
+            <div class="matrix-card-top">
+              <span class="tag-badge tag-blue mono">CH {code}</span>
+              <span class="mono" style="font-size:11.5px;color:var(--ink-muted);">
+                {stat.providers} {t.home.matrixProviders}
+              </span>
+            </div>
+            <h3 class="matrix-card-title">{t.cats[key]}</h3>
+            <p class="matrix-card-desc">{t.catDesc[key]}</p>
+            <div class="matrix-card-foot">
+              <span style="color:var(--ink-muted);">
+                {cheapest
+                  ? `${t.home.matrixEntryFrom} ${formatCurrency(cheapest.price_amount, cheapest.currency)}${formatCycle(cheapest.price_basis, cheapest.billing_cycle)}`
+                  : `${stat.inStock.toLocaleString()} ${t.kpi.inStock}`}
+              </span>
+              <span style="color:var(--accent);font-weight:700;">{t.home.matrixOpen} →</span>
+            </div>
+          </a>
+        );
+      })}
+    </div>
+  </section>
+
+  <!-- BAND 3: Live Alerts & Hetzner Auctions Split Preview -->
+  <section class="home-section">
+    <div class="split-highlights">
+      <div class="panel-box" style="margin-top:0;">
+        <div class="showcase-head">
+          <strong style="font-size:14px;">{t.home.liveAuctionsTitle}</strong>
+          <a class="inspect-link" href={localizePath("/auctions", locale)}>{t.home.liveAuctionsAll} →</a>
+        </div>
+        <div class="showcase-list">
+          {liveAuctions.slice(0, 5).map((o) => {
+            const s = o.specs || {};
+            const secs = Number(s.reduce_next_s || 0);
+            const mins = Math.max(1, Math.round(secs / 60));
+            return (
+              <a class="showcase-row" href={o.source_url} target="_blank" rel="noopener">
+                <div style="min-width:0;">
+                  <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{o.title}</span>
+                  <span class="plan-sub mono">{o.datacenter} · {s.ram_gb} GB RAM · {s.disk_summary}</span>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}/mo</span>
+                  <span class="price-sub" style="color:var(--stock-warn);">
+                    {s.fixed_price ? t.pages.fixedPrice : `${t.pages.nextDrop} ${mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`}`}
+                  </span>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+
+      <div class="panel-box" style="margin-top:0;">
+        <div class="showcase-head">
+          <strong style="font-size:14px;">{t.home.recentAlertsTitle}</strong>
+          <a class="inspect-link" href={localizePath("/alerts", locale)}>{t.home.recentAlertsAll} →</a>
+        </div>
+        <div class="showcase-list">
+          {recentAlerts.length > 0 ? (
+            recentAlerts.slice(0, 5).map((ev) => {
+              const badgeCls =
+                ev.event_type === "price_drop"
+                  ? "tag-drop"
+                  : ev.event_type === "restock" || ev.event_type === "new"
+                  ? "tag-restock"
+                  : "";
+              const evLabel =
+                t.events[ev.event_type as keyof typeof t.events] || String(ev.event_type || "").toUpperCase();
+              return (
+                <a class="showcase-row" href={ev.source_url} target="_blank" rel="noopener">
+                  <div style="min-width:0;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <span class:list={["tag-badge", badgeCls]}>{evLabel}</span>
+                      <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{ev.offer_title}</span>
+                    </div>
+                    <span class="plan-sub mono">{ev.provider_name} · {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)} UTC</span>
+                  </div>
+                  <div style="text-align:right;flex-shrink:0;">
+                    <span class="price-main">{ev.currency} {ev.new_price}</span>
+                  </div>
+                </a>
+              );
+            })
+          ) : (
+            <div style="padding:22px 18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;">
+              <p style="margin:0;color:var(--ink-muted);font-size:13px;line-height:1.6;">
+                {t.drawer.noHistory}
+              </p>
+              <a class="btn-ghost btn-compact" href={localizePath("/alerts", locale)}>
+                {t.home.connectRss} →
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BAND 4: Three Principles + RSS / MCP Strip -->
+  <section class="home-section">
+    <div class="home-section-head">
+      <h2 class="home-section-title">{t.home.pillarsTitle}</h2>
+      <a class="inspect-link" href={localizePath("/providers", locale)}>{t.nav.providers} →</a>
+    </div>
+
+    <div class="principles-grid">
+      <div class="principle-card">
+        <span class="principle-code">01</span>
+        <h3 class="principle-title">{t.home.pillar1Title}</h3>
+        <p class="principle-desc">{t.home.pillar1Desc}</p>
+      </div>
+      <div class="principle-card">
+        <span class="principle-code">02</span>
+        <h3 class="principle-title">{t.home.pillar2Title}</h3>
+        <p class="principle-desc">{t.home.pillar2Desc}</p>
+      </div>
+      <div class="principle-card">
+        <span class="principle-code">03</span>
+        <h3 class="principle-title">{t.home.pillar3Title}</h3>
+        <p class="principle-desc">{t.home.pillar3Desc}</p>
+      </div>
+    </div>
+
+    <div class="connect-banner">
+      <div>
+        <h3 style="margin:0;font-size:16px;font-weight:800;">{t.home.connectTitle}</h3>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">{t.home.connectDesc}</p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a class="btn-ghost" href={localizePath("/alerts", locale)}>{t.home.connectRss}</a>
+        <a class="btn-primary" href={localizePath("/mcp", locale)}>{t.home.connectMcp} →</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

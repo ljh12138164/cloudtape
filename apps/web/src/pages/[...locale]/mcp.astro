@@ -1,0 +1,163 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { CopySnippet } from "@/components/ui/CopySnippet";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+
+const siteOrigin = (Astro.site?.toString() || "http://127.0.0.1:4321").replace(/\/+$/, "");
+const mcpEndpoint = `${siteOrigin}/mcp`;
+
+const claudeCmd = `claude mcp add --transport http cloudtape ${mcpEndpoint}`;
+const cursorJson = JSON.stringify(
+  {
+    mcpServers: {
+      cloudtape: {
+        url: mcpEndpoint,
+      },
+    },
+  },
+  null,
+  2,
+);
+const vscodeJson = JSON.stringify(
+  {
+    servers: {
+      cloudtape: {
+        type: "http",
+        url: mcpEndpoint,
+      },
+    },
+  },
+  null,
+  2,
+);
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/mcp"
+  activeNav="mcp"
+  title={`${t.mcp.title} — ${t.brand}`}
+  description={t.mcp.desc}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{t.mcp.title}</h1>
+      <p class="page-desc">{t.mcp.desc}</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span class="tag-badge tag-blue mono">Streamable HTTP</span>
+      <a class="btn-ghost btn-compact" href="/mcp/server-card" target="_blank" rel="noopener">
+        {t.mcp.serverCardLabel} →
+      </a>
+    </div>
+  </div>
+
+  <!-- Connection Metadata -->
+  <section class="panel-box" style="padding:18px;">
+    <div class="kv-list" style="border-top:none;">
+      <div class="kv-row">
+        <span class="kv-k">{t.mcp.endpointLabel}</span>
+        <span class="kv-v" id="mcp-live-endpoint">{mcpEndpoint}</span>
+      </div>
+      <div class="kv-row">
+        <span class="kv-k">{t.mcp.transportLabel}</span>
+        <span class="kv-v">Streamable HTTP (JSON-RPC 2.0, POST)</span>
+      </div>
+      <div class="kv-row">
+        <span class="kv-k">{t.mcp.authLabel}</span>
+        <span class="kv-v">{t.mcp.authValue}</span>
+      </div>
+      <div class="kv-row" style="border-bottom:none;">
+        <span class="kv-k">{t.mcp.serverCardLabel}</span>
+        <span class="kv-v">
+          <a class="inspect-link" href="/mcp/server-card" target="_blank" rel="noopener">/mcp/server-card</a>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Client Setup Snippets -->
+  <section class="home-section">
+    <h2 class="home-section-title" style="margin-bottom:12px;">{t.mcp.connectTitle}</h2>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <CopySnippet
+        client:load
+        title={t.mcp.claudeCodeLabel}
+        code={claudeCmd}
+        copyLabel={t.mcp.copy}
+        copiedLabel={t.mcp.copied}
+      />
+      <CopySnippet
+        client:load
+        title={t.mcp.cursorLabel}
+        code={cursorJson}
+        copyLabel={t.mcp.copy}
+        copiedLabel={t.mcp.copied}
+      />
+      <CopySnippet
+        client:load
+        title={t.mcp.vscodeLabel}
+        code={vscodeJson}
+        copyLabel={t.mcp.copy}
+        copiedLabel={t.mcp.copied}
+      />
+    </div>
+  </section>
+
+  <!-- Read-only Tools Table -->
+  <section class="home-section">
+    <h2 class="home-section-title" style="margin-bottom:12px;">{t.mcp.toolsTitle}</h2>
+    <div class="panel-box" style="margin-top:0;">
+      <div class="table-wrap">
+        <table class="spec-table">
+          <tbody>
+            {t.mcp.tools.map((tool) => (
+              <tr>
+                <td class="mono" style="font-weight:700;width:220px;color:var(--accent);">{tool.name}</td>
+                <td>{tool.desc}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sample Prompts & Safety Note -->
+  <section class="home-section">
+    <h2 class="home-section-title" style="margin-bottom:12px;">{t.mcp.tryPromptsTitle}</h2>
+    <div class="panel-box" style="margin-top:0;padding:16px 20px;">
+      <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;">
+        {t.mcp.tryPrompts.map((p) => (
+          <li>{p}</li>
+        ))}
+      </ul>
+      <p style="margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border-hair);font-size:12.5px;color:var(--ink-muted);">
+        {t.mcp.safetyNote}
+      </p>
+    </div>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const origin = window.location.origin;
+      const endpoint = origin + "/mcp";
+      const epEl = document.getElementById("mcp-live-endpoint");
+      if (epEl) epEl.textContent = endpoint;
+      // Rewrite placeholder origin inside code blocks to current host when previewed locally
+      document.querySelectorAll(".code-card code").forEach((el) => {
+        if (el.textContent && el.textContent.includes("cloudtape.example.com")) {
+          el.textContent = el.textContent.replaceAll("https://cloudtape.example.com", origin);
+        }
+      });
+    })();
+  </script>
+</BaseLayout>

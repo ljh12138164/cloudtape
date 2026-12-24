@@ -1,0 +1,26 @@
+# Env & secrets
+.env
+.env.local
+.env.*.local
+
+# Turborepo & Node
+.turbo/
+node_modules/
+apps/*/node_modules/
+apps/web/dist/
+apps/web/.astro/
+apps/relay/.wrangler/
+
+# Go binaries & test outputs
+apps/api/bin/
+apps/api/cloudtape
+apps/api/cloudtape.exe
+apps/api/*.test
+apps/api/coverage.out
+*.exe
+
+# Debug / failures / OS
+data/failed-snapshots/
+*.log
+.DS_Store
+Thumbs.db

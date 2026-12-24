@@ -1,0 +1,203 @@
+# CloudTape Serial Staggered Collector Schedule
+# All connectors run strictly serially (max_concurrency=1) with staggered start offsets
+# to keep Beijing 2C2G CPU/RAM flat and respect upstream rate limits.
+
+sources:
+  # --- Category 1: VPS & Dedicated Servers ---
+  - slug: hetzner_auction
+    name: Hetzner Server Auction
+    category: vps
+    connector: hetzner_auction
+    website_url: https://www.hetzner.com/sb/
+    source_url: https://www.hetzner.com/_resources/app/data/app/live_data_sb.json
+    relay: none
+    interval_minutes: 5
+    stagger_seconds: 5
+    ephemeral: true
+    enabled: true
+    notes: "Real-time dedicated server auction (EUR & USD). Monthly cap includes IPv4, excl. VAT."
+
+  - slug: hetzner_dedicated
+    name: Hetzner Dedicated
+    category: vps
+    connector: hetzner_dedicated
+    website_url: https://www.hetzner.com/dedicated-rootserver/
+    source_url: https://www.hetzner.com/_resources/app/data/app/live_data_finder.md
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 15
+    ephemeral: false
+    enabled: true
+    notes: "Official regular dedicated server Markdown catalog. Monthly rent and setup fee separated."
+
+  - slug: linode
+    name: Akamai Linode
+    category: vps
+    connector: linode
+    website_url: https://www.linode.com/pricing/
+    source_url: https://api.linode.com/v4/linode/types?page_size=500
+    relay: none
+    interval_minutes: 20
+    stagger_seconds: 25
+    ephemeral: false
+    enabled: true
+    notes: "Public v4 types + regional availability + regional price overrides."
+
+  - slug: vultr
+    name: Vultr
+    category: vps
+    connector: vultr
+    website_url: https://www.vultr.com/pricing/
+    source_url: https://api.vultr.com/v2/plans?per_page=500
+    relay: none
+    interval_minutes: 20
+    stagger_seconds: 40
+    ephemeral: false
+    enabled: true
+    notes: "Public v2 cloud & bare metal plans cross-checked against key regional availability endpoints."
+
+  - slug: ovh_eco
+    name: OVHcloud Eco
+    category: vps
+    connector: ovh_eco
+    website_url: https://eco.ovhcloud.com/
+    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=40
+    relay: none
+    interval_minutes: 20
+    stagger_seconds: 55
+    ephemeral: false
+    enabled: true
+    notes: "FR subsidiary Eco dedicated catalog (orderable + per-datacenter availability). Excl. VAT, prices scaled by 1e8."
+
+  - slug: bandwagonhost
+    name: BandwagonHost
+    category: vps
+    connector: bandwagonhost
+    website_url: https://bandwagonhost.com/vps-hosting.php
+    source_url: https://bandwagonhost.com/order/catalog.json
+    relay: cf_worker
+    interval_minutes: 15
+    stagger_seconds: 70
+    ephemeral: false
+    enabled: true
+    notes: "Official JSON catalog with datacenter, billing period and available flags. Uses CF relay when on CN host."
+
+  # --- Category 2: AI GPU & Inference API ---
+  - slug: openrouter
+    name: OpenRouter API
+    category: ai
+    connector: openrouter
+    website_url: https://openrouter.ai/models
+    source_url: https://openrouter.ai/api/v1/models
+    relay: none
+    interval_minutes: 30
+    stagger_seconds: 85
+    ephemeral: false
+    enabled: true
+    notes: "489+ inference models with prompt/completion/cache pricing normalized to USD per 1M tokens."
+
+  - slug: deepinfra
+    name: DeepInfra API
+    category: ai
+    connector: deepinfra
+    website_url: https://deepinfra.com/pricing
+    source_url: https://api.deepinfra.com/models/list
+    relay: none
+    interval_minutes: 60
+    stagger_seconds: 100
+    ephemeral: false
+    enabled: true
+    notes: "Public model list with cents-per-token pricing normalized to USD per 1M tokens."
+
+  - slug: shadeform
+    name: Shadeform Multi-Cloud GPU
+    category: ai
+    connector: shadeform
+    website_url: https://www.shadeform.ai/
+    source_url: https://api.shadeform.ai/v1/instances/types
+    relay: none
+    interval_minutes: 15
+    stagger_seconds: 115
+    ephemeral: false
+    enabled: true
+    notes: "Aggregates 13 GPU clouds with per-region live availability and hourly cents pricing."
+
+  - slug: runpod
+    name: RunPod GPU
+    category: ai
+    connector: runpod
+    website_url: https://www.runpod.io/pricing
+    source_url: https://api.runpod.io/graphql
+    relay: none
+    interval_minutes: 15
+    stagger_seconds: 130
+    ephemeral: false
+    enabled: true
+    notes: "Public GraphQL GPU catalog with community/secure hourly pricing and stockStatus."
+
+  # --- Category 3: Global eSIM ---
+  - slug: esimaccess
+    name: eSIM Access Global
+    category: esim
+    connector: esimaccess
+    website_url: https://app.esimaccess.com/public/current-price
+    source_url: https://app.esimaccess.com/api/public/products
+    relay: none
+    interval_minutes: 180
+    stagger_seconds: 145
+    ephemeral: false
+    enabled: true
+    notes: "3,200+ global/regional/country eSIM plans via public JSON API."
+
+  - slug: airalo
+    name: Airalo eSIM
+    category: esim
+    connector: airalo
+    website_url: https://www.airalo.com/
+    source_url: https://www.airalo.com/api/v2/countries
+    relay: cf_worker
+    interval_minutes: 360
+    stagger_seconds: 160
+    ephemeral: false
+    enabled: true
+    notes: "Popular destination eSIM plans via public v2 JSON API. Uses CF relay on CN host."
+
+  # --- Category 4: Domains & Cloud Infrastructure ---
+  - slug: porkbun
+    name: Porkbun Domains
+    category: cloud
+    connector: porkbun
+    website_url: https://porkbun.com/products/domains
+    source_url: https://api.porkbun.com/api/json/v3/pricing/get
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 175
+    ephemeral: false
+    enabled: true
+    notes: "Standard ICANN TLD registration/renewal/transfer prices; isolates Handshake TLDs."
+
+  - slug: linode_infra
+    name: Akamai Linode Infra
+    category: cloud
+    connector: linode_infra
+    website_url: https://www.linode.com/pricing/
+    source_url: https://api.linode.com/v4/databases/types?page_size=500
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 190
+    ephemeral: false
+    enabled: true
+    notes: "Managed Databases, Object Storage and Block Volumes public JSON pricing."
+
+  - slug: cloudflare_infra
+    name: Cloudflare R2 & D1
+    category: cloud
+    connector: cloudflare_infra
+    website_url: https://developers.cloudflare.com/r2/pricing/
+    source_url: https://developers.cloudflare.com/r2/pricing/index.md
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 205
+    ephemeral: false
+    enabled: true
+    notes: "Official Markdown pricing & free-tier allowances for Cloudflare R2 and D1."

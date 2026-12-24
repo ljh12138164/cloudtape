@@ -1,0 +1,29 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { AuctionsWorkspace } from "@/components/ui/AuctionsWorkspace";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+import { fetchBuildJSON, type OfferDTO } from "@/lib/api";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+
+const initial = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>("/api/v1/auctions?limit=150", {
+  total: 0,
+  items: [],
+});
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/auctions"
+  activeNav="auctions"
+  title={`${t.pages.auctionsTitle} — ${t.brand}`}
+  description={t.pages.auctionsDesc}
+>
+  <AuctionsWorkspace client:load t={t} initialItems={initial.items || []} />
+</BaseLayout>

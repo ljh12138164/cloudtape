@@ -1,0 +1,134 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Pause, Play } from "lucide-react";
+import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+
+interface HomeShowcaseProps {
+  samples: Record<"vps" | "ai" | "esim" | "cloud", OfferDTO[]>;
+  radarBase: string;
+  planBase: string;
+  labels: {
+    heading: string;
+    openChannel: string;
+    paused: string;
+    live: string;
+    inStock: string;
+    cats: { vps: string; ai: string; esim: string; cloud: string };
+  };
+}
+
+const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; num: string }> = [
+  { key: "vps", num: "01" },
+  { key: "ai", num: "02" },
+  { key: "esim", num: "03" },
+  { key: "cloud", num: "04" },
+];
+
+export function HomeShowcase({ samples, radarBase, planBase, labels }: HomeShowcaseProps) {
+  const [activeIdx, setActiveIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % CHANNELS.length);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  const current = CHANNELS[activeIdx]!;
+  const rows = samples[current.key] || [];
+
+  return (
+    <div
+      className="showcase-card"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      <div className="showcase-head">
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+          <span
+            className="stock-dot"
+            style={{ background: paused ? "var(--stock-warn)" : "var(--stock-in-dot)" }}
+            aria-hidden="true"
+          />
+          <span className="mono" style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.05em", color: "var(--ink-muted)" }}>
+            CH {current.num}/04 · {labels.heading}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn-ghost"
+          style={{ height: "24px", padding: "0 8px", fontSize: "11px" }}
+          onClick={() => setPaused((p) => !p)}
+        >
+          {paused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+          <span>{paused ? labels.paused : labels.live}</span>
+        </button>
+      </div>
+
+      <div className="showcase-tabs" role="tablist">
+        {CHANNELS.map((ch, idx) => {
+          const isAct = idx === activeIdx;
+          return (
+            <button
+              key={ch.key}
+              type="button"
+              role="tab"
+              aria-selected={isAct}
+              className={isAct ? "showcase-tab active" : "showcase-tab"}
+              onClick={() => setActiveIdx(idx)}
+            >
+              <span className="showcase-tab-num">{ch.num}</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {labels.cats[ch.key]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="showcase-list">
+        {rows.slice(0, 5).map((o) => {
+          const href = o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`;
+          return (
+            <a
+              key={o.id}
+              className="showcase-row"
+              href={href}
+              target={o.is_ephemeral ? "_blank" : undefined}
+              rel={o.is_ephemeral ? "noopener" : undefined}
+            >
+              <div style={{ minWidth: 0 }}>
+                <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {o.title}
+                </span>
+                <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                </span>
+              </div>
+              <div style={{ textAlign: "right", flexShrink: 0 }}>
+                <span className="price-main">
+                  {formatCurrency(o.price_amount, o.currency)}
+                  {formatCycle(o.price_basis, o.billing_cycle)}
+                </span>
+                <span className="price-sub" style={{ color: "var(--stock-in)" }}>
+                  ● {labels.inStock}
+                </span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
+      <div className="showcase-foot">
+        <span className="mono" style={{ color: "var(--ink-muted)" }}>
+          {labels.cats[current.key]}
+        </span>
+        <a className="inspect-link" href={`${radarBase}?category=${current.key}`}>
+          <span>{labels.openChannel}</span>
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </a>
+      </div>
+    </div>
+  );
+}

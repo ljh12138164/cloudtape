@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/v1/status
+Disallow: /mcp
+
+Sitemap: /sitemap.xml

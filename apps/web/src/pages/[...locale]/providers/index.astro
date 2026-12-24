@@ -1,0 +1,51 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
+import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+const res = await fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] });
+const providers = res.providers || [];
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/providers"
+  activeNav="providers"
+  title={`${t.pages.providersTitle} — ${t.brand}`}
+  description={t.pages.providersDesc}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{t.pages.providersTitle}</h1>
+      <p class="page-desc">{t.pages.providersDesc}</p>
+    </div>
+    <span class="tag-badge tag-blue mono">{providers.length} {t.table.sourcesUnit}</span>
+  </div>
+
+  <div class="provider-grid">
+    {providers.map((p) => {
+      const catName = t.cats[p.category as keyof typeof t.cats] || p.category.toUpperCase();
+      const note = t.providerNotes[p.slug] || p.notes;
+      return (
+        <a class="provider-tile" href={localizePath(`/providers/${p.slug}`, locale)}>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:15px;">{p.name}</strong>
+            <span class="tag-badge">{catName}</span>
+          </div>
+          <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">{note}</p>
+          <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
+            <span class="mono" style="color:var(--ink-muted);">{p.in_stock_count} / {p.active_count} {t.kpi.inStock}</span>
+            <span style="color:var(--accent);font-weight:700;">{t.table.inspect} →</span>
+          </div>
+        </a>
+      );
+    })}
+  </div>
+</BaseLayout>

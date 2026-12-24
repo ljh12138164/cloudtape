@@ -1,0 +1,246 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"cloudtape/internal/config"
+	"cloudtape/internal/db"
+	"cloudtape/internal/model"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type fakeStore struct {
+	offers    []model.Offer
+	alerts    []model.OfferHistory
+	providers []model.ProviderStatus
+}
+
+func (f *fakeStore) Ping(context.Context) error { return nil }
+
+func (f *fakeStore) GetMeta(_ context.Context, mode string) (*model.MetaResponse, error) {
+	return &model.MetaResponse{
+		Service:       "CloudTape",
+		GeneratedAt:   time.Now().UTC(),
+		TotalOffers:   len(f.offers),
+		InStockOffers: len(f.offers),
+		LiveAuctions:  1,
+		RecentChanges: len(f.alerts),
+		FXRates:       map[string]float64{"USD": 1, "EUR": 1.08},
+		Categories: []model.CategorySummary{
+			{Category: "vps", TotalOffers: 2, InStockCount: 2, Providers: 2},
+		},
+		SchedulerMode: mode,
+	}, nil
+}
+
+func (f *fakeStore) QueryOffers(_ context.Context, flt db.OfferFilter) ([]model.Offer, int, error) {
+	out := []model.Offer{}
+	for _, o := range f.offers {
+		if flt.Category != "" && o.Category != flt.Category {
+			continue
+		}
+		if flt.Region != "" && o.Region != flt.Region {
+			continue
+		}
+		out = append(out, o)
+	}
+	if flt.Limit > 0 && len(out) > flt.Limit {
+		out = out[:flt.Limit]
+	}
+	return out, len(out), nil
+}
+
+func (f *fakeStore) GetOfferByID(_ context.Context, id int64) (*model.Offer, []model.OfferHistory, error) {
+	for i := range f.offers {
+		if f.offers[i].ID == id {
+			return &f.offers[i], f.alerts, nil
+		}
+	}
+	return nil, nil, pgx.ErrNoRows
+}
+
+func (f *fakeStore) GetOfferByProviderSlug(_ context.Context, provider, slug string) (*model.Offer, []model.OfferHistory, error) {
+	for i := range f.offers {
+		if f.offers[i].ProviderSlug == provider && f.offers[i].Slug == slug {
+			return &f.offers[i], f.alerts, nil
+		}
+	}
+	return nil, nil, pgx.ErrNoRows
+}
+
+func (f *fakeStore) GetAuctions(_ context.Context, _ int) ([]model.Offer, error) {
+	out := []model.Offer{}
+	for _, o := range f.offers {
+		if o.ProviderSlug == "hetzner_auction" {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) GetRecentAlerts(_ context.Context, _, _, _ string, _ *float64, _ int) ([]model.OfferHistory, error) {
+	return f.alerts, nil
+}
+
+func (f *fakeStore) GetProvidersStatus(context.Context) ([]model.ProviderStatus, []model.ScanRun, error) {
+	return f.providers, nil, nil
+}
+
+func newTestServer() *Server {
+	now := time.Now().UTC()
+	monthly := 5.0
+	store := &fakeStore{
+		offers: []model.Offer{
+			{
+				ID:                   101,
+				ProviderSlug:         "vultr",
+				ProviderName:         "Vultr",
+				Category:             "vps",
+				SubCategory:          "cloud-vps",
+				Slug:                 "vc2-1c-1gb",
+				Title:                "Vultr 1 vCPU 1GB",
+				Region:               "jp",
+				Datacenter:           "NRT",
+				Currency:             "USD",
+				PriceAmount:          5.0,
+				PriceBasis:           "month",
+				BillingCycle:         "monthly",
+				NormalizedMonthlyUSD: &monthly,
+				StockStatus:          "in_stock",
+				SourceURL:            "https://www.vultr.com/pricing/",
+				Specs:                map[string]any{"vcpu": 1, "ram_gb": 1},
+				LastSeenAt:           now,
+			},
+			{
+				ID:           102,
+				ProviderSlug: "hetzner_auction",
+				ProviderName: "Hetzner Server Auction",
+				Category:     "vps",
+				SubCategory:  "auction",
+				Slug:         "sb-999",
+				Title:        "AMD Ryzen 5 3600 · 64GB",
+				Region:       "eu",
+				Datacenter:   "FSN1",
+				Currency:     "EUR",
+				PriceAmount:  34.0,
+				PriceBasis:   "monthly_cap",
+				BillingCycle: "monthly",
+				StockStatus:  "in_stock",
+				IsEphemeral:  true,
+				SourceURL:    "https://www.hetzner.com/sb/#999",
+				Specs:        map[string]any{"has_nvme": true, "ecc": true, "disk_summary": "2x512GB NVMe"},
+				LastSeenAt:   now,
+			},
+		},
+		providers: []model.ProviderStatus{
+			{Slug: "vultr", Name: "Vultr", Category: "vps", Enabled: true, ActiveCount: 10, InStockCount: 10, WebsiteURL: "https://www.vultr.com/pricing/"},
+		},
+	}
+	cfg := &config.Config{
+		PublicSiteURL:   "https://cloudtape.test",
+		CORSAllowOrigin: "*",
+		MaxConcurrency:  1,
+		GapBetweenJobs:  3 * time.Second,
+	}
+	return New(cfg, store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func TestMCPEndpoints(t *testing.T) {
+	srv := newTestServer()
+
+	// GET /mcp must return 405 Allow: POST
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405 for GET /mcp, got %d", rec.Code)
+	}
+
+	// GET /mcp/server-card
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/server-card", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "streamable-http") {
+		t.Fatalf("unexpected server-card response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// POST /mcp initialize
+	initBody := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(initBody)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"protocolVersion":"2025-11-25"`) {
+		t.Fatalf("unexpected initialize response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// POST /mcp tools/list
+	listBody := `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(listBody)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "search_offers") || !strings.Contains(rec.Body.String(), "list_auctions") {
+		t.Fatalf("unexpected tools/list response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// POST /mcp tools/call search_offers
+	callBody := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_offers","arguments":{"category":"vps","region":"jp"}}}`
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(callBody)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for tools/call, got %d", rec.Code)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &parsed); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	if !strings.Contains(rec.Body.String(), "Vultr 1 vCPU 1GB") {
+		t.Fatalf("expected Vultr offer in search_offers result: %s", rec.Body.String())
+	}
+
+	// POST /mcp tools/call list_auctions with nvme_only=true
+	aucBody := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_auctions","arguments":{"nvme_only":true}}}`
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(aucBody)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "AMD Ryzen 5 3600") {
+		t.Fatalf("unexpected list_auctions response: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRSSAtomLLMsAndSitemap(t *testing.T) {
+	srv := newTestServer()
+
+	// RSS 2.0 (falls back to in-stock offers when alerts empty)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/rss.xml?lang=zh", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<rss version=\"2.0\"") || !strings.Contains(rec.Body.String(), "Vultr 1 vCPU 1GB") {
+		t.Fatalf("unexpected /rss.xml response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Atom 1.0
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/atom.xml", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<feed xmlns=\"http://www.w3.org/2005/Atom\"") {
+		t.Fatalf("unexpected /atom.xml response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// llms.txt
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/mcp") || !strings.Contains(rec.Body.String(), "/rss.xml") {
+		t.Fatalf("unexpected /llms.txt response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// sitemap.xml must include /radar and /mcp and must NOT expose /status
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "/radar") || !strings.Contains(body, "/mcp") || strings.Contains(body, "/status") {
+		t.Fatalf("unexpected /sitemap.xml response: %d %s", rec.Code, body)
+	}
+}

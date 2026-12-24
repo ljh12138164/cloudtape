@@ -1,0 +1,97 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/plan"
+  activeNav="radar"
+  title={`${t.drawer.planInspectorTitle} — ${t.brand}`}
+  description={t.pages.homeDesc}
+>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title" id="pl-title">{t.table.loading}</h1>
+      <p class="page-desc mono" id="pl-sub">—</p>
+    </div>
+    <a id="pl-verify" class="btn-primary" href="#" target="_blank" rel="noopener">{t.drawer.verifyCta} →</a>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin-top:18px;">
+    <section class="panel-box" style="margin-top:0;padding:20px;">
+      <div class="filter-label" style="margin-bottom:10px;">{t.drawer.historyTitle}</div>
+      <div id="pl-spark" class="spark-box"></div>
+      <div id="pl-meta" class="kv-list" style="margin-top:16px;"></div>
+    </section>
+    <section class="panel-box" style="margin-top:0;padding:20px;">
+      <div class="filter-label" style="margin-bottom:10px;">{t.drawer.specsTitle}</div>
+      <div id="pl-specs" class="kv-list"></div>
+    </section>
+  </div>
+
+  <script is:inline define:vars={{ t }}>
+    (() => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id");
+      const prov = params.get("provider");
+      const slug = params.get("slug");
+      const endpoint = id ? `/api/v1/offers/${encodeURIComponent(id)}` : (prov && slug ? `/api/v1/plans/${encodeURIComponent(prov)}/${encodeURIComponent(slug)}` : null);
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const stockText = (st) => st === "in_stock" ? t.table.inStock : st === "low_stock" ? t.table.lowStock : st === "out_of_stock" ? t.table.outOfStock : t.table.unknown;
+
+      if (!endpoint) {
+        document.getElementById("pl-title").textContent = t.drawer.missingPlan;
+        return;
+      }
+      fetch(endpoint)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || !data.offer) {
+            document.getElementById("pl-title").textContent = t.drawer.notFoundPlan;
+            return;
+          }
+          const { offer, history } = data;
+          document.title = `${offer.title} — ${t.brand}`;
+          document.getElementById("pl-title").textContent = offer.title;
+          document.getElementById("pl-sub").textContent = `${offer.provider_name} · ${t.cats[offer.category] || offer.category.toUpperCase()} · ${offer.datacenter || t.regions[offer.region] || offer.region.toUpperCase()} · ${offer.currency} ${offer.price_amount}`;
+          document.getElementById("pl-verify")?.setAttribute("href", offer.source_url);
+
+          const pts = (history || []).slice().reverse().map((h) => Number(h.new_price));
+          if (!pts.length) pts.push(Number(offer.price_amount));
+          if (pts.length === 1) pts.push(pts[0]);
+          const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1;
+          const w = 480, h = 110, pad = 12;
+          const coords = pts.map((v, i) => `${(pad + (i / (pts.length - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1)}`).join(" ");
+          document.getElementById("pl-spark").innerHTML = `
+            <svg viewBox="0 0 ${w} ${h}" width="100%" height="110">
+              <line x1="${pad}" y1="${h/2}" x2="${w-pad}" y2="${h/2}" stroke="var(--border-hair)" stroke-dasharray="3 3" />
+              <polyline fill="none" stroke="var(--accent)" stroke-width="2.2" points="${coords}" />
+            </svg>
+            <div style="font-size:12px;color:var(--ink-muted);margin-top:6px;">${history?.length ? `${history.length} ${esc(t.table.eventsUnit)}` : esc(t.drawer.noHistory)}</div>`;
+
+          document.getElementById("pl-meta").innerHTML = [
+            [t.drawer.provider, offer.provider_name],
+            [t.drawer.region, `${t.regions[offer.region] || offer.region.toUpperCase()} / ${offer.datacenter || "—"}`],
+            [t.drawer.availability, stockText(offer.stock_status)],
+            [t.drawer.price, `${offer.currency} ${offer.price_amount} (${offer.billing_cycle})`],
+            [t.drawer.lastSeen, new Date(offer.last_seen_at).toISOString().replace("T", " ").slice(0, 19) + " UTC"],
+          ].map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v">${esc(v)}</span></div>`).join("");
+
+          document.getElementById("pl-specs").innerHTML = Object.entries(offer.specs || {})
+            .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
+            .map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v">${esc(Array.isArray(v) ? v.join(", ") : v)}</span></div>`)
+            .join("");
+        })
+        .catch(() => {});
+    })();
+  </script>
+</BaseLayout>

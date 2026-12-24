@@ -1,0 +1,58 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { RadarWorkspace } from "@/components/ui/RadarWorkspace";
+import { DICT } from "@/i18n/dict";
+import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
+import { fetchBuildJSON, type MetaDTO, type OfferDTO, type ProviderDTO } from "@/lib/api";
+
+export function getStaticPaths() {
+  return localeStaticPaths();
+}
+
+const { locale } = Astro.props as { locale: SupportedLocale };
+const t = DICT[locale];
+
+const [meta, initialOffersRes, providersRes] = await Promise.all([
+  fetchBuildJSON<MetaDTO>("/api/v1/meta", {
+    service: "CloudTape",
+    generated_at: new Date().toISOString(),
+    total_offers: 0,
+    in_stock_offers: 0,
+    live_auctions: 0,
+    recent_changes_24h: 0,
+    fx_rates: { USD: 1, EUR: 1.08 },
+    categories: [],
+    scheduler_mode: "serial (max=1)",
+  }),
+  fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
+    "/api/v1/offers?category=vps&stock=in_stock&sort=price_asc&limit=40",
+    { total: 0, items: [] },
+  ),
+  fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] }),
+]);
+
+const providers = (providersRes.providers || []).map((p) => ({
+  slug: p.slug,
+  name: p.name,
+  category: p.category,
+}));
+---
+
+<BaseLayout
+  locale={locale}
+  strippedPath="/radar"
+  activeNav="radar"
+  title={`${t.pages.radarTitle} — ${t.brand}`}
+  description={t.pages.radarDesc}
+>
+  <RadarWorkspace
+    client:load
+    locale={locale}
+    t={t}
+    planBase={localizePath("/plan", locale)}
+    initialMeta={meta}
+    initialOffers={initialOffersRes.items || []}
+    initialTotal={initialOffersRes.total || 0}
+    providers={providers}
+  />
+</BaseLayout>

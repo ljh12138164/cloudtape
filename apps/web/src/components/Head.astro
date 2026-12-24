@@ -1,0 +1,89 @@
+---
+import { LOCALE_CONFIGS, buildHreflangs, feedHref, localizePath, type SupportedLocale } from "@/i18n/locales";
+
+interface Props {
+  locale: SupportedLocale;
+  strippedPath: string;
+  title: string;
+  description: string;
+  jsonLd?: Record<string, any> | Array<Record<string, any>>;
+}
+
+const { locale, strippedPath, title, description, jsonLd } = Astro.props;
+const locCfg = LOCALE_CONFIGS[locale];
+const siteOrigin = (Astro.site?.toString() || "https://cloudtape.example.com").replace(/\/+$/, "");
+const canonicalUrl = `${siteOrigin}${localizePath(strippedPath, locale)}`;
+const alternates = buildHreflangs(siteOrigin, strippedPath);
+---
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<title>{title}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={canonicalUrl} />
+{alternates.map((alt) => (
+  <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
+))}
+<link rel="alternate" type="application/rss+xml" title="CloudTape RSS 2.0 Feed" href={feedHref("rss", locale)} />
+<link rel="alternate" type="application/atom+xml" title="CloudTape Atom Feed" href={feedHref("atom", locale)} />
+<meta property="og:type" content="website" />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonicalUrl} />
+<meta property="og:locale" content={locCfg.ogLocale} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+{jsonLd && (
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+)}
+<script is:inline>
+  (() => {
+    try {
+      const savedTheme = localStorage.getItem("cloudtape-theme");
+      const mode = savedTheme === "dark" || savedTheme === "light" || savedTheme === "system" ? savedTheme : "light";
+      const resolved =
+        mode === "system"
+          ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+          : mode;
+      document.documentElement.setAttribute("data-theme", resolved);
+      document.documentElement.style.colorScheme = resolved;
+    } catch {}
+
+    try {
+      const currentLocale = document.documentElement.getAttribute("data-locale") || "en";
+      const ua = navigator.userAgent || "";
+      const isBot = /googlebot|bingbot|baiduspider|applebot|oai-searchbot|chatgpt-user|perplexitybot|claudebot|gptbot|bytespider|duckduckbot|yandexbot|lighthouse/i.test(ua);
+      if (currentLocale === "en" && !isBot) {
+        let savedLang = null;
+        try { savedLang = localStorage.getItem("cloudtape-lang"); } catch {}
+        if (!savedLang) {
+          const m = document.cookie.match(/(?:^|;\s*)cloudtape_lang=([^;]+)/);
+          if (m) savedLang = decodeURIComponent(m[1]);
+        }
+        const supported = ["en", "zh", "ja", "ko", "es", "de"];
+        const normalize = (raw) => {
+          if (!raw) return null;
+          const p = String(raw).trim().toLowerCase().replace(/_/g, "-").split("-")[0];
+          if (p === "jp") return "ja";
+          return supported.includes(p) ? p : null;
+        };
+        let target = normalize(savedLang);
+        if (!target) {
+          const langs = Array.isArray(navigator.languages) && navigator.languages.length
+            ? navigator.languages
+            : [navigator.language || ""];
+          for (const l of langs) {
+            const matched = normalize(l);
+            if (matched) { target = matched; break; }
+          }
+        }
+        if (target && target !== "en") {
+          const p = window.location.pathname || "/";
+          const nextPath = p === "/" ? "/" + target + "/" : "/" + target + p;
+          window.location.replace(nextPath + window.location.search + window.location.hash);
+        }
+      }
+    } catch {}
+  })();
+</script>

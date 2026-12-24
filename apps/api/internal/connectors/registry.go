@@ -1,0 +1,33 @@
+package connectors
+
+import (
+	"cloudtape/internal/httpfetch"
+	"cloudtape/internal/scheduler"
+)
+
+func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
+	return map[string]scheduler.Connector{
+		// Category 1: VPS & Dedicated
+		"hetzner_auction":   &HetznerAuctionConnector{Client: client},
+		"hetzner_dedicated": &HetznerDedicatedConnector{Client: client},
+		"linode":            &LinodeConnector{Client: client},
+		"vultr":             &VultrConnector{Client: client},
+		"ovh_eco":           &OVHEcoConnector{Client: client},
+		"bandwagonhost":     &BandwagonHostConnector{Client: client},
+
+		// Category 2: AI GPU & Inference API
+		"openrouter": &OpenRouterConnector{Client: client},
+		"deepinfra":  &DeepInfraConnector{Client: client},
+		"shadeform":  &ShadeformConnector{Client: client},
+		"runpod":     &RunPodConnector{Client: client},
+
+		// Category 3: Global eSIM
+		"esimaccess": &ESIMAccessConnector{Client: client},
+		"airalo":     &AiraloConnector{Client: client},
+
+		// Category 4: Domains & Cloud Infrastructure
+		"porkbun":          &PorkbunConnector{Client: client},
+		"linode_infra":     &LinodeInfraConnector{Client: client},
+		"cloudflare_infra": &CloudflareInfraConnector{Client: client},
+	}
+}

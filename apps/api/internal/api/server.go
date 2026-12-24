@@ -1,0 +1,472 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"cloudtape/internal/config"
+	"cloudtape/internal/db"
+	"cloudtape/internal/model"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ReadStore defines the read-only database operations needed by HTTP, RSS/Atom, and MCP handlers.
+type ReadStore interface {
+	Ping(ctx context.Context) error
+	GetMeta(ctx context.Context, schedulerMode string) (*model.MetaResponse, error)
+	QueryOffers(ctx context.Context, f db.OfferFilter) ([]model.Offer, int, error)
+	GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error)
+	GetOfferByProviderSlug(ctx context.Context, provider, slug string) (*model.Offer, []model.OfferHistory, error)
+	GetAuctions(ctx context.Context, limit int) ([]model.Offer, error)
+	GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int) ([]model.OfferHistory, error)
+	GetProvidersStatus(ctx context.Context) ([]model.ProviderStatus, []model.ScanRun, error)
+}
+
+type Server struct {
+	cfg     *config.Config
+	store   ReadStore
+	logger  *slog.Logger
+	mux     *http.ServeMux
+	mcpGate chan struct{}
+}
+
+func New(cfg *config.Config, store ReadStore, logger *slog.Logger) *Server {
+	s := &Server{
+		cfg:     cfg,
+		store:   store,
+		logger:  logger,
+		mux:     http.NewServeMux(),
+		mcpGate: make(chan struct{}, 2),
+	}
+	s.routes()
+	return s
+}
+
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", s.cfg.CORSAllowOrigin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		s.mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) routes() {
+	s.mux.HandleFunc("GET /health", s.handleHealth)
+	s.mux.HandleFunc("GET /api/v1/meta", s.handleMeta)
+	s.mux.HandleFunc("GET /api/v1/tape", s.handleTape)
+	s.mux.HandleFunc("GET /api/v1/offers", s.handleOffers)
+	s.mux.HandleFunc("GET /api/v1/offers/{id}", s.handleOfferDetail)
+	s.mux.HandleFunc("GET /api/v1/plans/{provider}/{slug}", s.handlePlanDetail)
+	s.mux.HandleFunc("GET /api/v1/auctions", s.handleAuctions)
+	s.mux.HandleFunc("GET /api/v1/alerts", s.handleAlerts)
+	s.mux.HandleFunc("GET /api/v1/providers", s.handleProviders)
+	s.mux.HandleFunc("GET /api/v1/providers/{slug}", s.handleProviderDetail)
+	s.mux.HandleFunc("GET /api/v1/status", s.handleStatus)
+
+	// RSS 2.0 & Atom 1.0 feeds
+	s.mux.HandleFunc("GET /rss.xml", s.handleRSSFeed)
+	s.mux.HandleFunc("GET /feed.xml", s.handleRSSFeed)
+	s.mux.HandleFunc("GET /atom.xml", s.handleAtomFeed)
+	s.mux.HandleFunc("GET /feed.atom", s.handleAtomFeed)
+
+	// Public snapshots, GEO index & sitemap
+	s.mux.HandleFunc("GET /data/latest.json", s.handleLatestSnapshot)
+	s.mux.HandleFunc("GET /llms.txt", s.handleLLMsTxt)
+	s.mux.HandleFunc("GET /sitemap.xml", s.handleSitemap)
+
+	// Read-only Streamable HTTP MCP server & Server Card
+	s.mux.HandleFunc("/mcp", s.handleMCP)
+	s.mux.HandleFunc("GET /mcp/server-card", s.handleMCPServerCard)
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.Ping(r.Context()); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"status": "degraded", "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":         "ok",
+		"service":        "cloudtape",
+		"scheduler_mode": fmt.Sprintf("serial(max=%d,gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds())),
+		"time":           time.Now().UTC(),
+	})
+}
+
+func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
+	mode := fmt.Sprintf("serial (max=%d, gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
+	meta, err := s.store.GetMeta(r.Context(), mode)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, meta)
+}
+
+func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
+	events, err := s.store.GetRecentAlerts(r.Context(), "", "", "", nil, 12)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+
+	type tapeItem struct {
+		Kind      string   `json:"kind"`
+		Category  string   `json:"category"`
+		Provider  string   `json:"provider"`
+		Label     string   `json:"label"`
+		Currency  string   `json:"currency"`
+		OldPrice  *float64 `json:"old_price,omitempty"`
+		Price     float64  `json:"price"`
+		Delta     string   `json:"delta"`
+		URL       string   `json:"url"`
+		Timestamp string   `json:"timestamp"`
+	}
+
+	items := make([]tapeItem, 0, 12)
+	for _, e := range events {
+		delta := strings.ToUpper(e.EventType)
+		if e.OldPrice != nil && *e.OldPrice != e.NewPrice {
+			diff := e.NewPrice - *e.OldPrice
+			if diff < 0 {
+				delta = fmt.Sprintf("%.2f ▼", diff)
+			} else {
+				delta = fmt.Sprintf("+%.2f ▲", diff)
+			}
+		} else if e.EventType == "restock" {
+			delta = "RESTOCK ▲"
+		} else if e.EventType == "new" {
+			delta = "NEW ▲"
+		}
+		items = append(items, tapeItem{
+			Kind:      e.EventType,
+			Category:  e.Category,
+			Provider:  e.ProviderName,
+			Label:     e.OfferTitle,
+			Currency:  e.Currency,
+			OldPrice:  e.OldPrice,
+			Price:     e.NewPrice,
+			Delta:     delta,
+			URL:       e.SourceURL,
+			Timestamp: e.RecordedAt.Format(time.RFC3339),
+		})
+	}
+
+	// If no change history yet (fresh boot), populate tape with top verified in-stock benchmarks across all 4 categories
+	if len(items) < 6 {
+		for _, cat := range []string{model.CategoryVPS, model.CategoryAI, model.CategoryESIM, model.CategoryCloud} {
+			offers, _, qErr := s.store.QueryOffers(r.Context(), db.OfferFilter{
+				Category: cat,
+				Stock:    "in_stock",
+				Sort:     "price_asc",
+				Limit:    3,
+			})
+			if qErr != nil {
+				continue
+			}
+			for _, o := range offers {
+				items = append(items, tapeItem{
+					Kind:      "live",
+					Category:  o.Category,
+					Provider:  o.ProviderName,
+					Label:     o.Title,
+					Currency:  o.Currency,
+					Price:     o.PriceAmount,
+					Delta:     "IN_STOCK",
+					URL:       o.SourceURL,
+					Timestamp: o.LastSeenAt.Format(time.RFC3339),
+				})
+			}
+		}
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := db.OfferFilter{
+		Category: q.Get("category"),
+		Provider: q.Get("provider"),
+		Region:   q.Get("region"),
+		Stock:    q.Get("stock"),
+		Query:    strings.TrimSpace(q.Get("q")),
+		Sort:     q.Get("sort"),
+		Limit:    parseQueryInt(q.Get("limit"), 50),
+		Offset:   parseQueryInt(q.Get("offset"), 0),
+	}
+	if v := parseQueryFloatPtr(q.Get("max_usd")); v != nil {
+		f.MaxUSD = v
+	}
+	if v := parseQueryInt(q.Get("min_cpu"), 0); v > 0 {
+		f.MinCPU = &v
+	}
+	if v := parseQueryFloatPtr(q.Get("min_ram_gb")); v != nil && *v > 0 {
+		f.MinRAMGB = v
+	}
+
+	items, total, err := s.store.QueryOffers(r.Context(), f)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"total":  total,
+		"limit":  f.Limit,
+		"offset": f.Offset,
+		"items":  items,
+	})
+}
+
+func (s *Server) handleOfferDetail(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid offer id"})
+		return
+	}
+	offer, history, err := s.store.GetOfferByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "offer not found"})
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history})
+}
+
+func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
+	provider := r.PathValue("provider")
+	slug := r.PathValue("slug")
+	offer, history, err := s.store.GetOfferByProviderSlug(r.Context(), provider, slug)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "plan not found"})
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history})
+}
+
+func (s *Server) handleAuctions(w http.ResponseWriter, r *http.Request) {
+	limit := parseQueryInt(r.URL.Query().Get("limit"), 150)
+	items, err := s.store.GetAuctions(r.Context(), limit)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "items": items})
+}
+
+func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit := parseQueryInt(q.Get("limit"), 60)
+	items, err := s.store.GetRecentAlerts(r.Context(), q.Get("category"), q.Get("provider"), q.Get("region"), parseQueryFloatPtr(q.Get("max_usd")), limit)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "items": items})
+}
+
+func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
+	providers, _, err := s.store.GetProvidersStatus(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, map[string]any{"providers": providers})
+}
+
+func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	providers, _, err := s.store.GetProvidersStatus(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	var found *model.ProviderStatus
+	for i := range providers {
+		if providers[i].Slug == slug {
+			found = &providers[i]
+			break
+		}
+	}
+	if found == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "provider not found"})
+		return
+	}
+	items, total, err := s.store.QueryOffers(r.Context(), db.OfferFilter{Provider: slug, Limit: 100})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"provider": found,
+		"total":    total,
+		"offers":   items,
+	})
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	providers, runs, err := s.store.GetProvidersStatus(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	w.Header().Set("X-Robots-Tag", "noindex")
+	w.Header().Set("Cache-Control", "public, max-age=15")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"scheduler": map[string]any{
+			"mode":            "serial_staggered",
+			"max_concurrency": s.cfg.MaxConcurrency,
+			"gap_seconds":     int(s.cfg.GapBetweenJobs.Seconds()),
+			"smtp_enabled":    s.cfg.SMTP.Enabled,
+		},
+		"providers":   providers,
+		"recent_runs": runs,
+	})
+}
+
+func (s *Server) handleLatestSnapshot(w http.ResponseWriter, r *http.Request) {
+	mode := fmt.Sprintf("serial(max=%d,gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
+	meta, err := s.store.GetMeta(r.Context(), mode)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	byCat := map[string][]model.Offer{}
+	for _, cat := range []string{model.CategoryVPS, model.CategoryAI, model.CategoryESIM, model.CategoryCloud} {
+		items, _, err := s.store.QueryOffers(r.Context(), db.OfferFilter{
+			Category: cat,
+			Stock:    "in_stock",
+			Sort:     "price_asc",
+			Limit:    25,
+		})
+		if err == nil {
+			byCat[cat] = items
+		}
+	}
+	w.Header().Set("Cache-Control", "public, max-age=120")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schema_version": "cloudtape-snapshot-v1",
+		"disclaimer":     "Read-only public price telemetry aggregated from official catalogs. Verify final pricing and availability on provider site.",
+		"meta":           meta,
+		"top_in_stock":   byCat,
+	})
+}
+
+func (s *Server) handleSitemap(w http.ResponseWriter, r *http.Request) {
+	base := strings.TrimRight(s.cfg.PublicSiteURL, "/")
+	locales := []string{"", "/zh", "/ja", "/ko", "/es", "/de"}
+	staticPaths := []string{
+		"/", "/radar", "/auctions", "/alerts", "/providers", "/mcp",
+		"/regions/us-west", "/regions/us-east", "/regions/eu", "/regions/jp", "/regions/sg", "/regions/hk",
+	}
+
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	nowStr := time.Now().UTC().Format("2006-01-02")
+
+	for _, loc := range locales {
+		for _, p := range staticPaths {
+			full := base + loc + p
+			if p == "/" && loc != "" {
+				full = base + loc + "/"
+			}
+			b.WriteString(fmt.Sprintf("  <url><loc>%s</loc><lastmod>%s</lastmod></url>\n", full, nowStr))
+		}
+	}
+
+	providers, _, _ := s.store.GetProvidersStatus(r.Context())
+	for _, pr := range providers {
+		if !pr.Enabled {
+			continue
+		}
+		for _, loc := range locales {
+			b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s</loc><lastmod>%s</lastmod></url>\n", base, loc, pr.Slug, nowStr))
+		}
+	}
+
+	b.WriteString(`</urlset>`)
+
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write([]byte(b.String()))
+}
+
+func (s *Server) publicOrigin(r *http.Request) string {
+	base := strings.TrimRight(strings.TrimSpace(s.cfg.PublicSiteURL), "/")
+	if base != "" && !strings.Contains(base, "cloudtape.example.com") {
+		return base
+	}
+	host := strings.TrimSpace(r.Host)
+	if host != "" {
+		scheme := "http"
+		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+			scheme = "https"
+		}
+		return scheme + "://" + host
+	}
+	if base != "" {
+		return base
+	}
+	return "http://127.0.0.1:8090"
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeErr(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func parseQueryInt(raw string, def int) int {
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func parseQueryFloatPtr(raw string) *float64 {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil {
+		return nil
+	}
+	return &v
+}
