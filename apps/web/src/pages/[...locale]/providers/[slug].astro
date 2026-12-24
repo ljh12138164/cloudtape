@@ -42,6 +42,7 @@ const provider = data.provider;
 const offers = data.offers || [];
 const displayName = provider?.name || slug;
 const note = t.providerNotes[slug] || provider?.notes || "";
+const planBase = localizePath("/plan", locale);
 
 function stockLabel(status: string) {
   if (status === "in_stock") return t.table.inStock;
@@ -74,26 +75,22 @@ const jsonLd = {
 >
   <div class="page-header">
     <div>
-      <h1 class="page-title">{displayName}</h1>
+      <h1 id="ct-pd-title" class="page-title">{displayName}</h1>
       <p class="page-desc">{note}</p>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      {provider && (
-        <span class="tag-badge">
-          {t.cats[provider.category as keyof typeof t.cats] || provider.category.toUpperCase()}
-        </span>
-      )}
+      <span id="ct-pd-cat" class="tag-badge" style={provider ? "" : "display:none;"}>
+        {provider ? (t.cats[provider.category as keyof typeof t.cats] || provider.category.toUpperCase()) : ""}
+      </span>
       <a class="btn-ghost btn-compact" href={feedHref("rss", locale, `provider=${slug}`)} target="_blank" rel="noopener">
         RSS 2.0
       </a>
       <a class="btn-ghost btn-compact" href={feedHref("atom", locale, `provider=${slug}`)} target="_blank" rel="noopener">
         Atom
       </a>
-      {provider?.website_url && (
-        <a class="btn-primary btn-compact" href={provider.website_url} target="_blank" rel="noopener">
-          {t.drawer.verifyCta} →
-        </a>
-      )}
+      <a id="ct-pd-site" class="btn-primary btn-compact" href={provider?.website_url || "#"} style={provider?.website_url ? "" : "display:none;"} target="_blank" rel="noopener">
+        {t.drawer.verifyCta} →
+      </a>
     </div>
   </div>
 
@@ -110,7 +107,7 @@ const jsonLd = {
             <th></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="ct-pd-tbody">
           {offers.length > 0 ? offers.map((o) => {
             const stockCls = o.stock_status === "in_stock" ? "stock-in" : o.stock_status === "low_stock" ? "stock-low" : "stock-out";
             return (
@@ -136,16 +133,73 @@ const jsonLd = {
                   {o.is_ephemeral ? (
                     <a class="inspect-link" href={o.source_url} target="_blank" rel="noopener">{t.table.inspect} →</a>
                   ) : (
-                    <a class="inspect-link" href={`${localizePath("/plan", locale)}?id=${o.id}`}>{t.table.inspect} →</a>
+                    <a class="inspect-link" href={`${planBase}?id=${o.id}`}>{t.table.inspect} →</a>
                   )}
                 </td>
               </tr>
             );
           }) : (
-            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.empty}</td></tr>
+            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.loading}</td></tr>
           )}
         </tbody>
       </table>
     </div>
   </div>
+
+  <script is:inline define:vars={{ slug, planBase, cats: t.cats, regions: t.regions, tableCopy: t.table }}>
+    (() => {
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const fmtCur = (amount, cur) => {
+        const sym = { USD: "$", EUR: "€", CNY: "¥", GBP: "£", HKD: "HK$" }[(cur || "").toUpperCase()] || (cur + " ");
+        if (amount === 0) return sym + "0";
+        if (amount < 0.01) return sym + Number(amount).toFixed(4);
+        if (amount < 1) return sym + Number(amount).toFixed(3);
+        return sym + Number(amount).toFixed(2);
+      };
+      const fmtCycle = (b, c) =>
+        b === "per_1m_tokens" ? "/1M out" : b === "hour" ? "/hr" : b === "gb_month" ? "/GB·mo" : b === "year" ? "/yr" : b === "plan" ? "/" + c : c === "annual" ? "/yr" : c === "semiannual" ? "/6mo" : c === "quarterly" ? "/3mo" : "/mo";
+      const sumSpecs = (o) => {
+        const s = o.specs || {};
+        if (o.category === "vps") return [s.vcpu ? s.vcpu + " vCPU" : (s.cpu ? String(s.cpu).slice(0, 26) : ""), s.ram_gb ? (Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)) + " GB RAM" : "", s.disk_summary ? String(s.disk_summary).slice(0, 30) : (s.disk_gb ? s.disk_gb + " GB" : "")].filter(Boolean).join(" · ") || o.sub_category;
+        if (o.category === "ai") return o.sub_category === "llm-api" ? [s.context_length ? Math.round(Number(s.context_length) / 1000) + "K ctx" : "", typeof s.input_per_1m === "number" ? "In $" + Number(s.input_per_1m).toFixed(2) : "", typeof s.output_per_1m === "number" ? "Out $" + Number(s.output_per_1m).toFixed(2) : ""].filter(Boolean).join(" · ") : [s.gpu_type, s.vram_gb ? s.vram_gb + " GB VRAM" : "", s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ");
+        if (o.category === "esim") return [s.data_label || (s.data_gb ? s.data_gb + " GB" : ""), s.days ? s.days + "d" : "", s.ip_route ? "IP: " + s.ip_route : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ");
+        if (o.sub_category === "domain") return [typeof s.registration === "number" ? "Reg $" + Number(s.registration).toFixed(2) : "", typeof s.renewal === "number" ? "Renew $" + Number(s.renewal).toFixed(2) : "", typeof s.transfer === "number" ? "Xfer $" + Number(s.transfer).toFixed(2) : ""].filter(Boolean).join(" · ");
+        return [s.engine, s.free_tier, s.egress_fee, s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ") || o.sub_category;
+      };
+      const stLabel = (st) => st === "in_stock" ? tableCopy.inStock : st === "low_stock" ? tableCopy.lowStock : st === "out_of_stock" ? tableCopy.outOfStock : tableCopy.unknown;
+      fetch(`/api/v1/providers/${encodeURIComponent(slug)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d) return;
+          if (d.provider) {
+            const titleEl = document.getElementById("ct-pd-title");
+            if (titleEl && d.provider.name) titleEl.textContent = d.provider.name;
+            const catEl = document.getElementById("ct-pd-cat");
+            if (catEl && d.provider.category) { catEl.textContent = cats[d.provider.category] || d.provider.category.toUpperCase(); catEl.style.display = ""; }
+            const siteEl = document.getElementById("ct-pd-site");
+            if (siteEl && d.provider.website_url) { siteEl.setAttribute("href", d.provider.website_url); siteEl.style.display = ""; }
+          }
+          const tbody = document.getElementById("ct-pd-tbody");
+          if (!tbody || !Array.isArray(d.offers)) return;
+          if (!d.offers.length) {
+            tbody.innerHTML = `<tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">${esc(tableCopy.empty)}</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = d.offers.map((o) => {
+            const cls = o.stock_status === "in_stock" ? "stock-in" : o.stock_status === "low_stock" ? "stock-low" : "stock-out";
+            const setup = o.setup_fee > 0 ? `<span class="price-sub">+ ${esc(fmtCur(o.setup_fee, o.currency))} ${esc(tableCopy.setup)}</span>` : "";
+            const link = o.is_ephemeral ? `<a class="inspect-link" href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(tableCopy.inspect)} →</a>` : `<a class="inspect-link" href="${esc(planBase)}?id=${o.id}">${esc(tableCopy.inspect)} →</a>`;
+            return `<tr>
+              <td><span class="plan-title">${esc(o.title)}</span><span class="plan-sub mono">${esc(o.offer_key)}</span></td>
+              <td class="mono" style="font-size:12px;">${esc(sumSpecs(o))}</td>
+              <td class="mono col-hide-sm" style="font-size:12px;">${esc(o.datacenter || regions[o.region] || String(o.region || "").toUpperCase())}</td>
+              <td><span class="stock-pill ${cls}"><span class="stock-dot"></span>${esc(stLabel(o.stock_status))}</span></td>
+              <td><span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${esc(fmtCycle(o.price_basis, o.billing_cycle))}</span>${setup}</td>
+              <td>${link}</td>
+            </tr>`;
+          }).join("");
+        })
+        .catch(() => {});
+    })();
+  </script>
 </BaseLayout>

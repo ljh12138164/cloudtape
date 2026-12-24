@@ -32,6 +32,7 @@ export function getStaticPaths() {
 const { locale, region } = Astro.props as { locale: SupportedLocale; region: string };
 const t = DICT[locale];
 const regionLabel = t.regions[region] || region.toUpperCase();
+const planBase = localizePath("/plan", locale);
 
 const res = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
   `/api/v1/offers?region=${region}&stock=in_stock&sort=price_asc&limit=80`,
@@ -88,7 +89,7 @@ const jsonLd = {
             <th></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="ct-reg-tbody">
           {items.length > 0 ? items.map((o) => (
             <tr>
               <td>
@@ -107,16 +108,63 @@ const jsonLd = {
                 )}
               </td>
               <td>
-                <a class="inspect-link" href={o.is_ephemeral ? o.source_url : `${localizePath("/plan", locale)}?id=${o.id}`} target={o.is_ephemeral ? "_blank" : undefined} rel={o.is_ephemeral ? "noopener" : undefined}>
+                <a class="inspect-link" href={o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`} target={o.is_ephemeral ? "_blank" : undefined} rel={o.is_ephemeral ? "noopener" : undefined}>
                   {t.table.inspect} →
                 </a>
               </td>
             </tr>
           )) : (
-            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.empty}</td></tr>
+            <tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">{t.table.loading}</td></tr>
           )}
         </tbody>
       </table>
     </div>
   </div>
+
+  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table }}>
+    (() => {
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const fmtCur = (amount, cur) => {
+        const sym = { USD: "$", EUR: "€", CNY: "¥", GBP: "£", HKD: "HK$" }[(cur || "").toUpperCase()] || (cur + " ");
+        if (amount === 0) return sym + "0";
+        if (amount < 0.01) return sym + Number(amount).toFixed(4);
+        if (amount < 1) return sym + Number(amount).toFixed(3);
+        return sym + Number(amount).toFixed(2);
+      };
+      const fmtCycle = (b, c) =>
+        b === "per_1m_tokens" ? "/1M out" : b === "hour" ? "/hr" : b === "gb_month" ? "/GB·mo" : b === "year" ? "/yr" : b === "plan" ? "/" + c : c === "annual" ? "/yr" : c === "semiannual" ? "/6mo" : c === "quarterly" ? "/3mo" : "/mo";
+      const sumSpecs = (o) => {
+        const s = o.specs || {};
+        if (o.category === "vps") return [s.vcpu ? s.vcpu + " vCPU" : (s.cpu ? String(s.cpu).slice(0, 26) : ""), s.ram_gb ? (Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)) + " GB RAM" : "", s.disk_summary ? String(s.disk_summary).slice(0, 30) : (s.disk_gb ? s.disk_gb + " GB" : "")].filter(Boolean).join(" · ") || o.sub_category;
+        if (o.category === "ai") return o.sub_category === "llm-api" ? [s.context_length ? Math.round(Number(s.context_length) / 1000) + "K ctx" : "", typeof s.input_per_1m === "number" ? "In $" + Number(s.input_per_1m).toFixed(2) : "", typeof s.output_per_1m === "number" ? "Out $" + Number(s.output_per_1m).toFixed(2) : ""].filter(Boolean).join(" · ") : [s.gpu_type, s.vram_gb ? s.vram_gb + " GB VRAM" : "", s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ");
+        if (o.category === "esim") return [s.data_label || (s.data_gb ? s.data_gb + " GB" : ""), s.days ? s.days + "d" : "", s.ip_route ? "IP: " + s.ip_route : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ");
+        if (o.sub_category === "domain") return [typeof s.registration === "number" ? "Reg $" + Number(s.registration).toFixed(2) : "", typeof s.renewal === "number" ? "Renew $" + Number(s.renewal).toFixed(2) : "", typeof s.transfer === "number" ? "Xfer $" + Number(s.transfer).toFixed(2) : ""].filter(Boolean).join(" · ");
+        return [s.engine, s.free_tier, s.egress_fee, s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ") || o.sub_category;
+      };
+      fetch(`/api/v1/offers?region=${encodeURIComponent(region)}&stock=in_stock&sort=price_asc&limit=80`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const tbody = document.getElementById("ct-reg-tbody");
+          if (!tbody || !d || !Array.isArray(d.items)) return;
+          if (!d.items.length) {
+            tbody.innerHTML = `<tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">${esc(tableCopy.empty)}</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = d.items.map((o) => {
+            const cat = cats[o.category] || String(o.category || "").toUpperCase();
+            const eq = o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" ? `<span class="price-sub">≈ $${Number(o.normalized_monthly_usd).toFixed(2)}/mo</span>` : "";
+            const link = o.is_ephemeral ? `<a class="inspect-link" href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(tableCopy.inspect)} →</a>` : `<a class="inspect-link" href="${esc(planBase)}?id=${o.id}">${esc(tableCopy.inspect)} →</a>`;
+            return `<tr>
+              <td><span class="plan-title">${esc(o.title)}</span><span class="plan-sub">${esc(o.provider_name)}</span></td>
+              <td class="col-hide-sm"><span class="tag-badge">${esc(cat)}</span></td>
+              <td class="mono" style="font-size:12px;">${esc(sumSpecs(o))}</td>
+              <td class="mono col-hide-sm" style="font-size:12px;">${esc(o.datacenter || "—")}</td>
+              <td><span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${esc(fmtCycle(o.price_basis, o.billing_cycle))}</span>${eq}</td>
+              <td>${link}</td>
+            </tr>`;
+          }).join("");
+        })
+        .catch(() => {});
+    })();
+  </script>
 </BaseLayout>

@@ -12,6 +12,7 @@ const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
 const res = await fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] });
 const providers = res.providers || [];
+const providerBase = localizePath("/providers", locale);
 ---
 
 <BaseLayout
@@ -26,15 +27,15 @@ const providers = res.providers || [];
       <h1 class="page-title">{t.pages.providersTitle}</h1>
       <p class="page-desc">{t.pages.providersDesc}</p>
     </div>
-    <span class="tag-badge tag-blue mono">{providers.length} {t.table.sourcesUnit}</span>
+    <span id="ct-prov-count" class="tag-badge tag-blue mono">{providers.length} {t.table.sourcesUnit}</span>
   </div>
 
-  <div class="provider-grid">
+  <div id="ct-prov-grid" class="provider-grid">
     {providers.map((p) => {
       const catName = t.cats[p.category as keyof typeof t.cats] || p.category.toUpperCase();
       const note = t.providerNotes[p.slug] || p.notes;
       return (
-        <a class="provider-tile" href={localizePath(`/providers/${p.slug}`, locale)}>
+        <a class="provider-tile" href={`${providerBase}/${p.slug}`}>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <strong style="font-size:15px;">{p.name}</strong>
             <span class="tag-badge">{catName}</span>
@@ -48,4 +49,37 @@ const providers = res.providers || [];
       );
     })}
   </div>
+
+  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit }}>
+    (() => {
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      fetch("/api/v1/providers")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d || !Array.isArray(d.providers) || !d.providers.length) return;
+          const cnt = document.getElementById("ct-prov-count");
+          if (cnt) cnt.textContent = `${d.providers.length} ${sourcesUnit}`;
+          const grid = document.getElementById("ct-prov-grid");
+          if (!grid) return;
+          grid.innerHTML = d.providers
+            .map((p) => {
+              const cat = cats[p.category] || String(p.category || "").toUpperCase();
+              const note = notes[p.slug] || p.notes || "";
+              return `<a class="provider-tile" href="${esc(providerBase)}/${encodeURIComponent(p.slug)}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <strong style="font-size:15px;">${esc(p.name)}</strong>
+                  <span class="tag-badge">${esc(cat)}</span>
+                </div>
+                <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">${esc(note)}</p>
+                <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
+                  <span class="mono" style="color:var(--ink-muted);">${Number(p.in_stock_count)} / ${Number(p.active_count)} ${esc(inStockLabel)}</span>
+                  <span style="color:var(--accent);font-weight:700;">${esc(inspectLabel)} →</span>
+                </div>
+              </a>`;
+            })
+            .join("");
+        })
+        .catch(() => {});
+    })();
+  </script>
 </BaseLayout>
