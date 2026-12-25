@@ -199,7 +199,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                 <th className="col-hide-sm">{mStr.cols.traffic}</th>
                 <th className="col-hide-sm">{t.table.region}</th>
                 <th className="col-num">{t.table.price}</th>
-                <th className="col-num"></th>
+                <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
               </tr>
             )}
             {kind === "llm" && (
@@ -210,7 +210,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                 <th className="col-num">{mStr.cols.out1m}</th>
                 <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
                 <th className="col-hide-sm">{mStr.cols.extra}</th>
-                <th className="col-num"></th>
+                <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
               </tr>
             )}
             {kind === "gpu" && (
@@ -221,7 +221,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                 <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
                 <th className="col-hide-sm">{mStr.cols.nodes}</th>
                 <th className="col-num">{mStr.cols.hourly}</th>
-                <th className="col-num"></th>
+                <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
               </tr>
             )}
             {kind === "esim" && (
@@ -232,7 +232,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                 <th className="col-hide-sm">{mStr.cols.operators}</th>
                 <th className="col-num">{mStr.cols.perGb}</th>
                 <th className="col-num">{mStr.cols.totalPrice}</th>
-                <th className="col-num"></th>
+                <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
               </tr>
             )}
             {kind === "domain" && (
@@ -243,7 +243,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                 <th className="col-hide-sm col-num">{mStr.cols.renewRatio}</th>
                 <th className="col-hide-sm col-num">{mStr.cols.transfer}</th>
                 <th className="col-num">{mStr.cols.tco3}</th>
-                <th className="col-num"></th>
+                <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
               </tr>
             )}
           </thead>

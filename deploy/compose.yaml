@@ -43,17 +43,18 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-cloudtape}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-cloudtape}?sslmode=disable
+      DATABASE_URL: ${SHARED_DATABASE_URL:-postgres://${POSTGRES_USER:-cloudtape}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:-cloudtape}?sslmode=disable}
+      DB_MAX_CONNS: ${DB_MAX_CONNS:-3}
       APP_ADDR: ":8090"
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-https://cloud.ljhboard.cn}
       INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       SCHEDULER_MAX_CONCURRENCY: ${SCHEDULER_MAX_CONCURRENCY:-1}
       SCHEDULER_GAP_SECONDS: ${SCHEDULER_GAP_SECONDS:-3}
+    networks:
+      - default
+      - shared-pg
     ports:
       - "127.0.0.1:18090:8090"
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8090/health || exit 1"]
       interval: 15s
@@ -63,3 +64,8 @@ services:
 
 volumes:
   postgres-data:
+
+networks:
+  shared-pg:
+    external: true
+    name: rss-site_database

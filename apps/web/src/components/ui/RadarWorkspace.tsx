@@ -1282,7 +1282,7 @@ export function RadarWorkspace({
                     <th className="col-hide-sm">{t.table.region}</th>
                     <th>{t.table.stock}</th>
                     <th className="col-num">{renderSortTh(t.table.price, "price_asc", "price_desc")}</th>
-                    <th className="col-num"></th>
+                    <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                   </tr>
                 )}
                 {market === "llm" && (
@@ -1293,7 +1293,7 @@ export function RadarWorkspace({
                     <th className="col-num">{renderSortTh(mStr.cols.out1m, "output_asc")}</th>
                     <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
                     <th className="col-hide-sm">{mStr.cols.extra}</th>
-                    <th className="col-num"></th>
+                    <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                   </tr>
                 )}
                 {market === "gpu" && (
@@ -1305,7 +1305,7 @@ export function RadarWorkspace({
                     <th className="col-hide-sm">{mStr.cols.nodes}</th>
                     <th>{t.table.stock}</th>
                     <th className="col-num">{renderSortTh(mStr.cols.hourly, "price_asc", "price_desc")}</th>
-                    <th className="col-num"></th>
+                    <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                   </tr>
                 )}
                 {market === "esim" && (
@@ -1317,7 +1317,7 @@ export function RadarWorkspace({
                     <th className="col-hide-sm">{mStr.cols.operators}</th>
                     <th className="col-hide-sm">{mStr.cols.ipSms}</th>
                     <th className="col-num">{renderSortTh(mStr.cols.totalPrice, "price_asc", "price_desc")}</th>
-                    <th className="col-num"></th>
+                    <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                   </tr>
                 )}
                 {market === "domains" && cloudSub === "domain" && (
@@ -1328,7 +1328,7 @@ export function RadarWorkspace({
                     <th className="col-hide-sm col-num">{mStr.cols.renewRatio}</th>
                     <th className="col-hide-sm col-num">{mStr.cols.transfer}</th>
                     <th className="col-num">{renderSortTh(mStr.cols.tco3, "tco3_asc")}</th>
-                    <th className="col-num"></th>
+                    <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                   </tr>
                 )}
                 {market === "domains" && cloudSub === "infra" && (
@@ -1338,7 +1338,7 @@ export function RadarWorkspace({
                     <th className="col-hide-sm">{mStr.cols.egress}</th>
                     <th className="col-hide-sm">{mStr.cols.freeTier}</th>
                     <th className="col-num">{renderSortTh(t.table.price, "price_asc", "price_desc")}</th>
-                    <th className="col-num"></th>
+                    <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                   </tr>
                 )}
               </thead>

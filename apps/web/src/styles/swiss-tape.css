@@ -14,7 +14,7 @@
   --bg-topbar: rgba(255, 255, 255, 0.92);
   --ink: #09090b;
   --ink-secondary: #3f3f46;
-  --ink-muted: #71717a;
+  --ink-muted: #5f5f68;
   --ink-faint: #a1a1aa;
   --border: #e4e4e7;
   --border-strong: #d4d4d8;
@@ -33,7 +33,7 @@
   --stock-drop: #b91c1c;
   --stock-drop-bg: rgba(185, 28, 28, 0.07);
   --stock-drop-line: rgba(185, 28, 28, 0.28);
-  --stock-warn: #a16207;
+  --stock-warn: #854d0e;
   --stock-warn-bg: rgba(161, 98, 7, 0.08);
   --stock-warn-line: rgba(161, 98, 7, 0.28);
   --stock-out: #a1a1aa;
@@ -122,6 +122,17 @@ body {
 
 button, input, select, textarea { font-family: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 ::selection { background: var(--cta-bg); color: var(--cta-fg); }
 :focus-visible { outline: 2px solid var(--ink-muted); outline-offset: 2px; }

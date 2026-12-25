@@ -219,9 +219,17 @@ trap rollback ERR
 install -m 644 "$TEMP/deploy/compose.yaml" "$STACK/compose.yaml"
 export IMAGE_TAG="$TAG"
 
-docker compose --project-directory "$STACK" up -d --wait --wait-timeout 90 postgres
-docker compose --project-directory "$STACK" up -d --no-deps --wait --wait-timeout 90 api
-healthy
+SHARED_DB_URL=$(sed -n 's/^SHARED_DATABASE_URL=//p' "$STACK/.env" | tail -n 1 | tr -d '\r\n"'\''')
+if [[ -n "$SHARED_DB_URL" ]]; then
+  docker compose --project-directory "$STACK" up -d --no-deps --wait --wait-timeout 90 api
+  healthy
+  docker compose --project-directory "$STACK" stop postgres >/dev/null 2>&1 || true
+  docker compose --project-directory "$STACK" rm -f postgres >/dev/null 2>&1 || true
+else
+  docker compose --project-directory "$STACK" up -d --wait --wait-timeout 90 postgres
+  docker compose --project-directory "$STACK" up -d --no-deps --wait --wait-timeout 90 api
+  healthy
+fi
 
 extract_web_dist "$TEMP/web-dist.tar" "$NEW_WEB_RELEASE"
 ln -sfn "$NEW_WEB_RELEASE" "$WEB_ROOT/current.next"

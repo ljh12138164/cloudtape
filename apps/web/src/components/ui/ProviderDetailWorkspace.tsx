@@ -370,7 +370,7 @@ export function ProviderDetailWorkspace({
                   <th className="col-hide-sm">{mStr.cols.ipv4Route}</th>
                   <th>{t.table.stock}</th>
                   <th className="col-num">{t.table.price}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {kind === "llm" && (
@@ -381,7 +381,7 @@ export function ProviderDetailWorkspace({
                   <th className="col-num">{mStr.cols.in1m}</th>
                   <th className="col-num">{mStr.cols.out1m}</th>
                   <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {kind === "gpu" && (
@@ -393,7 +393,7 @@ export function ProviderDetailWorkspace({
                   <th className="col-hide-sm">{mStr.cols.nodes}</th>
                   <th>{t.table.stock}</th>
                   <th className="col-num">{mStr.cols.hourly}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {kind === "esim" && (
@@ -405,7 +405,7 @@ export function ProviderDetailWorkspace({
                   <th className="col-hide-sm">{mStr.cols.ipSms}</th>
                   <th className="col-num">{mStr.cols.perGb}</th>
                   <th className="col-num">{mStr.cols.totalPrice}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {kind === "domain" && (
@@ -416,7 +416,7 @@ export function ProviderDetailWorkspace({
                   <th className="col-hide-sm col-num">{mStr.cols.renewRatio}</th>
                   <th className="col-hide-sm col-num">{mStr.cols.transfer}</th>
                   <th className="col-num">{mStr.cols.tco3}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {kind === "infra" && (
@@ -426,7 +426,7 @@ export function ProviderDetailWorkspace({
                   <th className="col-hide-sm">{mStr.cols.egress}</th>
                   <th className="col-hide-sm">{mStr.cols.freeTier}</th>
                   <th className="col-num">{t.table.price}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
             </thead>

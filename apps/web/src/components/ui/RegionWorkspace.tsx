@@ -206,7 +206,7 @@ export function RegionWorkspace({ region, regionLabel, locale, t, planBase, init
                   <th className="col-hide-sm">{mStr.cols.traffic}</th>
                   <th className="col-hide-sm">{t.table.dc}</th>
                   <th className="col-num">{t.table.price}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {tab === "esim" && (
@@ -216,7 +216,7 @@ export function RegionWorkspace({ region, regionLabel, locale, t, planBase, init
                   <th>{mStr.cols.days}</th>
                   <th className="col-hide-sm">{mStr.cols.operators}</th>
                   <th className="col-num">{mStr.cols.perGb} / {mStr.cols.totalPrice}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
               {tab === "ai" && (
@@ -226,7 +226,7 @@ export function RegionWorkspace({ region, regionLabel, locale, t, planBase, init
                   <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
                   <th className="col-hide-sm">{mStr.cols.nodes}</th>
                   <th className="col-num">{mStr.cols.hourly}</th>
-                  <th className="col-num"></th>
+                  <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
                 </tr>
               )}
             </thead>

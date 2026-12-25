@@ -337,7 +337,7 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                 <th className="col-hide-sm">{t.table.dc}</th>
                 <th>{t.pages.nextDrop}</th>
                 <th className="col-num">{t.table.price}</th>
-                <th className="col-num"></th>
+                <th className="col-num"><span className="sr-only">{t.table.inspect}</span></th>
               </tr>
             </thead>
             <tbody>
