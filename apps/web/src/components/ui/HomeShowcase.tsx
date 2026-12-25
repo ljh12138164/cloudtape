@@ -26,6 +26,7 @@ interface HomeShowcaseProps {
     region: string;
     stock: string;
     price: string;
+    inspect: string;
     compareAdd: string;
     compareAdded: string;
     maxTip: string;
@@ -139,7 +140,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-hide-sm">{labels.region}</th>
                   <th>{labels.stock}</th>
                   <th className="col-num">{labels.price}</th>
-                  <th className="col-num col-actions"></th>
+                  <th className="col-num col-actions"><span className="sr-only">{labels.inspect}</span></th>
                 </tr>
               )}
               {chKey === "ai" && (
@@ -149,7 +150,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-num">{mStr.cols.in1m}</th>
                   <th className="col-num">{mStr.cols.out1m}</th>
                   <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
-                  <th className="col-num col-actions"></th>
+                  <th className="col-num col-actions"><span className="sr-only">{labels.inspect}</span></th>
                 </tr>
               )}
               {chKey === "gpu" && (
@@ -160,7 +161,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
                   <th>{labels.stock}</th>
                   <th className="col-num">{mStr.cols.hourly}</th>
-                  <th className="col-num col-actions"></th>
+                  <th className="col-num col-actions"><span className="sr-only">{labels.inspect}</span></th>
                 </tr>
               )}
               {chKey === "esim" && (
@@ -171,7 +172,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-hide-sm">{mStr.cols.operators}</th>
                   <th className="col-num">{mStr.cols.perGb}</th>
                   <th className="col-num">{mStr.cols.totalPrice}</th>
-                  <th className="col-num col-actions"></th>
+                  <th className="col-num col-actions"><span className="sr-only">{labels.inspect}</span></th>
                 </tr>
               )}
               {chKey === "cloud" && (
@@ -181,7 +182,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-num">{mStr.cols.renew}</th>
                   <th className="col-hide-sm col-num">{mStr.cols.renewRatio}</th>
                   <th className="col-num">{mStr.cols.tco3}</th>
-                  <th className="col-num col-actions"></th>
+                  <th className="col-num col-actions"><span className="sr-only">{labels.inspect}</span></th>
                 </tr>
               )}
             </thead>
