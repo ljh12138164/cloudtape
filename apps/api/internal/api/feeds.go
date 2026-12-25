@@ -309,14 +309,14 @@ func (s *Server) handleLLMsTxt(w http.ResponseWriter, r *http.Request) {
 	}
 	b.WriteString("## Pages\n")
 	b.WriteString(fmt.Sprintf("- [Home](%s/)\n", origin))
-	b.WriteString(fmt.Sprintf("- [Live Radar](%s/radar)\n", origin))
-	b.WriteString(fmt.Sprintf("- [Dedicated Auctions](%s/auctions)\n", origin))
-	b.WriteString(fmt.Sprintf("- [Curated Collections](%s/collections)\n", origin))
-	b.WriteString(fmt.Sprintf("- [Side-by-Side Compare](%s/compare)\n", origin))
-	b.WriteString(fmt.Sprintf("- [Price Drops & Alerts](%s/alerts)\n", origin))
-	b.WriteString(fmt.Sprintf("- [Providers Directory](%s/providers)\n", origin))
-	b.WriteString(fmt.Sprintf("- [About & Methodology](%s/about)\n", origin))
-	b.WriteString(fmt.Sprintf("- [MCP Guide](%s/mcp-guide)\n\n", origin))
+	b.WriteString(fmt.Sprintf("- [Live Radar](%s/radar/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Dedicated Auctions](%s/auctions/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Curated Collections](%s/collections/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Side-by-Side Compare](%s/compare/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Price Drops & Alerts](%s/alerts/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [Providers Directory](%s/providers/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [About & Methodology](%s/about/)\n", origin))
+	b.WriteString(fmt.Sprintf("- [MCP Guide](%s/mcp-guide/)\n\n", origin))
 
 	b.WriteString("## Machine-Readable Endpoints\n")
 	b.WriteString(fmt.Sprintf("- Full Catalog Index: %s/llms-full.txt (supports ?lang=en|zh|ja|ko|es|de)\n", origin))
@@ -355,14 +355,14 @@ func (s *Server) handleLLMsFullTxt(w http.ResponseWriter, r *http.Request) {
 
 	b.WriteString("## Curated Collections\n")
 	for _, slug := range canonicalCollectionSlugs {
-		b.WriteString(fmt.Sprintf("- %s%s/collections/%s\n", origin, prefix, slug))
+		b.WriteString(fmt.Sprintf("- %s%s/collections/%s/\n", origin, prefix, slug))
 	}
 	b.WriteString("\n## Providers\n")
 	for _, p := range providers {
 		if !p.Enabled {
 			continue
 		}
-		b.WriteString(fmt.Sprintf("- [%s](%s%s/providers/%s) (%s, %d/%d in stock) — %s\n", p.Name, origin, prefix, p.Slug, p.Category, p.InStockCount, p.ActiveCount, p.WebsiteURL))
+		b.WriteString(fmt.Sprintf("- [%s](%s%s/providers/%s/) (%s, %d/%d in stock) — %s\n", p.Name, origin, prefix, p.Slug, p.Category, p.InStockCount, p.ActiveCount, p.WebsiteURL))
 	}
 
 	categories := []struct {
@@ -392,7 +392,7 @@ func (s *Server) handleLLMsFullTxt(w http.ResponseWriter, r *http.Request) {
 			}
 			link := o.SourceURL
 			if !o.IsEphemeral {
-				link = fmt.Sprintf("%s%s/plan?id=%d", origin, prefix, o.ID)
+				link = fmt.Sprintf("%s%s/plan/?id=%d", origin, prefix, o.ID)
 			}
 			b.WriteString(fmt.Sprintf("- [%s](%s) — %s | %s | %s %.4g (%s) | Official: %s\n", o.Title, link, o.ProviderName, loc, o.Currency, o.PriceAmount, o.BillingCycle, o.SourceURL))
 		}

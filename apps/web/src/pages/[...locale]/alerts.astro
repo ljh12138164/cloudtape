@@ -2,8 +2,9 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { AlertsWorkspace, type AlertEventDTO } from "@/components/ui/AlertsWorkspace";
 import { DICT } from "@/i18n/dict";
-import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON } from "@/lib/api";
+import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -12,6 +13,25 @@ export function getStaticPaths() {
 const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
 const initial = await fetchBuildJSON<{ items: AlertEventDTO[] }>("/api/v1/alerts?limit=60", { items: [] });
+
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: t.pages.alertsTitle,
+    description: t.pages.alertsDesc,
+    url: `${siteOrigin}${localizePath("/alerts", locale)}`,
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.alerts, path: "/alerts" },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
@@ -20,6 +40,7 @@ const initial = await fetchBuildJSON<{ items: AlertEventDTO[] }>("/api/v1/alerts
   activeNav="alerts"
   title={`${t.pages.alertsTitle} — ${t.brand}`}
   description={t.pages.alertsDesc}
+  jsonLd={jsonLd}
 >
   <div class="page-header">
     <div>

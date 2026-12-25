@@ -19,7 +19,6 @@ import {
   localizePath,
   type SupportedLocale,
 } from "@/i18n/locales";
-import { fetchBuildJSON } from "@/lib/api";
 
 interface Props {
   locale: SupportedLocale;
@@ -35,20 +34,6 @@ interface Props {
 const { locale, strippedPath, activeNav, title, description, jsonLd, noindex = false, disableAutoLang = false } = Astro.props;
 const t = DICT[locale];
 const locCfg = LOCALE_CONFIGS[locale];
-
-const initialTape = await fetchBuildJSON<{ items: any[] }>("/api/v1/tape", { items: [] });
-const tapeItems = initialTape.items || [];
-
-function formatDeltaLabel(delta: string) {
-  const up = String(delta || "").toUpperCase();
-  if (up === "IN_STOCK" || up.includes("IN STOCK")) return `${t.tape.inStock} ▲`;
-  if (up.includes("RESTOCK")) return `${t.tape.restock} ▲`;
-  if (up.includes("NEW")) return `${t.tape.newListing} ▲`;
-  if (up.includes("OUT_OF_STOCK")) return `${t.table.outOfStock} ▼`;
-  if (up.includes("PRICE_DROP")) return `${t.events.price_drop} ▼`;
-  if (up.includes("PRICE_RISE")) return `${t.events.price_up} ▲`;
-  return delta;
-}
 ---
 <!doctype html>
 <html lang={locCfg.htmlLang} data-locale={locale} data-no-autolang={disableAutoLang ? "true" : undefined}>
@@ -72,15 +57,11 @@ function formatDeltaLabel(delta: string) {
         </a>
 
         <nav class="nav-links" aria-label="Primary">
-          <a class:list={["nav-link", activeNav === "home" && "active"]} href={localizePath("/", locale)}>{t.nav.home}</a>
           <a class:list={["nav-link", activeNav === "radar" && "active"]} href={localizePath("/radar", locale)}>{t.nav.radar}</a>
           <a class:list={["nav-link", activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
-          <a class:list={["nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
-          <a class:list={["nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
           <a class:list={["nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
-          <a class:list={["nav-link", activeNav === "providers" && "active"]} href={localizePath("/providers", locale)}>{t.nav.providers}</a>
-          <a class:list={["nav-link", activeNav === "regions" && "active"]} href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
-          <a class:list={["nav-link", activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>{t.nav.mcp}</a>
+          <a class:list={["nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
+          <a class:list={["nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
         </nav>
 
         <HeaderControls
@@ -109,49 +90,6 @@ function formatDeltaLabel(delta: string) {
       </div>
     </header>
 
-    <div class="tape-bar" role="region" aria-label={t.tape.liveTape}>
-      <div class="tape-inner">
-        <span class="tape-badge">
-          <span class="tape-live-dot" aria-hidden="true"></span>
-          <span>{t.tape.liveTape}</span>
-        </span>
-        <div class="tape-viewport">
-          <div id="ct-tape-track" class="tape-track">
-            {tapeItems.length > 0 ? (
-              [...tapeItems, ...tapeItems].map((it) => {
-                const p = Number(it.price || 0);
-                const ps = p < 1 && p > 0 ? p.toFixed(3) : p.toFixed(2);
-                const label = formatDeltaLabel(it.delta);
-                return (
-                  <a class="tape-item" href={it.url || "#"} target="_blank" rel="noopener">
-                    <span>{String(it.category || "").toUpperCase()}</span>
-                    <strong>{it.label}</strong>
-                    <span>{it.currency} {ps}</span>
-                    <span class={String(it.delta).includes("▼") ? "tape-down" : "tape-up"}>{label}</span>
-                  </a>
-                );
-              })
-            ) : (
-              <span class="tape-item">
-                <strong>{t.brand}</strong>
-                <span>VPS · AI GPU/API · eSIM · Cloud</span>
-                <span class="tape-up">{t.tape.inStock} ▲</span>
-              </span>
-            )}
-          </div>
-        </div>
-        <button
-          id="ct-tape-pause"
-          class="tape-pause"
-          type="button"
-          data-pause-label={t.tape.pause}
-          data-resume-label={t.tape.resume}
-        >
-          {t.tape.pause}
-        </button>
-      </div>
-    </div>
-
     <main class="main-wrap">
       <slot />
     </main>
@@ -160,10 +98,12 @@ function formatDeltaLabel(delta: string) {
       <div class="footer-inner">
         <span>{t.pages.disclaimer}</span>
         <div class="footer-links">
+          <a href={localizePath("/providers", locale)}>{t.nav.providers}</a>
+          <a href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
           <a href={localizePath("/about", locale)}>{t.pages.footerAbout}</a>
+          <a href={localizePath("/mcp-guide", locale)}>{t.pages.footerMcp}</a>
           <a href={feedHref("rss", locale)} target="_blank" rel="noopener">{t.pages.footerRss}</a>
           <a href={feedHref("atom", locale)} target="_blank" rel="noopener">{t.pages.footerAtom}</a>
-          <a href={localizePath("/mcp-guide", locale)}>{t.pages.footerMcp}</a>
           <a href="/llms.txt" target="_blank" rel="noopener">{t.pages.footerLlms}</a>
           <a href={locale === "en" ? "/llms-full.txt" : `/llms-full.txt?lang=${locale}`} target="_blank" rel="noopener">{t.pages.footerLlmsFull}</a>
           <a href="/data/latest.json" target="_blank" rel="noopener">{t.pages.footerJson}</a>
@@ -181,47 +121,5 @@ function formatDeltaLabel(delta: string) {
         barClear: t.compare.barClear,
       }}
     />
-
-    <script is:inline define:vars={{ tapeCopy: t.tape, eventCopy: t.events, outLabel: t.table.outOfStock }}>
-      (() => {
-        const pauseBtn = document.getElementById("ct-tape-pause");
-        const track = document.getElementById("ct-tape-track");
-        if (pauseBtn && track) {
-          pauseBtn.addEventListener("click", () => {
-            const paused = track.classList.toggle("paused");
-            pauseBtn.textContent = paused ? pauseBtn.dataset.resumeLabel : pauseBtn.dataset.pauseLabel;
-          });
-        }
-
-        const fmtDelta = (raw) => {
-          const up = String(raw || "").toUpperCase();
-          if (up === "IN_STOCK" || up.includes("IN STOCK")) return `${tapeCopy.inStock} ▲`;
-          if (up.includes("RESTOCK")) return `${tapeCopy.restock} ▲`;
-          if (up.includes("NEW")) return `${tapeCopy.newListing} ▲`;
-          if (up.includes("OUT_OF_STOCK")) return `${outLabel} ▼`;
-          if (up.includes("PRICE_DROP")) return `${eventCopy.price_drop} ▼`;
-          if (up.includes("PRICE_RISE")) return `${eventCopy.price_up} ▲`;
-          return raw;
-        };
-
-        fetch("/api/v1/tape")
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (!data || !Array.isArray(data.items) || data.items.length === 0 || !track) return;
-            const dup = [...data.items, ...data.items];
-            const esc = (s) =>
-              String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-            track.innerHTML = dup
-              .map((it) => {
-                const cls = String(it.delta || "").includes("▼") ? "tape-down" : "tape-up";
-                const p = Number(it.price || 0);
-                const ps = p < 1 && p > 0 ? p.toFixed(3) : p.toFixed(2);
-                return `<a class="tape-item" href="${esc(it.url || "#")}" target="_blank" rel="noopener"><span>${esc(String(it.category || "").toUpperCase())}</span><strong>${esc(it.label)}</strong><span>${esc(it.currency)} ${ps}</span><span class="${cls}">${esc(fmtDelta(it.delta))}</span></a>`;
-              })
-              .join("");
-          })
-          .catch(() => {});
-      })();
-    </script>
   </body>
 </html>

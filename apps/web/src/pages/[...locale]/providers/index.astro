@@ -1,8 +1,9 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
-import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
+import { ALL_PROVIDER_SLUGS, localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
+import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -11,8 +12,50 @@ export function getStaticPaths() {
 const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
 const res = await fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] });
-const providers = res.providers || [];
+const liveProviders = res.providers || [];
+const providers = liveProviders.length > 0
+  ? liveProviders
+  : ALL_PROVIDER_SLUGS.map((slug) => {
+      const m = PROVIDER_SEO[slug];
+      return {
+        slug,
+        name: m?.name || slug,
+        category: m?.category || "vps",
+        website_url: m?.websiteUrl || "",
+        active_count: 0,
+        in_stock_count: 0,
+        notes: "",
+      };
+    });
 const providerBase = localizePath("/providers", locale);
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: t.pages.providersTitle,
+    description: t.pages.providersDesc,
+    url: `${siteOrigin}${providerBase}`,
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: providers.length,
+      itemListElement: providers.map((p, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: p.name,
+        url: `${siteOrigin}${providerBase}${p.slug}/`,
+      })),
+    },
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.providers, path: "/providers" },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
@@ -21,6 +64,7 @@ const providerBase = localizePath("/providers", locale);
   activeNav="providers"
   title={`${t.pages.providersTitle} — ${t.brand}`}
   description={t.pages.providersDesc}
+  jsonLd={jsonLd}
 >
   <div class="page-header">
     <div>
@@ -28,44 +72,36 @@ const providerBase = localizePath("/providers", locale);
       <p class="page-desc">{t.pages.providersDesc}</p>
     </div>
     <span id="ct-prov-count" class="tag-badge tag-blue mono">
-      {providers.length > 0 ? `${providers.length} ${t.table.sourcesUnit}` : <span class="sk sk-pill" style="width:64px;height:13px;"></span>}
+      {`${providers.length} ${t.table.sourcesUnit}`}
     </span>
   </div>
 
   <div id="ct-prov-grid" class="provider-grid">
-    {providers.length > 0 ? providers.map((p) => {
+    {providers.map((p) => {
       const catName = t.cats[p.category as keyof typeof t.cats] || p.category.toUpperCase();
       const note = t.providerNotes[p.slug] || p.notes;
-      const countText = p.in_stock_count === 0 && p.active_count > 0
-        ? `${p.active_count} ${t.kpi.tracked}`
-        : `${p.in_stock_count} / ${p.active_count} ${t.kpi.inStock}`;
+      const countText =
+        p.active_count === 0
+          ? null
+          : p.in_stock_count === 0 && p.active_count > 0
+          ? `${p.active_count} ${t.kpi.tracked}`
+          : `${p.in_stock_count} / ${p.active_count} ${t.kpi.inStock}`;
       return (
-        <a class="provider-tile" href={`${providerBase}/${p.slug}`}>
+        <a class="provider-tile" href={`${providerBase}${p.slug}/`}>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <strong style="font-size:15px;">{p.name}</strong>
             <span class="tag-badge">{catName}</span>
           </div>
           <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">{note}</p>
           <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
-            <span class="mono" style="color:var(--ink-muted);">{countText}</span>
+            <span class="mono" style="color:var(--ink-muted);">
+              {countText ?? <span class="sk sk-line" style="width:76px;"></span>}
+            </span>
             <span style="color:var(--accent);font-weight:700;">{t.table.inspect} →</span>
           </div>
         </a>
       );
-    }) : [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => (
-      <div class="provider-tile" aria-hidden="true">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <span class="sk sk-line" style="width:120px;height:16px;"></span>
-          <span class="sk sk-pill" style="width:54px;"></span>
-        </div>
-        <span class="sk sk-line" style="width:94%;"></span>
-        <span class="sk sk-line-sm" style="width:72%;margin-top:0;"></span>
-        <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);">
-          <span class="sk sk-line" style="width:88px;"></span>
-          <span class="sk sk-line" style="width:46px;"></span>
-        </div>
-      </div>
-    ))}
+    })}
   </div>
 
   <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit }}>
@@ -86,7 +122,7 @@ const providerBase = localizePath("/providers", locale);
               const inS = Number(p.in_stock_count || 0);
               const act = Number(p.active_count || 0);
               const countText = inS === 0 && act > 0 ? `${act} ${trackedLabel}` : `${inS} / ${act} ${inStockLabel}`;
-              return `<a class="provider-tile" href="${esc(providerBase)}/${encodeURIComponent(p.slug)}">
+              return `<a class="provider-tile" href="${esc(providerBase)}${encodeURIComponent(p.slug)}/">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                   <strong style="font-size:15px;">${esc(p.name)}</strong>
                   <span class="tag-badge">${esc(cat)}</span>

@@ -5,6 +5,7 @@ import { DICT } from "@/i18n/dict";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type OfferDTO } from "@/lib/api";
 import { CURATED_COLLECTIONS, applyCollectionFilter, getCollectionBySlug } from "@/lib/collections";
+import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   const paths = [];
@@ -23,30 +24,44 @@ const { locale, slug } = Astro.props as { locale: SupportedLocale; slug: string 
 const t = DICT[locale];
 const col = getCollectionBySlug(slug)!;
 const copy = col.copy[locale];
+const seoTitle = copy.seoTitle || `${copy.title} — ${t.brand}`;
 
 const rawRes = await fetchBuildJSON<{ items: OfferDTO[] }>(col.endpoint, { items: [] });
 const items = applyCollectionFilter(col, rawRes.items || []);
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "ItemList",
-  name: `${copy.title} — ${t.brand}`,
-  description: copy.subtitle,
-  numberOfItems: items.length,
-  itemListElement: items.slice(0, 15).map((o, idx) => ({
-    "@type": "ListItem",
-    position: idx + 1,
-    name: o.title,
-    url: o.source_url,
-  })),
-};
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: copy.title,
+    description: copy.subtitle,
+    url: `${siteOrigin}${localizePath(`/collections/${slug}`, locale)}`,
+    numberOfItems: items.length,
+    itemListElement: items.slice(0, 15).map((o, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: o.title,
+      url: o.source_url,
+    })),
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.collections, path: "/collections" },
+      { name: copy.title, path: `/collections/${slug}` },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
   locale={locale}
   strippedPath={`/collections/${slug}`}
   activeNav="collections"
-  title={`${copy.title} — ${t.brand}`}
+  title={seoTitle.includes(t.brand) ? seoTitle : `${seoTitle} — ${t.brand}`}
   description={copy.subtitle}
   jsonLd={jsonLd}
 >

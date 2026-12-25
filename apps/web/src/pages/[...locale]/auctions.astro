@@ -2,8 +2,9 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { AuctionsWorkspace } from "@/components/ui/AuctionsWorkspace";
 import { DICT } from "@/i18n/dict";
-import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type OfferDTO } from "@/lib/api";
+import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -16,6 +17,32 @@ const initial = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>("/api
   total: 0,
   items: [],
 });
+const items = initial.items || [];
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: t.pages.auctionsTitle,
+    description: t.pages.auctionsDesc,
+    url: `${siteOrigin}${localizePath("/auctions", locale)}`,
+    numberOfItems: items.length,
+    itemListElement: items.slice(0, 15).map((o, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: o.title,
+      url: o.source_url,
+    })),
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.auctions, path: "/auctions" },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
@@ -24,6 +51,7 @@ const initial = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>("/api
   activeNav="auctions"
   title={`${t.pages.auctionsTitle} — ${t.brand}`}
   description={t.pages.auctionsDesc}
+  jsonLd={jsonLd}
 >
-  <AuctionsWorkspace client:load t={t} initialItems={initial.items || []} />
+  <AuctionsWorkspace client:load t={t} initialItems={items} />
 </BaseLayout>

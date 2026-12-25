@@ -49,7 +49,7 @@ func (s *Server) mcpServerCard(origin string) map[string]any {
 		"title":       "CloudTape",
 		"version":     "1.0.0",
 		"description": "Read-only real-time price and stock radar across VPS, dedicated server auctions, AI GPU/API, global eSIM, and domains.",
-		"websiteUrl":  origin + "/mcp-guide",
+		"websiteUrl":  origin + "/mcp-guide/",
 		"remotes": []map[string]any{
 			{
 				"type":                      "streamable-http",
@@ -204,10 +204,10 @@ func (s *Server) dispatchMCP(ctx context.Context, origin string, req rpcRequest)
 		switch params.URI {
 		case "cloudtape://catalog/summary":
 			payload, _ := json.Marshal(map[string]any{
-				"radar":      origin + "/radar",
-				"auctions":   origin + "/auctions",
-				"alerts":     origin + "/alerts",
-				"providers":  origin + "/providers",
+				"radar":      origin + "/radar/",
+				"auctions":   origin + "/auctions/",
+				"alerts":     origin + "/alerts/",
+				"providers":  origin + "/providers/",
 				"rss":        origin + "/rss.xml",
 				"atom":       origin + "/atom.xml",
 				"llms":       origin + "/llms.txt",
@@ -621,7 +621,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 				"active_count":   p.ActiveCount,
 				"in_stock_count": p.InStockCount,
 				"website_url":    p.WebsiteURL,
-				"cloudtape_url":  origin + "/providers/" + p.Slug,
+				"cloudtape_url":  origin + "/providers/" + p.Slug + "/",
 				"rss_url":        origin + "/rss.xml?provider=" + p.Slug,
 				"notes":          p.Notes,
 			})
@@ -644,7 +644,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 			"recent_changes_24h": meta.RecentChanges,
 			"fx_rates":           meta.FXRates,
 			"categories":         meta.Categories,
-			"radar_url":          origin + "/radar",
+			"radar_url":          origin + "/radar/",
 			"rss_url":            origin + "/rss.xml",
 		})
 
@@ -682,7 +682,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 		return mcpToolResult(map[string]any{
 			"count":       len(out),
 			"items":       out,
-			"compare_url": origin + "/compare?ids=" + strings.Join(idStrs, ","),
+			"compare_url": origin + "/compare/?ids=" + strings.Join(idStrs, ","),
 		})
 
 	default:
@@ -716,9 +716,9 @@ func presentMCPOffer(o model.Offer, origin string) map[string]any {
 		"last_seen_at":           o.LastSeenAt,
 	}
 	if !o.IsEphemeral {
-		item["cloudtape_url"] = fmt.Sprintf("%s/plan?id=%d", origin, o.ID)
+		item["cloudtape_url"] = fmt.Sprintf("%s/plan/?id=%d", origin, o.ID)
 	} else {
-		item["cloudtape_url"] = origin + "/auctions"
+		item["cloudtape_url"] = origin + "/auctions/"
 	}
 	return item
 }

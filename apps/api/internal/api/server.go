@@ -210,14 +210,17 @@ func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := db.OfferFilter{
-		Category: q.Get("category"),
-		Provider: q.Get("provider"),
-		Region:   q.Get("region"),
-		Stock:    q.Get("stock"),
-		Query:    strings.TrimSpace(q.Get("q")),
-		Sort:     q.Get("sort"),
-		Limit:    parseQueryInt(q.Get("limit"), 50),
-		Offset:   parseQueryInt(q.Get("offset"), 0),
+		Category:     q.Get("category"),
+		SubCategory:  q.Get("sub_category"),
+		Provider:     q.Get("provider"),
+		Region:       q.Get("region"),
+		Stock:        q.Get("stock"),
+		BillingCycle: q.Get("billing_cycle"),
+		Query:        strings.TrimSpace(q.Get("q")),
+		FreeOnly:     strings.EqualFold(strings.TrimSpace(q.Get("free_only")), "true") || q.Get("free_only") == "1",
+		Sort:         q.Get("sort"),
+		Limit:        parseQueryInt(q.Get("limit"), 50),
+		Offset:       parseQueryInt(q.Get("offset"), 0),
 	}
 	if v := parseQueryFloatPtr(q.Get("max_usd")); v != nil {
 		f.MaxUSD = v
@@ -227,6 +230,15 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 	}
 	if v := parseQueryFloatPtr(q.Get("min_ram_gb")); v != nil && *v > 0 {
 		f.MinRAMGB = v
+	}
+	if v := parseQueryFloatPtr(q.Get("min_vram_gb")); v != nil && *v > 0 {
+		f.MinVRAMGB = v
+	}
+	if v := parseQueryFloatPtr(q.Get("min_data_gb")); v != nil && *v > 0 {
+		f.MinDataGB = v
+	}
+	if v := parseQueryInt(q.Get("min_days"), 0); v > 0 {
+		f.MinDays = &v
 	}
 
 	items, total, err := s.store.QueryOffers(r.Context(), f)
@@ -446,11 +458,13 @@ func (s *Server) handleIndexNowKey(w http.ResponseWriter, r *http.Request) {
 
 var canonicalCollectionSlugs = []string{
 	"budget-vps-under-5",
+	"bandwagonhost-cn2-gia",
 	"japan-singapore-vps",
 	"nvme-ecc-auctions",
 	"low-cost-llm-apis",
 	"spot-gpu-under-1",
 	"asia-travel-esim",
+	"cheap-domain-renewals",
 }
 
 func (s *Server) handleSitemapIndex(w http.ResponseWriter, r *http.Request) {
@@ -476,9 +490,9 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 		prefix = "/" + locale
 	}
 	staticPaths := []string{
-		"/", "/radar", "/auctions", "/alerts", "/providers",
-		"/collections", "/compare", "/about", "/mcp-guide",
-		"/regions/us-west", "/regions/us-east", "/regions/eu", "/regions/jp", "/regions/sg", "/regions/hk",
+		"/", "/radar/", "/auctions/", "/alerts/", "/providers/",
+		"/collections/", "/compare/", "/about/", "/mcp-guide/",
+		"/regions/us-west/", "/regions/us-east/", "/regions/eu/", "/regions/jp/", "/regions/sg/", "/regions/hk/",
 	}
 
 	var b strings.Builder
@@ -488,13 +502,10 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 
 	for _, p := range staticPaths {
 		full := base + prefix + p
-		if p == "/" && prefix != "" {
-			full = base + prefix + "/"
-		}
 		b.WriteString(fmt.Sprintf("  <url><loc>%s</loc><lastmod>%s</lastmod></url>\n", full, nowStr))
 	}
 	for _, slug := range canonicalCollectionSlugs {
-		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/collections/%s</loc><lastmod>%s</lastmod></url>\n", base, prefix, slug, nowStr))
+		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/collections/%s/</loc><lastmod>%s</lastmod></url>\n", base, prefix, slug, nowStr))
 	}
 
 	providers, _, _ := s.store.GetProvidersStatus(r.Context())
@@ -502,7 +513,7 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 		if !pr.Enabled {
 			continue
 		}
-		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s</loc><lastmod>%s</lastmod></url>\n", base, prefix, pr.Slug, nowStr))
+		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s/</loc><lastmod>%s</lastmod></url>\n", base, prefix, pr.Slug, nowStr))
 	}
 
 	b.WriteString(`</urlset>`)

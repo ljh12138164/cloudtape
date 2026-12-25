@@ -15,6 +15,7 @@ import {
   summarizeSpecs,
   type OfferDTO,
 } from "@/lib/api";
+import { buildBreadcrumbJsonLd, getRegionSeo } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   const paths = [];
@@ -32,7 +33,26 @@ export function getStaticPaths() {
 const { locale, region } = Astro.props as { locale: SupportedLocale; region: string };
 const t = DICT[locale];
 const regionLabel = t.regions[region] || region.toUpperCase();
+const rSeo = getRegionSeo(region);
 const planBase = localizePath("/plan", locale);
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+
+const pageTitle =
+  locale === "zh" && rSeo
+    ? `${rSeo.zhTitle} — ${t.brand}`
+    : locale === "en" && rSeo
+    ? `${rSeo.enTitle} — ${t.brand}`
+    : `${regionLabel} · ${t.pages.regionsTitle} — ${t.brand}`;
+const pageH1 =
+  locale === "zh" && rSeo ? rSeo.zhH1 : locale === "en" && rSeo ? rSeo.enH1 : `${regionLabel} · ${t.pages.regionsTitle}`;
+const pageDesc =
+  locale === "zh" && rSeo
+    ? rSeo.zhDesc
+    : locale === "en" && rSeo
+    ? rSeo.enDesc
+    : `${regionLabel}: ${t.pages.regionsDesc}`;
+const guideText =
+  locale === "zh" && rSeo ? rSeo.zhGuide : rSeo?.enGuide || t.pages.regionsDesc;
 
 const res = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
   `/api/v1/offers?region=${region}&stock=in_stock&sort=price_asc&limit=80`,
@@ -40,32 +60,45 @@ const res = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
 );
 const items = res.items || [];
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "ItemList",
-  name: `${regionLabel} — ${t.pages.regionsTitle}`,
-  numberOfItems: res.total,
-  itemListElement: items.slice(0, 15).map((o, idx) => ({
-    "@type": "ListItem",
-    position: idx + 1,
-    name: o.title,
-    url: o.source_url,
-  })),
-};
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: pageH1,
+    description: pageDesc,
+    url: `${siteOrigin}${localizePath(`/regions/${region}`, locale)}`,
+    numberOfItems: res.total || items.length,
+    itemListElement: items.slice(0, 15).map((o, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: o.title,
+      url: o.source_url,
+    })),
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.regions, path: "/regions/jp" },
+      { name: regionLabel, path: `/regions/${region}` },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
   locale={locale}
   strippedPath={`/regions/${region}`}
   activeNav="regions"
-  title={`${regionLabel} · ${t.pages.regionsTitle} — ${t.brand}`}
-  description={`${regionLabel}: ${t.pages.regionsDesc}`}
+  title={pageTitle}
+  description={pageDesc}
   jsonLd={jsonLd}
 >
   <div class="page-header">
     <div>
-      <h1 class="page-title">{regionLabel} · {t.pages.regionsTitle}</h1>
-      <p class="page-desc">{t.pages.regionsDesc}</p>
+      <h1 class="page-title">{pageH1}</h1>
+      <p class="page-desc">{guideText}</p>
     </div>
     <div class="chip-grid">
       {CANONICAL_REGIONS.map((r) => (
