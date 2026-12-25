@@ -80,6 +80,10 @@ func (f *fakeStore) GetOffersByIDs(_ context.Context, ids []int64) ([]model.Offe
 	return out, nil
 }
 
+func (f *fakeStore) GetOfferHistoryStats(_ context.Context, _ []int64) (map[int64]db.OfferHistoryStat, error) {
+	return map[int64]db.OfferHistoryStat{}, nil
+}
+
 func (f *fakeStore) GetOfferByID(_ context.Context, id int64) (*model.Offer, []model.OfferHistory, error) {
 	for i := range f.offers {
 		if f.offers[i].ID == id {
@@ -315,18 +319,23 @@ func TestOfferMarketFilterQueryParams(t *testing.T) {
 	fs := srv.store.(*fakeStore)
 
 	rec := httptest.NewRecorder()
-	url := "/api/v1/offers?category=cloud&sub_category=domain&billing_cycle=yearly&min_vram_gb=24&min_data_gb=5&min_days=7&free_only=1&hide_free=1&exclude_ipv6=1&group_sku=1&sort=renewal_asc"
+	url := "/api/v1/offers?category=cloud&sub_category=domain&billing_cycle=yearly&min_disk_gb=50&nvme_only=1&route_only=1&no_setup=1&min_ctx_k=128&open_weight=1&has_cache=1&min_vram_gb=24&gpu_count=4&min_data_gb=5&min_days=7&channel=b2c&sms_only=1&free_only=1&hide_free=1&exclude_ipv6=1&group_sku=1&sort=disk_desc"
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if fs.lastFlt.Category != "cloud" || fs.lastFlt.SubCategory != "domain" || fs.lastFlt.BillingCycle != "yearly" {
+	if fs.lastFlt.Category != "cloud" || fs.lastFlt.SubCategory != "domain" || fs.lastFlt.BillingCycle != "yearly" || fs.lastFlt.ChannelType != "b2c" {
 		t.Fatalf("unexpected string filters: %+v", fs.lastFlt)
 	}
-	if fs.lastFlt.MinVRAMGB == nil || *fs.lastFlt.MinVRAMGB != 24 ||
+	if fs.lastFlt.MinDiskGB == nil || *fs.lastFlt.MinDiskGB != 50 ||
+		fs.lastFlt.MinCtxK == nil || *fs.lastFlt.MinCtxK != 128 ||
+		fs.lastFlt.GPUCount == nil || *fs.lastFlt.GPUCount != 4 ||
+		fs.lastFlt.MinVRAMGB == nil || *fs.lastFlt.MinVRAMGB != 24 ||
 		fs.lastFlt.MinDataGB == nil || *fs.lastFlt.MinDataGB != 5 ||
 		fs.lastFlt.MinDays == nil || *fs.lastFlt.MinDays != 7 ||
-		!fs.lastFlt.FreeOnly || !fs.lastFlt.HideFree || !fs.lastFlt.ExcludeIPv6Only || !fs.lastFlt.GroupSKU || fs.lastFlt.Sort != "renewal_asc" {
+		!fs.lastFlt.NVMeOnly || !fs.lastFlt.RouteOnly || !fs.lastFlt.NoSetupFee ||
+		!fs.lastFlt.OpenWeightOnly || !fs.lastFlt.HasCacheOnly || !fs.lastFlt.SMSOnly ||
+		!fs.lastFlt.FreeOnly || !fs.lastFlt.HideFree || !fs.lastFlt.ExcludeIPv6Only || !fs.lastFlt.GroupSKU || fs.lastFlt.Sort != "disk_desc" {
 		t.Fatalf("unexpected numeric/sort filters: %+v", fs.lastFlt)
 	}
 

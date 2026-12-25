@@ -51,6 +51,7 @@ const RAIL_PROVIDERS = [
 
 const controlLabels = {
   searchShortcut: t.nav.searchShortcut,
+  searchHint: mStr.homeSearchPh,
   langLabel: t.nav.langLabel,
   langMenuAria: t.nav.langMenuAria,
   themeAria: t.nav.themeAria,
@@ -69,14 +70,14 @@ const controlLabels = {
 };
 
 const RAIL_LABELS: Record<SupportedLocale, [string, string, string]> = {
-  zh: ["分类", "常用", "商家"],
-  en: ["Markets", "Tools", "Providers"],
-  ja: ["カテゴリ", "ツール", "提供元"],
-  ko: ["분류", "도구", "공급사"],
-  es: ["Mercados", "Herramientas", "Proveedores"],
-  de: ["Märkte", "Werkzeuge", "Anbieter"],
+  zh: ["总览", "分类", "商家"],
+  en: ["Overview", "Markets", "Providers"],
+  ja: ["概要", "カテゴリ", "提供元"],
+  ko: ["개요", "분류", "공급사"],
+  es: ["Resumen", "Mercados", "Proveedores"],
+  de: ["Übersicht", "Märkte", "Anbieter"],
 };
-const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
+const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
 ---
 <!doctype html>
 <html lang={locCfg.htmlLang} data-locale={locale} data-no-autolang={disableAutoLang ? "true" : undefined}>
@@ -91,32 +92,49 @@ const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
     />
   </head>
   <body>
+    <header class="global-topbar">
+      <div class="global-topbar-row">
+        <div class="topbar-brand-slot">
+          <a class="brand-link" href={localizePath("/", locale)}>
+            <img class="brand-icon" src="/favicon.svg" width="24" height="24" alt="" />
+            <span>{t.brand}</span>
+          </a>
+        </div>
+
+        <nav class="topbar-nav" aria-label="Utility navigation">
+          <a class:list={["topbar-nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
+          <a class:list={["topbar-nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
+          <a class:list={["topbar-nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
+          <a class:list={["topbar-nav-link", activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
+          <a class:list={["topbar-nav-link", activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>MCP / RSS</a>
+        </nav>
+
+        <HeaderControls
+          client:load
+          locale={locale}
+          strippedPath={strippedPath}
+          labels={controlLabels}
+        />
+      </div>
+
+      <nav class="mobile-nav" aria-label="Mobile navigation">
+        <a class:list={[activeNav === "home" && "active"]} href={localizePath("/", locale)}>{lblOverview}</a>
+        <a class:list={[activeNav === "radar" && "active"]} href={radarPath}>{t.nav.radar}</a>
+        <a class:list={[activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
+        <a class:list={[activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
+        <a class:list={[activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
+        <a class:list={[activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
+      </nav>
+    </header>
+
     <div class="app-shell">
-      <aside class="sidebar-rail" aria-label="Sidebar navigation">
-        <a class="brand-link" href={localizePath("/", locale)}>
-          <img class="brand-icon" src="/favicon.svg" width="24" height="24" alt="" />
-          <span>{t.brand}</span>
-        </a>
-
-        <button
-          type="button"
-          class="rail-search-btn"
-          id="ct-rail-search"
-          aria-label={`${t.nav.searchShortcut} (Ctrl+K)`}
-        >
-          <span style="display:inline-flex;align-items:center;gap:7px;">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8"></circle>
-              <path d="m21 21-4.3-4.3"></path>
-            </svg>
-            <span>{t.nav.searchShortcut}</span>
-          </span>
-          <kbd class="ct-kbd">⌘K</kbd>
-        </button>
-
+      <aside class="sidebar-rail" aria-label="Market navigation">
         <nav class="rail-group" aria-label={grpMarkets}>
           <div class="rail-label">{grpMarkets}</div>
-          <a class:list={["rail-item", (activeNav === "home" || activeNav === "radar") && "active"]} href={localizePath("/", locale)}>
+          <a class:list={["rail-item", activeNav === "home" && "active"]} href={localizePath("/", locale)}>
+            <span class="rail-item-left">{lblOverview}</span>
+          </a>
+          <a class:list={["rail-item", activeNav === "radar" && "active"]} data-rail-market="vps" href={`${radarPath}?market=vps`}>
             <span class="rail-item-left">{mStr.tabs.vps}</span>
             <span class="rail-count" id="rail-cnt-vps">—</span>
           </a>
@@ -124,40 +142,21 @@ const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
             <span class="rail-item-left">{t.nav.auctions}</span>
             <span class="rail-count" id="rail-cnt-auc">—</span>
           </a>
-          <a class="rail-item" href={`${radarPath}?market=llm`}>
+          <a class="rail-item" data-rail-market="llm" href={`${radarPath}?market=llm`}>
             <span class="rail-item-left">{mStr.tabs.llm}</span>
             <span class="rail-count" id="rail-cnt-llm">—</span>
           </a>
-          <a class="rail-item" href={`${radarPath}?market=gpu`}>
+          <a class="rail-item" data-rail-market="gpu" href={`${radarPath}?market=gpu`}>
             <span class="rail-item-left">{mStr.tabs.gpu}</span>
             <span class="rail-count" id="rail-cnt-gpu">—</span>
           </a>
-          <a class="rail-item" href={`${radarPath}?market=esim`}>
+          <a class="rail-item" data-rail-market="esim" href={`${radarPath}?market=esim`}>
             <span class="rail-item-left">{mStr.tabs.esim}</span>
             <span class="rail-count">{mStr.b2bShort}</span>
           </a>
-          <a class="rail-item" href={`${radarPath}?market=domains`}>
+          <a class="rail-item" data-rail-market="domains" href={`${radarPath}?market=domains`}>
             <span class="rail-item-left">{mStr.tabs.domains}</span>
             <span class="rail-count" id="rail-cnt-cloud">—</span>
-          </a>
-        </nav>
-
-        <nav class="rail-group" aria-label={grpTools}>
-          <div class="rail-label">{grpTools}</div>
-          <a class:list={["rail-item", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>
-            <span class="rail-item-left">{t.nav.alerts}</span>
-          </a>
-          <a class:list={["rail-item", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>
-            <span class="rail-item-left">{t.nav.compare}</span>
-          </a>
-          <a class:list={["rail-item", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>
-            <span class="rail-item-left">{t.nav.collections}</span>
-          </a>
-          <a class:list={["rail-item", activeNav === "providers" && "active"]} href={providerBase}>
-            <span class="rail-item-left">{t.nav.providers}</span>
-          </a>
-          <a class:list={["rail-item", activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>
-            <span class="rail-item-left">MCP / RSS</span>
           </a>
         </nav>
 
@@ -165,8 +164,9 @@ const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
           <div class="rail-label">{grpProviders}</div>
           {RAIL_PROVIDERS.map((p) => {
             const b = getProviderBrand(p.slug, p.name);
+            const isProvActive = strippedPath === `/providers/${p.slug}`;
             return (
-              <a class="rail-item" href={`${providerBase}${p.slug}/`}>
+              <a class:list={["rail-item", isProvActive && "active"]} href={`${providerBase}${p.slug}/`}>
                 <span class="rail-item-left">
                   <span class="prov-dot" style={`background:${b.bg};`} aria-hidden="true"></span>
                   <span>{p.name}</span>
@@ -176,49 +176,19 @@ const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
             );
           })}
         </nav>
-
-        <HeaderControls
-          client:load
-          locale={locale}
-          strippedPath={strippedPath}
-          variant="rail"
-          labels={controlLabels}
-        />
       </aside>
 
       <div class="app-main">
-        <header class="mobile-topbar">
-          <div class="mobile-topbar-row">
-            <a class="brand-link" style="padding:0;" href={localizePath("/", locale)}>
-              <img class="brand-icon" src="/favicon.svg" width="24" height="24" alt="" />
-              <span>{t.brand}</span>
-            </a>
-            <HeaderControls
-              client:load
-              locale={locale}
-              strippedPath={strippedPath}
-              variant="topbar"
-              enableGlobalKeys={true}
-              labels={controlLabels}
-            />
-          </div>
-          <nav class="mobile-nav" aria-label="Primary">
-            <a class:list={[activeNav === "home" && "active"]} href={localizePath("/", locale)}>{t.nav.home}</a>
-            <a class:list={[activeNav === "radar" && "active"]} href={radarPath}>{t.nav.radar}</a>
-            <a class:list={[activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
-            <a class:list={[activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
-            <a class:list={[activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
-            <a class:list={[activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
-          </nav>
-        </header>
-
         <main class="main-wrap">
           <slot />
         </main>
 
         <footer class="site-footer">
           <div class="footer-inner">
-            <span>{t.pages.disclaimer}</span>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span>{t.pages.disclaimer}</span>
+              <span class="update-stamp" id="global-updated-stamp" style="display:none;"><span class="update-dot" aria-hidden="true"></span><span id="global-updated-text"></span></span>
+            </div>
             <div class="footer-links">
               <a href={providerBase}>{t.nav.providers}</a>
               <a href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
@@ -246,14 +216,30 @@ const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
       }}
     />
 
-    <script is:inline>
+    <script is:inline define:vars={{ isRadarPage: activeNav === "radar", updPrefix: locale === "zh" ? "更新于" : locale === "ja" ? "更新" : locale === "ko" ? "업데이트" : locale === "es" ? "Actualizado" : locale === "de" ? "Stand" : "Updated" }}>
       (() => {
-        const btn = document.getElementById("ct-rail-search");
-        if (btn) {
-          btn.addEventListener("click", () => {
-            window.dispatchEvent(new CustomEvent("cloudtape:open-search"));
+        const syncRailMarket = (mk) => {
+          if (!isRadarPage) return;
+          const active = mk || new URLSearchParams(window.location.search).get("market") || "vps";
+          document.querySelectorAll("[data-rail-market]").forEach((el) => {
+            el.classList.toggle("active", el.getAttribute("data-rail-market") === active);
+          });
+        };
+        syncRailMarket();
+        window.addEventListener("cloudtape:market-change", (e) => syncRailMarket(e.detail));
+        if (isRadarPage) {
+          document.querySelectorAll("[data-rail-market]").forEach((el) => {
+            el.addEventListener("click", (e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              const mk = el.getAttribute("data-rail-market");
+              if (!mk) return;
+              e.preventDefault();
+              syncRailMarket(mk);
+              window.dispatchEvent(new CustomEvent("cloudtape:select-market", { detail: mk }));
+            });
           });
         }
+
         const set = (id, v) => {
           const el = document.getElementById(id);
           if (el && v != null) el.textContent = String(v);
@@ -263,6 +249,16 @@ const [grpMarkets, grpTools, grpProviders] = RAIL_LABELS[locale];
           .then((m) => {
             if (!m) return;
             if (typeof m.live_auctions === "number") set("rail-cnt-auc", m.live_auctions);
+            if (m.last_updated_at) {
+              const d = new Date(m.last_updated_at);
+              if (!Number.isNaN(d.getTime())) {
+                const pad = (n) => String(n).padStart(2, "0");
+                const stamp = `${updPrefix} ${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                set("global-updated-text", stamp);
+                const wrap = document.getElementById("global-updated-stamp");
+                if (wrap) wrap.style.display = "inline-flex";
+              }
+            }
             if (Array.isArray(m.categories)) {
               for (const c of m.categories) {
                 if (c.category === "vps") set("rail-cnt-vps", c.in_stock_count);

@@ -136,16 +136,10 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
       </h1>
       <p class="wb-desc">{t.home.heroDesc}</p>
     </div>
-    <form class="wb-search-form" action={radarPath} method="get">
-      <div class="ct-input-wrap" style="flex:1;">
-        <svg class="ct-input-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"></circle>
-          <path d="m21 21-4.3-4.3"></path>
-        </svg>
-        <input class="text-input" type="search" name="q" placeholder={mStr.homeSearchPh} aria-label={t.filters.search} />
-      </div>
-      <button class="btn-primary" type="submit">{t.home.ctaRadar}</button>
-    </form>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <a class="btn-ghost" href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
+      <a class="btn-primary" href={`${radarPath}?market=vps`}>{t.home.ctaRadar} →</a>
+    </div>
   </section>
 
   <section class="summary-strip" aria-label="Live summary">
@@ -167,7 +161,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
     <div class="summary-cell">
       <span class="summary-lbl">{lblSynced}</span>
       <span class="summary-val" id="home-kpi-sync">—</span>
-      <span class="summary-sub">{t.home.eyebrow}</span>
+      <span class="summary-sub" id="home-kpi-sync-sub">{t.home.eyebrow}</span>
     </div>
   </section>
 
@@ -310,7 +304,15 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
           const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.textContent = v; };
           set("home-kpi-instock", Number(m.in_stock_offers).toLocaleString());
           set("home-kpi-auctions", Number(m.live_auctions).toLocaleString());
-          set("home-kpi-sync", fmtSync(m.generated_at));
+          const syncIso = m.last_updated_at || m.generated_at;
+          set("home-kpi-sync", fmtSync(syncIso));
+          if (syncIso) {
+            const d = new Date(syncIso);
+            if (!Number.isNaN(d.getTime())) {
+              const pad = (n) => String(n).padStart(2, "0");
+              set("home-kpi-sync-sub", `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`);
+            }
+          }
           const cats = Array.isArray(m.categories) ? m.categories : [];
           const provs = cats.reduce((acc, c) => acc + (c.providers || 0), 0);
           set("home-kpi-sources", `${provs || 16} ${providersLabel} · ${Number(m.total_offers).toLocaleString()} ${offersLabel}`);

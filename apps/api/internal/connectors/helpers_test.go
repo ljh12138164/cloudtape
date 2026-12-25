@@ -56,7 +56,7 @@ func TestParseOpenRouterFiltersNonTextAndPerRequestModels(t *testing.T) {
 		{"id":"google/lyria-4","name":"Google: Lyria 4","context_length":4096,"architecture":{"modality":"text+audio->text+audio","output_modalities":["text","audio"]},"pricing":{"prompt":"0","completion":"0","request":"0.1"}},
 		{"id":"black-forest/flux","name":"FLUX","context_length":0,"architecture":{"modality":"text->image","output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0","image":"0.05"}},
 		{"id":"meta/llama-free:free","name":"Llama Free","context_length":128000,"architecture":{"modality":"text->text","output_modalities":["text"]},"pricing":{"prompt":"0","completion":"0"}},
-		{"id":"deepseek/deepseek-r1","name":"DeepSeek R1","context_length":64000,"is_open_weight":true,"architecture":{"modality":"text->text","output_modalities":["text"]},"pricing":{"prompt":"0.0000005","completion":"0.000002"}}
+		{"id":"deepseek/deepseek-r1","name":"DeepSeek R1","context_length":64000,"is_open_weight":true,"architecture":{"modality":"text+image->text","input_modalities":["text","image"],"output_modalities":["text"]},"top_provider":{"max_completion_tokens":32768},"supported_parameters":["reasoning","tools","structured_outputs"],"pricing":{"prompt":"0.0000005","completion":"0.000002","input_cache_read":"0.0000001","input_cache_write":"0.0000006"}}
 	]}`)
 	offers, err := parseOpenRouterJSON("openrouter", raw)
 	if err != nil {
@@ -71,12 +71,15 @@ func TestParseOpenRouterFiltersNonTextAndPerRequestModels(t *testing.T) {
 	if offers[1].OfferKey != "or:deepseek/deepseek-r1" || offers[1].Specs["is_free"] != false {
 		t.Fatalf("expected paid DeepSeek model kept, got %+v", offers[1])
 	}
+	if offers[1].Specs["modality"] != "text+image->text" || offers[1].Specs["max_output_tokens"] != 32768 || offers[1].Specs["supports_reasoning"] != true || offers[1].Specs["supports_tools"] != true || offers[1].Specs["supports_json"] != true {
+		t.Fatalf("expected enriched openrouter metadata, got %+v", offers[1].Specs)
+	}
 }
 
 func TestParseESIMAccessFiltersMicroPacksAndTagsB2B(t *testing.T) {
 	raw := []byte(`{"timestamp":"2026-12-25","products":[
 		{"slug":"jp-100mb","name":"Japan 100MB 7Days","packageCode":"JP100","code":"JP","type":"Country","locationName":"Japan","price":0.3,"volumeGB":0.1,"volumeDisplay":"100MB","days":7},
-		{"slug":"jp-5gb","name":"Japan 5GB 15Days","packageCode":"JP5G","code":"JP","type":"Country","locationName":"Japan","price":4.5,"volumeGB":5,"volumeDisplay":"5GB","days":15}
+		{"slug":"jp-5gb","name":"Japan 5GB 15Days","packageCode":"JP5G","code":"JP","type":"Country","locationName":"Japan","price":4.5,"volumeGB":5,"volumeDisplay":"5GB","days":15,"reloadable":"Yes"}
 	]}`)
 	offers, _, err := parseESIMAccessJSON("esimaccess", raw)
 	if err != nil {
@@ -85,8 +88,8 @@ func TestParseESIMAccessFiltersMicroPacksAndTagsB2B(t *testing.T) {
 	if len(offers) != 1 || offers[0].OfferKey != "ea:JP5G" {
 		t.Fatalf("expected only >=1GB offer kept, got %+v", offers)
 	}
-	if offers[0].Specs["channel_type"] != "B2B Wholesale" {
-		t.Fatalf("expected B2B Wholesale spec, got %v", offers[0].Specs["channel_type"])
+	if offers[0].Specs["channel_type"] != "B2B Wholesale" || offers[0].Specs["reloadable"] != "Yes" {
+		t.Fatalf("expected B2B Wholesale + reloadable spec, got %v", offers[0].Specs)
 	}
 }
 

@@ -13,9 +13,9 @@ import {
   fetchBuildJSON,
   formatCurrency,
   formatCycle,
-  summarizeSpecs,
   type OfferDTO,
 } from "@/lib/api";
+import { formatBandwidth, formatDatacenter } from "@/lib/specLabels";
 import { buildBreadcrumbJsonLd, getRegionSeo } from "@/lib/seoMeta";
 import { PROVIDER_BRANDS, getProviderBrand } from "@/lib/providerBrands";
 
@@ -101,6 +101,10 @@ const jsonLd = [
     <div>
       <h1 class="page-title">{pageH1}</h1>
       <p class="page-desc">{guideText}</p>
+      <span class="update-stamp" id="reg-updated-stamp" style="margin-top:6px;display:none;">
+        <span class="update-dot" aria-hidden="true"></span>
+        <span id="reg-updated-text"></span>
+      </span>
     </div>
     <div class="chip-grid">
       {CANONICAL_REGIONS.map((r) => (
@@ -118,9 +122,10 @@ const jsonLd = [
           <tr>
             <th>{t.table.planProvider}</th>
             <th class="col-hide-sm">{t.table.channel}</th>
-            <th>{t.table.specs}</th>
+            <th>{MARKET_STRINGS[locale].cols.vcpu} / {MARKET_STRINGS[locale].cols.ram}</th>
+            <th class="col-hide-sm">{MARKET_STRINGS[locale].cols.disk} / {MARKET_STRINGS[locale].cols.traffic}</th>
             <th class="col-hide-sm">{t.table.dc}</th>
-            <th>{t.table.price}</th>
+            <th class="col-num">{t.table.price}</th>
             <th class="col-num"></th>
           </tr>
         </thead>
@@ -131,6 +136,16 @@ const jsonLd = [
             const isIpv6 = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || o.offer_key.toLowerCase().includes("-v6:");
             const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
             const rb = getProviderBrand(o.provider_slug, o.provider_name);
+            const colA = o.category === "vps"
+              ? [s.vcpu ? `${s.vcpu} vCPU` : s.cpu ? String(s.cpu).slice(0, 18) : "", s.ram_gb ? `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB` : ""].filter(Boolean).join(" · ") || "—"
+              : o.category === "esim"
+              ? [s.data_label || (s.data_gb ? `${s.data_gb} GB` : ""), s.days ? `${s.days}${mStr.daysUnit}` : ""].filter(Boolean).join(" · ") || "—"
+              : s.vram_gb ? `${s.vram_gb} GB VRAM` : "—";
+            const colB = o.category === "vps"
+              ? [s.disk_summary ? String(s.disk_summary).slice(0, 28) : s.disk_gb ? `${s.disk_gb} GB${s.has_nvme ? " NVMe" : ""}` : "", formatBandwidth(typeof s.bandwidth_gb === "number" ? s.bandwidth_gb : undefined, typeof s.bandwidth_mbps === "number" ? s.bandwidth_mbps : typeof s.port_speed_mbps === "number" ? s.port_speed_mbps : undefined, locale)].filter(Boolean).join(" · ") || "—"
+              : o.category === "esim"
+              ? [s.operators ? String(s.operators).slice(0, 24) : "", s.ip_route ? `IP: ${s.ip_route}` : ""].filter(Boolean).join(" · ") || "—"
+              : "—";
             return (
               <tr>
                 <td>
@@ -149,15 +164,16 @@ const jsonLd = [
                 <td class="col-hide-sm">
                   <span class="tag-badge">{t.cats[o.category as keyof typeof t.cats] || o.category.toUpperCase()}</span>
                 </td>
-                <td class="mono" style="font-size:12px;">{summarizeSpecs(o)}</td>
-                <td class="mono col-hide-sm" style="font-size:12px;">{o.datacenter || "—"}</td>
-                <td>
+                <td class="mono" style="font-size:12px;white-space:nowrap;">{colA}</td>
+                <td class="mono col-hide-sm" style="font-size:12px;">{colB}</td>
+                <td class="mono col-hide-sm" style="font-size:12px;">{formatDatacenter(o.datacenter, regionLabel, locale)}</td>
+                <td class="col-num">
                   <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{formatCycle(o.price_basis, o.billing_cycle, locale)}</span>
                   {o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" && (
                     <span class="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
                   )}
                 </td>
-                <td>
+                <td class="col-num">
                   <a class="inspect-link" href={o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`} target={o.is_ephemeral ? "_blank" : undefined} rel={o.is_ephemeral ? "noopener" : undefined}>
                     {t.table.inspect} →
                   </a>
@@ -168,7 +184,8 @@ const jsonLd = [
             <tr aria-hidden="true">
               <td><span class="sk sk-line" style={`width:${64 + (i % 3) * 10}%;`}></span><span class="sk sk-line-sm" style="width:45%;"></span></td>
               <td class="col-hide-sm"><span class="sk sk-pill"></span></td>
-              <td><span class="sk sk-line" style="width:76%;"></span></td>
+              <td><span class="sk sk-line" style="width:72%;"></span></td>
+              <td class="col-hide-sm"><span class="sk sk-line" style="width:68%;"></span></td>
               <td class="col-hide-sm"><span class="sk sk-line" style="width:52%;"></span></td>
               <td><span class="sk sk-line" style="width:66%;"></span></td>
               <td><span class="sk sk-line" style="width:42px;"></span></td>
@@ -179,7 +196,7 @@ const jsonLd = [
     </div>
   </div>
 
-  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table, mLabels: { ipv6: MARKET_STRINGS[locale].ipv6Badge, b2b: MARKET_STRINGS[locale].b2bBadge, mo: MARKET_STRINGS[locale].perMo, hr: MARKET_STRINGS[locale].perHr, yr: MARKET_STRINGS[locale].perYr, day: MARKET_STRINGS[locale].daysUnit }, brands: PROVIDER_BRANDS }}>
+  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table, updPrefix: locale === "zh" ? "更新于" : "Updated", mLabels: { ipv6: MARKET_STRINGS[locale].ipv6Badge, b2b: MARKET_STRINGS[locale].b2bBadge, mo: MARKET_STRINGS[locale].perMo, hr: MARKET_STRINGS[locale].perHr, yr: MARKET_STRINGS[locale].perYr, day: MARKET_STRINGS[locale].daysUnit }, brands: PROVIDER_BRANDS }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
@@ -192,21 +209,24 @@ const jsonLd = [
       };
       const fmtCycle = (b, c) =>
         b === "per_1m_tokens" ? "/1M" : b === "hour" ? mLabels.hr : b === "gb_month" ? "/GB" + mLabels.mo : b === "year" ? mLabels.yr : b === "plan" ? (/^\d+d$/i.test(c || "") ? "/" + c.slice(0, -1) + mLabels.day : "/" + c) : c === "annual" ? mLabels.yr : c === "semiannual" ? "/6m" : c === "quarterly" ? "/3m" : mLabels.mo;
-      const sumSpecs = (o) => {
-        const s = o.specs || {};
-        if (o.category === "vps") return [s.vcpu ? s.vcpu + " vCPU" : (s.cpu ? String(s.cpu).slice(0, 26) : ""), s.ram_gb ? (Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)) + " GB RAM" : "", s.disk_summary ? String(s.disk_summary).slice(0, 48) : (s.disk_gb ? s.disk_gb + " GB" + (s.has_nvme ? " NVMe" : "") : ""), typeof s.bandwidth_gb === "number" && s.bandwidth_gb > 0 ? (s.bandwidth_gb >= 1000 ? +(s.bandwidth_gb / 1000).toFixed(1) + " TB" : Math.round(s.bandwidth_gb) + " GB") : ""].filter(Boolean).join(" · ") || o.sub_category;
-        if (o.category === "ai") return o.sub_category === "llm-api" ? [s.context_length ? Math.round(Number(s.context_length) / 1000) + "K ctx" : "", typeof s.input_per_1m === "number" ? "In $" + Number(s.input_per_1m).toFixed(2) : "", typeof s.output_per_1m === "number" ? "Out $" + Number(s.output_per_1m).toFixed(2) : ""].filter(Boolean).join(" · ") : [s.gpu_type, s.vram_gb ? s.vram_gb + " GB VRAM" : "", s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ");
-        if (o.category === "esim") return [s.data_label || (s.data_gb ? s.data_gb + " GB" : ""), s.days ? s.days + mLabels.day : "", s.ip_route ? "IP: " + s.ip_route : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ");
-        if (o.sub_category === "domain") return [typeof s.registration === "number" ? "Reg $" + Number(s.registration).toFixed(2) : "", typeof s.renewal === "number" ? "Renew $" + Number(s.renewal).toFixed(2) : "", typeof s.transfer === "number" ? "Xfer $" + Number(s.transfer).toFixed(2) : ""].filter(Boolean).join(" · ");
-        return [s.engine, s.free_tier, s.egress_fee, s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ") || o.sub_category;
-      };
       fetch(`/api/v1/offers?region=${encodeURIComponent(region)}&stock=in_stock&group_sku=1&sort=price_asc&limit=80`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           const tbody = document.getElementById("ct-reg-tbody");
           if (!tbody || !d || !Array.isArray(d.items)) return;
+          const latestMs = d.items.reduce((acc, o) => Math.max(acc, Date.parse(o.last_seen_at || "") || 0), 0);
+          if (latestMs > 0) {
+            const dt = new Date(latestMs);
+            const pad = (n) => String(n).padStart(2, "0");
+            const txt = document.getElementById("reg-updated-text");
+            const wrap = document.getElementById("reg-updated-stamp");
+            if (txt && wrap) {
+              txt.textContent = `${updPrefix} ${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+              wrap.style.display = "inline-flex";
+            }
+          }
           if (!d.items.length) {
-            tbody.innerHTML = `<tr><td colspan="6" style="padding:32px;text-align:center;color:var(--ink-muted);">${esc(tableCopy.empty)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" style="padding:32px;text-align:center;color:var(--ink-muted);">${esc(tableCopy.empty)}</td></tr>`;
             return;
           }
           tbody.innerHTML = d.items.map((o) => {
@@ -215,16 +235,28 @@ const jsonLd = [
             const isIpv6 = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || String(o.offer_key || "").toLowerCase().includes("-v6:");
             const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
             const badges = (isIpv6 ? `<span class="tag-badge tag-warn">${esc(mLabels.ipv6)}</span>` : "") + (isB2B ? `<span class="tag-badge tag-amber">${esc(mLabels.b2b)}</span>` : "");
+            const colA = o.category === "vps"
+              ? [s.vcpu ? s.vcpu + " vCPU" : (s.cpu ? String(s.cpu).slice(0, 18) : ""), s.ram_gb ? (Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)) + " GB" : ""].filter(Boolean).join(" · ") || "—"
+              : o.category === "esim"
+              ? [s.data_label || (s.data_gb ? s.data_gb + " GB" : ""), s.days ? s.days + mLabels.day : ""].filter(Boolean).join(" · ") || "—"
+              : s.vram_gb ? s.vram_gb + " GB VRAM" : "—";
+            const bw = typeof s.bandwidth_gb === "number" && s.bandwidth_gb > 0 ? (s.bandwidth_gb >= 1000 ? +(s.bandwidth_gb / 1000).toFixed(1) + " TB" : Math.round(s.bandwidth_gb) + " GB") : "";
+            const colB = o.category === "vps"
+              ? [s.disk_summary ? String(s.disk_summary).slice(0, 28) : (s.disk_gb ? s.disk_gb + " GB" + (s.has_nvme ? " NVMe" : "") : ""), bw].filter(Boolean).join(" · ") || "—"
+              : o.category === "esim"
+              ? [s.operators ? String(s.operators).slice(0, 24) : "", s.ip_route ? "IP: " + s.ip_route : ""].filter(Boolean).join(" · ") || "—"
+              : "—";
             const eq = o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" ? `<span class="price-sub">≈ $${Number(o.normalized_monthly_usd).toFixed(2)}${esc(mLabels.mo)}</span>` : "";
             const link = o.is_ephemeral ? `<a class="inspect-link" href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(tableCopy.inspect)} →</a>` : `<a class="inspect-link" href="${esc(planBase)}?id=${o.id}">${esc(tableCopy.inspect)} →</a>`;
             const b = brands[o.provider_slug] || { abbr: String(o.provider_name || "CL").slice(0, 2).toUpperCase(), bg: "#334155", fg: "#ffffff" };
             return `<tr>
               <td><div class="plan-cell"><span class="prov-mark prov-mark-md" aria-hidden="true">${esc(b.abbr)}</span><div class="plan-cell-body"><span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${esc(o.title)}</span>${badges}</span><span class="plan-sub">${esc(o.provider_name)}</span></div></div></td>
               <td class="col-hide-sm"><span class="tag-badge">${esc(cat)}</span></td>
-              <td class="mono" style="font-size:12px;">${esc(sumSpecs(o))}</td>
+              <td class="mono" style="font-size:12px;white-space:nowrap;">${esc(colA)}</td>
+              <td class="mono col-hide-sm" style="font-size:12px;">${esc(colB)}</td>
               <td class="mono col-hide-sm" style="font-size:12px;">${esc(o.datacenter || "—")}</td>
-              <td><span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${esc(fmtCycle(o.price_basis, o.billing_cycle))}</span>${eq}</td>
-              <td>${link}</td>
+              <td class="col-num"><span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${esc(fmtCycle(o.price_basis, o.billing_cycle))}</span>${eq}</td>
+              <td class="col-num">${link}</td>
             </tr>`;
           }).join("");
         })

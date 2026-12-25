@@ -4,6 +4,7 @@ import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency } from "@/lib/api";
+import { formatUpdatedAt, latestIso } from "@/lib/specLabels";
 import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
@@ -40,11 +41,16 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
   const [loading, setLoading] = useState<boolean>(initialEvents.length === 0);
   const [origin, setOrigin] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
+  const [updatedLabel, setUpdatedLabel] = useState<string>("");
   const mStr = MARKET_STRINGS[locale];
 
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
+
+  useEffect(() => {
+    setUpdatedLabel(formatUpdatedAt(latestIso(events.map((e) => e.recorded_at)), locale));
+  }, [events, locale]);
 
   useEffect(() => {
     const p = new URLSearchParams();
@@ -132,7 +138,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
 
   return (
     <>
-      <section className="panel-box alerts-toolbar">
+      <section className="sticky-filter-bar" aria-label="Alert filters">
         <div className="alerts-toolbar-row">
           <div className="chip-grid" role="tablist" aria-label={t.table.event}>
             {eventTabs.map((tab) => (
@@ -149,9 +155,17 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
             ))}
           </div>
 
-          <span className="tag-badge tag-blue mono">
-            {loading ? <span className="sk sk-pill" style={{ width: "48px", height: "13px" }} /> : `${filteredEvents.length} ${t.table.eventsUnit}`}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+            {updatedLabel && (
+              <span className="update-stamp">
+                <span className="update-dot" aria-hidden="true" />
+                <span>{updatedLabel}</span>
+              </span>
+            )}
+            <span className="tag-badge tag-blue mono">
+              {loading ? <span className="sk sk-pill" style={{ width: "48px", height: "13px" }} /> : `${filteredEvents.length} ${t.table.eventsUnit}`}
+            </span>
+          </div>
         </div>
 
         <div className="alerts-toolbar-row">

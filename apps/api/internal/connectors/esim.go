@@ -116,6 +116,7 @@ func parseESIMAccessJSON(providerSlug string, body []byte) ([]model.RawOffer, st
 				"days":         p.Days,
 				"cost_per_gb":  costGB,
 				"sms":          p.SMS,
+				"reloadable":   p.Reloadable,
 				"ip_route":     p.IPRoute,
 				"speed":        p.Speed,
 				"operators":    p.Operators,
@@ -165,13 +166,24 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 		var payload struct {
 			Title    string `json:"title"`
 			Packages []struct {
-				ID          int     `json:"id"`
-				Slug        string  `json:"slug"`
-				Title       string  `json:"title"`
-				Data        string  `json:"data"`
-				Validity    string  `json:"validity"`
-				Price       float64 `json:"price"`
-				IsUnlimited bool    `json:"is_unlimited"`
+				ID              int     `json:"id"`
+				Slug            string  `json:"slug"`
+				Title           string  `json:"title"`
+				Data            string  `json:"data"`
+				Validity        string  `json:"validity"`
+				Price           float64 `json:"price"`
+				IsUnlimited     bool    `json:"is_unlimited"`
+				Text            any     `json:"text"`
+				FairUsagePolicy string  `json:"fair_usage_policy"`
+				Operator        *struct {
+					IsKYCVerify      int    `json:"is_kyc_verify"`
+					Rechargeability  bool   `json:"rechargeability"`
+					ActivationPolicy string `json:"activation_policy"`
+					Networks         []struct {
+						Network     string `json:"network"`
+						ServiceType string `json:"service_type"`
+					} `json:"networks"`
+				} `json:"operator"`
 			} `json:"packages"`
 		}
 		if err := json.Unmarshal(resp.Body, &payload); err != nil {
@@ -195,6 +207,56 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				tags = append(tags, "unlimited")
 			}
 
+			airSpecs := map[string]any{
+				"location":     payload.Title,
+				"data_gb":      gb,
+				"data_label":   pkg.Data,
+				"days":         days,
+				"is_unlimited": pkg.IsUnlimited,
+				"channel_type": "B2C Retail",
+			}
+			if pkg.Text != nil && fmt.Sprint(pkg.Text) != "" && fmt.Sprint(pkg.Text) != "0" {
+				airSpecs["sms"] = "Yes"
+				tags = append(tags, "sms")
+			}
+			if strings.TrimSpace(pkg.FairUsagePolicy) != "" {
+				airSpecs["fup"] = strings.TrimSpace(pkg.FairUsagePolicy)
+			}
+			if pkg.Operator != nil {
+				if pkg.Operator.Rechargeability {
+					airSpecs["reloadable"] = "Yes"
+				} else {
+					airSpecs["reloadable"] = "No"
+				}
+				airSpecs["kyc_required"] = pkg.Operator.IsKYCVerify > 0
+				if pkg.Operator.ActivationPolicy != "" {
+					airSpecs["activation_policy"] = pkg.Operator.ActivationPolicy
+				}
+				if len(pkg.Operator.Networks) > 0 {
+					nets := make([]string, 0, len(pkg.Operator.Networks))
+					has5G, has4G := false, false
+					for _, n := range pkg.Operator.Networks {
+						if n.Network != "" {
+							nets = append(nets, n.Network)
+						}
+						st := strings.ToUpper(n.ServiceType)
+						if strings.Contains(st, "5G") {
+							has5G = true
+						} else if strings.Contains(st, "4G") || strings.Contains(st, "LTE") {
+							has4G = true
+						}
+					}
+					if len(nets) > 0 {
+						airSpecs["operators"] = strings.Join(nets, ", ")
+					}
+					if has5G {
+						airSpecs["speed"] = "5G"
+					} else if has4G {
+						airSpecs["speed"] = "4G/LTE"
+					}
+				}
+			}
+
 			offers = append(offers, model.RawOffer{
 				ProviderSlug:         src.Slug,
 				Category:             model.CategoryESIM,
@@ -214,15 +276,8 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				StockStatus:          model.StockInStock,
 				IsEphemeral:          false,
 				SourceURL:            fmt.Sprintf("https://www.airalo.com/%s-esim", slug),
-				Specs: map[string]any{
-					"location":     payload.Title,
-					"data_gb":      gb,
-					"data_label":   pkg.Data,
-					"days":         days,
-					"is_unlimited": pkg.IsUnlimited,
-					"channel_type": "B2C Retail",
-				},
-				Tags: tags,
+				Specs:                airSpecs,
+				Tags:                 tags,
 			})
 		}
 	}
