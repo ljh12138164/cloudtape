@@ -13,7 +13,7 @@ import {
   toggleCompareOffer,
   writeCompareList,
 } from "@/lib/compareStore";
-import { getProviderPolicyValue } from "@/lib/providerPolicies";
+import { getPolicyFieldLabel, getProviderPolicyValue, hasProviderPolicyField } from "@/lib/providerPolicies";
 import { formatBandwidth, formatDatacenter, formatSpecKey, formatSpecValue, formatUpdatedAt, latestIso } from "@/lib/specLabels";
 import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
@@ -128,7 +128,6 @@ const MAX_IS_BEST_SPECS = new Set(["vcpu", "cpu_cores", "ram_gb", "disk_gb", "ba
 const MIN_IS_BEST_SPECS = new Set(["input_per_1m", "output_per_1m", "blended_per_1m", "cache_read_1m", "cost_per_gb", "registration", "renewal", "transfer", "tco_3yr", "spot_price", "community_price", "secure_price"]);
 
 export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
-  const isZh = locale === "zh";
   const [offers, setOffers] = useState<OfferDTO[]>([]);
   const [historyStats, setHistoryStats] = useState<Record<string, HistoryStat>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -338,7 +337,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       rows.push({
         key: "_hourly",
         section: "cost",
-        label: isZh ? "按小时单价" : "Hourly Rate",
+        label: mStr.compareMeta.hourlyRate,
         values: offers.map((o) => {
           const h = o.specs?.hourly_usd;
           return typeof h === "number" && h > 0 ? `$${h < 0.01 ? h.toFixed(4) : h.toFixed(3)}${mStr.perHr}` : "—";
@@ -364,15 +363,17 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       {
         key: "_hist_min",
         section: "cost",
-        label: isZh ? "历史最低价" : "Recorded Low",
+        label: mStr.compareMeta.histRange,
         values: offers.map((o) => {
           const st = historyStats[String(o.id)];
-          if (!st || st.events <= 0) return isZh ? "暂无变动记录" : "No changes yet";
+          if (!st || st.events <= 0) return mStr.compareMeta.noChanges;
           const lowStr = formatCurrency(st.min_price, o.currency);
+          const highStr = formatCurrency(st.max_price, o.currency);
+          const rangeStr = Math.abs(st.max_price - st.min_price) > 1e-6 ? `${lowStr} ~ ${highStr}` : lowStr;
           const atLow = o.price_amount <= st.min_price + 1e-6;
           return atLow
-            ? `${lowStr} (${isZh ? "当前即史低" : "at low"} · ${st.events}${isZh ? "次" : "x"})`
-            : `${lowStr} (${st.events}${isZh ? "次变动" : " changes"})`;
+            ? `${rangeStr} (${mStr.compareMeta.atLow} · ${st.events} ${mStr.compareMeta.changesUnit})`
+            : `${rangeStr} (${st.events} ${mStr.compareMeta.changesUnit})`;
         }),
       },
       {
@@ -492,7 +493,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       {
         key: "_last_seen",
         section: "network",
-        label: isZh ? "数据更新时间" : "Last Synced",
+        label: mStr.compareMeta.lastSynced,
         values: offers.map((o) => formatUpdatedAt(o.last_seen_at, locale) || "—"),
       },
     );
@@ -502,42 +503,53 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       rows.splice(rows.length - 2, 1);
     }
 
-    // 4. Provider Policy & Thresholds ("—" when N/A)
+    // 4. Provider Policy & Thresholds ("—" when N/A, showing every policy field present on any compared provider)
+    const hasBilling = offers.some((o) => hasProviderPolicyField(o.provider_slug, "billing"));
+    const hasRefund = hasVps || offers.some((o) => hasProviderPolicyField(o.provider_slug, "refund"));
+    const hasOverage = hasVps || offers.some((o) => hasProviderPolicyField(o.provider_slug, "overage"));
     rows.push(
       {
         key: "pol_payments",
         section: "policy",
-        label: isZh ? "支付方式" : "Payments",
+        label: getPolicyFieldLabel("payments", locale),
         values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "payments", locale)),
       },
       {
         key: "pol_kyc",
         section: "policy",
-        label: isZh ? "注册审核 / KYC" : "Signup / KYC",
+        label: getPolicyFieldLabel("kyc", locale),
         values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "kyc", locale)),
       },
     );
-    if (hasVps) {
-      rows.push(
-        {
-          key: "pol_refund",
-          section: "policy",
-          label: isZh ? "计费与退款" : "Billing & Refund",
-          values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "refund", locale)),
-        },
-        {
-          key: "pol_overage",
-          section: "policy",
-          label: isZh ? "超流量 / 出网策略" : "Overage Policy",
-          values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "overage", locale)),
-        },
-      );
+    if (hasBilling) {
+      rows.push({
+        key: "pol_billing",
+        section: "policy",
+        label: getPolicyFieldLabel("billing", locale),
+        values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "billing", locale)),
+      });
+    }
+    if (hasRefund) {
+      rows.push({
+        key: "pol_refund",
+        section: "policy",
+        label: getPolicyFieldLabel("refund", locale),
+        values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "refund", locale)),
+      });
+    }
+    if (hasOverage) {
+      rows.push({
+        key: "pol_overage",
+        section: "policy",
+        label: getPolicyFieldLabel("overage", locale),
+        values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "overage", locale)),
+      });
     }
     if (hasLlm) {
       rows.push({
         key: "pol_zdr",
         section: "policy",
-        label: isZh ? "数据隐私 (ZDR)" : "Data Privacy (ZDR)",
+        label: getPolicyFieldLabel("zdr", locale),
         values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "zdr", locale)),
       });
     }
@@ -545,7 +557,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       rows.push({
         key: "pol_hotspot",
         section: "policy",
-        label: isZh ? "热点与限速" : "Hotspot & FUP",
+        label: getPolicyFieldLabel("hotspot", locale),
         values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "hotspot", locale)),
       });
     }
@@ -554,19 +566,19 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
         {
           key: "pol_dns",
           section: "policy",
-          label: isZh ? "DNS 锁定限制" : "DNS Lock-in",
+          label: getPolicyFieldLabel("dnsLock", locale),
           values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "dnsLock", locale)),
         },
         {
           key: "pol_whois",
           section: "policy",
-          label: isZh ? "WHOIS 隐私" : "WHOIS Privacy",
+          label: getPolicyFieldLabel("whois", locale),
           values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "whois", locale)),
         },
         {
           key: "pol_email",
           section: "policy",
-          label: isZh ? "邮箱转发与 DNSSEC" : "Email & DNSSEC",
+          label: getPolicyFieldLabel("emailFwd", locale),
           values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "emailFwd", locale)),
         },
       );
@@ -574,12 +586,12 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
     rows.push({
       key: "pol_extras",
       section: "policy",
-      label: isZh ? "商家特色能力" : "Provider Extras",
+      label: getPolicyFieldLabel("extras", locale),
       values: offers.map((o) => getProviderPolicyValue(o.provider_slug, "extras", locale)),
     });
 
     return rows;
-  }, [offers, historyStats, t, mStr, locale, isZh]);
+  }, [offers, historyStats, t, mStr, locale]);
 
   const visibleRows = useMemo(() => {
     if (!diffOnly || offers.length < 2) return matrixRows;
@@ -588,15 +600,15 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
 
   const groupedSections = useMemo(() => {
     const defs: Array<{ id: CompareRow["section"]; title: string }> = [
-      { id: "cost", title: isZh ? "价格与真实成本" : "Pricing & Real Cost" },
-      { id: "specs", title: isZh ? "核心规格与配置" : "Core Specifications" },
-      { id: "network", title: isZh ? "网络、地区与特性" : "Network, Region & Features" },
-      { id: "policy", title: isZh ? "商家政策与购买门槛" : "Provider Policies & Terms" },
+      { id: "cost", title: mStr.compareMeta.secCost },
+      { id: "specs", title: mStr.compareMeta.secSpecs },
+      { id: "network", title: mStr.compareMeta.secNetwork },
+      { id: "policy", title: mStr.compareMeta.secPolicy },
     ];
     return defs
       .map((sec) => ({ ...sec, rows: visibleRows.filter((r) => r.section === sec.id) }))
       .filter((sec) => sec.rows.length > 0);
-  }, [visibleRows, isZh]);
+  }, [visibleRows, mStr]);
 
   const isBestCell = (row: CompareRow, idx: number): boolean => {
     if (offers.length < 2 || !row.bestMode || !row.numeric) return false;
@@ -797,7 +809,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
                         <button
                           type="button"
                           className="compare-chip-x"
-                          aria-label={`Remove ${o.title}`}
+                          aria-label={`${mStr.compareMeta.removeLabel}: ${o.title}`}
                           onClick={() => handleRemoveOffer(o.id)}
                         >
                           <X size={13} aria-hidden="true" />

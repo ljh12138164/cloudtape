@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { ArrowUpRight, Check, ChevronRight, Plus } from "lucide-react";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import type { SupportedLocale } from "@/i18n/locales";
-import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+import { formatCurrency, formatCycle, type OfferDTO } from "@/lib/api";
 import {
   COMPARE_EVENT,
   MAX_COMPARE_ITEMS,
@@ -84,7 +84,20 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
 
   const current = CHANNELS[activeIdx]!;
   const rows = samples[current.key] || [];
-  const isVps = current.key === "vps";
+  const chKey = current.key;
+  const colSpan = chKey === "vps" ? 8 : chKey === "esim" ? 7 : 6;
+
+  const openOffer = (o: OfferDTO) => {
+    if (o.is_ephemeral) window.open(o.source_url, "_blank", "noopener");
+    else window.location.href = `${planBase}?id=${o.id}`;
+  };
+
+  const onRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, o: OfferDTO) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openOffer(o);
+    }
+  };
 
   return (
     <div>
@@ -114,7 +127,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
         <div className="table-wrap">
           <table className="spec-table">
             <thead>
-              {isVps ? (
+              {chKey === "vps" && (
                 <tr>
                   <th>{labels.planProvider}</th>
                   <th>{mStr.cols.vcpu}</th>
@@ -125,13 +138,35 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-num">{labels.price}</th>
                   <th className="col-num col-actions"></th>
                 </tr>
-              ) : (
+              )}
+              {chKey === "ai" && (
                 <tr>
                   <th>{labels.planProvider}</th>
-                  <th>{mStr.cols.hostSpec.split(" / ")[0] || "Spec"}</th>
-                  <th className="col-hide-sm">{labels.region}</th>
-                  <th>{labels.stock}</th>
-                  <th className="col-num">{labels.price}</th>
+                  <th>{mStr.cols.ctx}</th>
+                  <th className="col-num">{mStr.cols.in1m}</th>
+                  <th className="col-num">{mStr.cols.out1m}</th>
+                  <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
+                  <th className="col-num col-actions"></th>
+                </tr>
+              )}
+              {chKey === "esim" && (
+                <tr>
+                  <th>{labels.planProvider}</th>
+                  <th>{mStr.cols.data}</th>
+                  <th>{mStr.cols.days}</th>
+                  <th className="col-hide-sm">{mStr.cols.operators}</th>
+                  <th className="col-num">{mStr.cols.perGb}</th>
+                  <th className="col-num">{mStr.cols.totalPrice}</th>
+                  <th className="col-num col-actions"></th>
+                </tr>
+              )}
+              {chKey === "cloud" && (
+                <tr>
+                  <th>{labels.planProvider}</th>
+                  <th className="col-num">{mStr.cols.reg}</th>
+                  <th className="col-num">{mStr.cols.renew}</th>
+                  <th className="col-hide-sm col-num">{mStr.cols.renewRatio}</th>
+                  <th className="col-num">{mStr.cols.tco3}</th>
                   <th className="col-num col-actions"></th>
                 </tr>
               )}
@@ -140,25 +175,9 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
               {rows.length > 0 ? (
                 rows.slice(0, 8).map((o) => {
                   const s = o.specs || {};
-                  const href = o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`;
                   const isIpv6 = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || o.offer_key.toLowerCase().includes("-v6:");
                   const isB2B = o.category === "esim" && (o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale"));
                   const cycleLock = o.category === "vps" ? mStr.cycleLock[o.billing_cycle] || "" : "";
-                  const skuDcs = Array.isArray(s.sku_dcs) ? (s.sku_dcs as string[]) : [];
-                  const extraDcs = skuDcs.length > 1 ? skuDcs.length - 1 : 0;
-                  const dcPrimary = formatDatacenter(o.datacenter, labels.regions[o.region] || o.region.toUpperCase(), locale);
-                  const cpuLbl = s.vcpu ? `${s.vcpu}C` : "—";
-                  const ramLbl = s.ram_gb ? `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB` : "—";
-                  const diskLbl = s.disk_summary
-                    ? String(s.disk_summary).slice(0, 32)
-                    : s.disk_gb
-                    ? `${s.disk_gb} GB${s.has_nvme ? " NVMe" : ""}`
-                    : "—";
-                  const bwLbl = formatBandwidth(
-                    typeof s.bandwidth_gb === "number" ? s.bandwidth_gb : undefined,
-                    typeof s.bandwidth_mbps === "number" ? s.bandwidth_mbps : typeof s.port_speed_mbps === "number" ? s.port_speed_mbps : undefined,
-                    locale,
-                  );
                   const inCompare = compareIds.has(o.id);
                   const disabled = !inCompare && compareIds.size >= MAX_COMPARE_ITEMS;
 
@@ -190,27 +209,39 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                         <ProviderMark slug={o.provider_slug} name={o.provider_name} size="sm" />
                         <div className="plan-cell-body">
                           <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                            <span>{o.title}</span>
+                            <span>{chKey === "cloud" ? (s.tld || o.title.split(" ")[0]) : o.title}</span>
                             {isIpv6 && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
                             {cycleLock && <span className="tag-badge tag-amber">{cycleLock}</span>}
                             {isB2B && <span className="tag-badge tag-amber">{mStr.b2bShort}</span>}
                           </span>
-                          <span className="plan-sub">{o.provider_name}</span>
+                          <span className="plan-sub">
+                            {o.provider_name}
+                            {chKey === "esim" && o.datacenter ? ` · ${o.datacenter}` : ""}
+                            {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
+                          </span>
                         </div>
                       </div>
                     </td>
                   );
 
-                  if (isVps) {
+                  if (chKey === "vps") {
+                    const skuDcs = Array.isArray(s.sku_dcs) ? (s.sku_dcs as string[]) : [];
+                    const extraDcs = skuDcs.length > 1 ? skuDcs.length - 1 : 0;
+                    const dcPrimary = formatDatacenter(o.datacenter, labels.regions[o.region] || o.region.toUpperCase(), locale);
+                    const cpuLbl = s.vcpu ? `${s.vcpu}C` : "—";
+                    const ramLbl = s.ram_gb ? `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB` : "—";
+                    const diskLbl = s.disk_summary
+                      ? String(s.disk_summary).slice(0, 32)
+                      : s.disk_gb
+                      ? `${s.disk_gb} GB${s.has_nvme ? " NVMe" : ""}`
+                      : "—";
+                    const bwLbl = formatBandwidth(
+                      typeof s.bandwidth_gb === "number" ? s.bandwidth_gb : undefined,
+                      typeof s.bandwidth_mbps === "number" ? s.bandwidth_mbps : typeof s.port_speed_mbps === "number" ? s.port_speed_mbps : undefined,
+                      locale,
+                    );
                     return (
-                      <tr
-                        key={o.id}
-                        className="clickable"
-                        onClick={() => {
-                          if (o.is_ephemeral) window.open(o.source_url, "_blank", "noopener");
-                          else window.location.href = href;
-                        }}
-                      >
+                      <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openOffer(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                         {planCell}
                         <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{cpuLbl}</td>
                         <td className="mono" style={{ fontSize: "12px", fontWeight: 600, whiteSpace: "nowrap" }}>{ramLbl}</td>
@@ -244,29 +275,70 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                     );
                   }
 
+                  if (chKey === "ai") {
+                    const ctx = typeof s.context_length === "number" && s.context_length > 0 ? `${Math.round(s.context_length / 1000)}K` : "—";
+                    const inP = typeof s.input_per_1m === "number" ? s.input_per_1m : null;
+                    const outP = typeof s.output_per_1m === "number" ? s.output_per_1m : o.price_amount;
+                    const blended = typeof s.blended_per_1m === "number" ? s.blended_per_1m : null;
+                    return (
+                      <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openOffer(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
+                        {planCell}
+                        <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{ctx}</td>
+                        <td className="mono col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
+                          {inP != null ? `$${inP < 0.01 ? inP.toFixed(4) : inP.toFixed(2)}` : "—"}
+                        </td>
+                        <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
+                          ${outP < 0.01 ? outP.toFixed(4) : outP.toFixed(2)}
+                        </td>
+                        <td className="mono col-hide-sm col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
+                          {blended != null ? `$${blended < 0.01 ? blended.toFixed(4) : blended.toFixed(2)}` : "—"}
+                        </td>
+                        {actionCell}
+                      </tr>
+                    );
+                  }
+
+                  if (chKey === "esim") {
+                    const dataLbl = s.data_label || (s.data_gb ? `${s.data_gb} GB` : "—");
+                    const daysLbl = s.days ? `${s.days} ${mStr.daysUnit}` : o.billing_cycle || "—";
+                    const perGb = o.unit_metric_usd != null ? `$${o.unit_metric_usd.toFixed(2)}/GB` : "—";
+                    return (
+                      <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openOffer(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
+                        {planCell}
+                        <td className="mono" style={{ fontSize: "12px", fontWeight: 600, whiteSpace: "nowrap" }}>{dataLbl}</td>
+                        <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{daysLbl}</td>
+                        <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
+                          <div>{s.operators ? String(s.operators).slice(0, 24) : "—"}</div>
+                          {s.speed && <span className="price-sub">{String(s.speed)}</span>}
+                        </td>
+                        <td className="mono col-num" style={{ fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap" }}>{perGb}</td>
+                        <td className="col-num"><span className="price-main">{formatCurrency(o.price_amount, o.currency)}</span></td>
+                        {actionCell}
+                      </tr>
+                    );
+                  }
+
+                  // Domains
+                  const reg = typeof s.registration === "number" ? s.registration : o.price_amount;
+                  const ren = typeof s.renewal === "number" ? s.renewal : null;
+                  const tco3 = typeof s.tco_3yr === "number" ? s.tco_3yr : ren != null ? reg + ren * 2 : null;
+                  const ratio = ren != null && reg > 0 ? ren / reg : null;
                   return (
-                    <tr
-                      key={o.id}
-                      className="clickable"
-                      onClick={() => {
-                        if (o.is_ephemeral) window.open(o.source_url, "_blank", "noopener");
-                        else window.location.href = href;
-                      }}
-                    >
+                    <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openOffer(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                       {planCell}
-                      <td className="mono" style={{ fontSize: "12px" }}>{summarizeSpecs(o)}</td>
-                      <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{dcPrimary}</td>
-                      <td>
-                        <span className="stock-pill stock-in">
-                          <span className="stock-dot" />
-                          {labels.inStock}
-                        </span>
+                      <td className="mono col-num" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>${reg.toFixed(2)}</td>
+                      <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
+                        {ren != null ? `$${ren.toFixed(2)}${mStr.perYr}` : "—"}
                       </td>
-                      <td className="col-num">
-                        <span className="price-main">
-                          {formatCurrency(o.price_amount, o.currency)}
-                          {formatCycle(o.price_basis, o.billing_cycle, locale)}
-                        </span>
+                      <td className="mono col-hide-sm col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
+                        {ratio != null ? (
+                          <span className={ratio >= 2.5 ? "tag-badge tag-warn" : ratio >= 1.5 ? "tag-badge tag-amber" : "tag-badge"}>
+                            {ratio.toFixed(1)}×
+                          </span>
+                        ) : "—"}
+                      </td>
+                      <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
+                        {tco3 != null ? `$${tco3.toFixed(2)}` : "—"}
                       </td>
                       {actionCell}
                     </tr>
@@ -275,7 +347,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
               ) : loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={`hsk-${i}`} aria-hidden="true">
-                    <td colSpan={isVps ? 8 : 6}>
+                    <td colSpan={colSpan}>
                       <span className="sk sk-line" style={{ width: `${55 + (i % 3) * 15}%` }} />
                     </td>
                   </tr>

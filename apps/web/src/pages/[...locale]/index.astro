@@ -68,7 +68,7 @@ const quickPresets = [
   { label: mStr.homePresets.vps5, href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
   { label: mStr.excludeIpv6, href: `${radarPath}?market=vps&no_ipv6=1` },
   { label: mStr.homePresets.jpVps, href: `${radarPath}?market=vps&region=jp&no_ipv6=1` },
-  { label: locale === "zh" ? "新加坡" : "Singapore", href: `${radarPath}?market=vps&region=sg` },
+  { label: t.regions.sg || "Singapore", href: `${radarPath}?market=vps&region=sg` },
   { label: mStr.homePresets.bwh, href: `${radarPath}?market=vps&provider=bandwagonhost` },
   { label: mStr.homePresets.auctions, href: localizePath("/auctions", locale) },
   { label: mStr.homePresets.comRenew, href: `${radarPath}?market=domains&q=.com` },
@@ -110,8 +110,21 @@ const jsonLd = [
   },
 ];
 
-const lblInStockV4 = locale === "zh" ? "含 IPv4 低价" : "Lowest w/ IPv4";
-const lblSynced = locale === "zh" ? "最近更新" : "Updated";
+const KPI_LABELS: Record<SupportedLocale, [string, string]> = {
+  zh: ["含 IPv4 低价", "最近更新"],
+  en: ["Lowest w/ IPv4", "Updated"],
+  ja: ["IPv4 込み最安", "最終更新"],
+  ko: ["IPv4 포함 최저가", "최근 업데이트"],
+  es: ["Mínimo con IPv4", "Actualizado"],
+  de: ["Günstigste IPv4", "Stand"],
+};
+const [lblInStockV4, lblSynced] = KPI_LABELS[locale];
+const ssrSyncIso = meta.last_updated_at || meta.generated_at;
+const ssrSyncDate = ssrSyncIso ? new Date(ssrSyncIso) : null;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const ssrSyncStamp = ssrSyncDate && !Number.isNaN(ssrSyncDate.getTime())
+  ? `${ssrSyncDate.getUTCFullYear()}-${pad2(ssrSyncDate.getUTCMonth() + 1)}-${pad2(ssrSyncDate.getUTCDate())} ${pad2(ssrSyncDate.getUTCHours())}:${pad2(ssrSyncDate.getUTCMinutes())} UTC`
+  : t.home.eyebrow;
 const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string }> = [
   { key: "vps", market: "vps" },
   { key: "ai", market: "llm" },
@@ -160,8 +173,8 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
     </div>
     <div class="summary-cell">
       <span class="summary-lbl">{lblSynced}</span>
-      <span class="summary-val" id="home-kpi-sync">—</span>
-      <span class="summary-sub" id="home-kpi-sync-sub">{t.home.eyebrow}</span>
+      <span class="summary-val" id="home-kpi-sync">{ssrSyncDate ? mStr.sync.justNow : "—"}</span>
+      <span class="summary-sub" id="home-kpi-sync-sub">{ssrSyncStamp}</span>
     </div>
   </section>
 

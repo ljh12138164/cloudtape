@@ -55,3 +55,30 @@ func TestParseSearchQueryESIMPreserves5GNetwork(t *testing.T) {
 		t.Fatalf("expected InferredDays=7, got %+v", ps)
 	}
 }
+
+func TestParseSearchQueryGluedUnitsAndTokenCap(t *testing.T) {
+	ps1 := ParseSearchQuery("日本5美元", "", "")
+	if ps1.InferredMax == nil || *ps1.InferredMax != 5 || len(ps1.Tokens) != 1 || ps1.Tokens[0].Region != "jp" {
+		t.Fatalf("expected [日本(jp)] + max=5, got %+v", ps1)
+	}
+
+	ps2 := ParseSearchQuery("vultr5刀", "", "")
+	if ps2.InferredMax == nil || *ps2.InferredMax != 5 || len(ps2.Tokens) != 1 || ps2.Tokens[0].Raw != "vultr" {
+		t.Fatalf("expected [vultr] + max=5, got %+v", ps2)
+	}
+
+	ps3 := ParseSearchQuery("日本5刀vps", "", "")
+	if ps3.InferredMax == nil || *ps3.InferredMax != 5 || len(ps3.Tokens) != 1 || ps3.Tokens[0].Region != "jp" {
+		t.Fatalf("expected [日本(jp)] + max=5, got %+v", ps3)
+	}
+
+	ps4 := ParseSearchQuery("cn2日本2核", "", "")
+	if ps4.InferredCPU == nil || *ps4.InferredCPU != 2 || len(ps4.Tokens) != 2 || ps4.Tokens[0].Raw != "cn2" || ps4.Tokens[1].Region != "jp" {
+		t.Fatalf("expected [cn2, 日本(jp)] + cpu=2, got %+v", ps4)
+	}
+
+	ps5 := ParseSearchQuery("a1 b2 c3 d4 e5 f6 g7 h8 i9 j10 k11", "", "")
+	if len(ps5.Tokens) > maxSearchTokens {
+		t.Fatalf("expected token cap <= %d, got %d", maxSearchTokens, len(ps5.Tokens))
+	}
+}

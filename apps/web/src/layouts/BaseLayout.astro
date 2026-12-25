@@ -134,7 +134,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
           <a class:list={["rail-item", activeNav === "home" && "active"]} href={localizePath("/", locale)}>
             <span class="rail-item-left">{lblOverview}</span>
           </a>
-          <a class:list={["rail-item", activeNav === "radar" && "active"]} data-rail-market="vps" href={`${radarPath}?market=vps`}>
+          <a class:list={["rail-item", strippedPath === "/radar" && "active"]} data-rail-market="vps" href={`${radarPath}?market=vps`}>
             <span class="rail-item-left">{mStr.tabs.vps}</span>
             <span class="rail-count" id="rail-cnt-vps">—</span>
           </a>
@@ -152,7 +152,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
           </a>
           <a class="rail-item" data-rail-market="esim" href={`${radarPath}?market=esim`}>
             <span class="rail-item-left">{mStr.tabs.esim}</span>
-            <span class="rail-count">{mStr.b2bShort}</span>
+            <span class="rail-count" id="rail-cnt-esim">—</span>
           </a>
           <a class="rail-item" data-rail-market="domains" href={`${radarPath}?market=domains`}>
             <span class="rail-item-left">{mStr.tabs.domains}</span>
@@ -216,7 +216,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
       }}
     />
 
-    <script is:inline define:vars={{ isRadarPage: activeNav === "radar", updPrefix: locale === "zh" ? "更新于" : locale === "ja" ? "更新" : locale === "ko" ? "업데이트" : locale === "es" ? "Actualizado" : locale === "de" ? "Stand" : "Updated" }}>
+    <script is:inline define:vars={{ isRadarPage: strippedPath === "/radar", updPrefix: locale === "zh" ? "更新于" : locale === "ja" ? "更新" : locale === "ko" ? "업데이트" : locale === "es" ? "Actualizado" : locale === "de" ? "Stand" : "Updated" }}>
       (() => {
         const syncRailMarket = (mk) => {
           if (!isRadarPage) return;
@@ -262,6 +262,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
             if (Array.isArray(m.categories)) {
               for (const c of m.categories) {
                 if (c.category === "vps") set("rail-cnt-vps", c.in_stock_count);
+                if (c.category === "esim") set("rail-cnt-esim", c.in_stock_count);
                 if (c.category === "cloud") set("rail-cnt-cloud", c.in_stock_count);
               }
             }

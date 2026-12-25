@@ -693,26 +693,14 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 			f.ExcludeIPv6Only = true
 		}
 
-		searchBlob := `lower(
-			o.title || ' ' || p.name || ' ' || o.provider_slug || ' ' || o.offer_key || ' ' ||
-			o.datacenter || ' ' || o.region || ' ' ||
-			COALESCE(o.specs->>'cpu','') || ' ' ||
-			COALESCE(o.specs->>'gpu_type','') || ' ' ||
-			COALESCE(o.specs->>'tld','') || ' ' ||
-			COALESCE(o.specs->>'route','') || ' ' ||
-			COALESCE(o.specs->>'location','') || ' ' ||
-			COALESCE(o.specs->>'operators','') || ' ' ||
-			COALESCE(o.specs->>'model_id','') || ' ' ||
-			COALESCE(o.specs->>'disk_summary','') || ' ' ||
-			COALESCE(o.specs->>'cloud','') || ' ' ||
-			COALESCE(o.specs->>'engine','') || ' ' ||
-			COALESCE(array_to_string(o.tags, ' '),'')
-		)`
-		fuzzyTarget := `lower(o.title || ' ' || p.name || ' ' || COALESCE(o.specs->>'model_id','') || ' ' || COALESCE(o.specs->>'gpu_type',''))`
+		// Expression matches idx_offers_search_blob_trgm exactly so PostgreSQL GIN trigram index is usable.
+		offerSearchBlob := `lower(o.title || ' ' || o.provider_slug || ' ' || o.offer_key || ' ' || o.datacenter || ' ' || o.region || ' ' || COALESCE(o.specs->>'cpu','') || ' ' || COALESCE(o.specs->>'gpu_type','') || ' ' || COALESCE(o.specs->>'tld','') || ' ' || COALESCE(o.specs->>'route','') || ' ' || COALESCE(o.specs->>'location','') || ' ' || COALESCE(o.specs->>'operators','') || ' ' || COALESCE(o.specs->>'model_id','') || ' ' || COALESCE(o.specs->>'disk_summary','') || ' ' || COALESCE(o.specs->>'cloud','') || ' ' || COALESCE(o.specs->>'engine',''))`
 
 		for _, tk := range parsed.Tokens {
 			var parts []string
-			parts = append(parts, fmt.Sprintf("%s LIKE ANY($%d)", searchBlob, idx))
+			parts = append(parts, fmt.Sprintf("%s LIKE ANY($%d)", offerSearchBlob, idx))
+			parts = append(parts, fmt.Sprintf("lower(p.name) LIKE ANY($%d)", idx))
+			parts = append(parts, fmt.Sprintf("lower(COALESCE(array_to_string(o.tags, ' '),'')) LIKE ANY($%d)", idx))
 			args = append(args, tk.Patterns)
 			idx++
 
@@ -722,7 +710,9 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 				idx++
 			}
 			if s.hasTrgm && tk.Fuzzy {
-				parts = append(parts, fmt.Sprintf("word_similarity($%d, %s) >= 0.48", idx, fuzzyTarget))
+				// Use GIN-indexable <% operator on indexed lower(title) / lower(p.name) for typo recovery.
+				parts = append(parts, fmt.Sprintf("$%d <%% lower(o.title)", idx))
+				parts = append(parts, fmt.Sprintf("$%d <%% lower(p.name)", idx))
 				args = append(args, tk.Raw)
 				idx++
 			}
@@ -775,7 +765,7 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		where = append(where, "(o.provider_slug = 'esimaccess' OR 'b2b-wholesale' = ANY(o.tags))")
 	}
 	if f.MinCPU != nil && *f.MinCPU > 0 {
-		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("vcpu"), idx))
+		where = append(where, fmt.Sprintf("GREATEST(%s, %s) >= $%d", numSpec("vcpu"), numSpec("cpu_cores"), idx))
 		args = append(args, *f.MinCPU)
 		idx++
 	}
@@ -1115,6 +1105,9 @@ func (s *Store) GetOfferHistoryStats(ctx context.Context, ids []int64) (map[int6
 			return nil, err
 		}
 		out[oid] = st
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

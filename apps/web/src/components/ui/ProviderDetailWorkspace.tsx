@@ -58,7 +58,6 @@ export function ProviderDetailWorkspace({
   initialOffers,
 }: ProviderDetailWorkspaceProps) {
   const mStr = MARKET_STRINGS[locale];
-  const isZh = locale === "zh";
   const kind = resolveKind(slug, category);
 
   const [provider, setProvider] = useState<ProviderDTO | null>(initialProvider);
@@ -210,8 +209,8 @@ export function ProviderDetailWorkspace({
       <section className="policy-strip" aria-label="Provider policies">
         {policyRows.map((row) => (
           <div className="policy-cell" key={row.key}>
-            <span className="policy-lbl">{isZh ? row.labelZh : row.labelEn}</span>
-            <span className="policy-val">{isZh ? row.valueZh : row.valueEn}</span>
+            <span className="policy-lbl">{row.label}</span>
+            <span className="policy-val">{row.value}</span>
           </div>
         ))}
       </section>
@@ -526,7 +525,7 @@ export function ProviderDetailWorkspace({
                     const ipSms = [
                       s.ip_route ? `IP: ${s.ip_route}` : "",
                       s.sms === "Yes" ? "SMS" : "",
-                      s.reloadable === "Yes" ? (isZh ? "可续充" : "Top-up") : "",
+                      s.reloadable === "Yes" ? mStr.topUp : "",
                     ].filter(Boolean).join(" · ") || "—";
                     return (
                       <tr key={o.id}>

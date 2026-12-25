@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Check, ChevronRight, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
@@ -125,6 +125,7 @@ export function RadarWorkspace({
   }, [meta.last_updated_at, meta.generated_at, locale]);
 
   const urlReadyRef = useRef(false);
+  const prevQueryRef = useRef("");
   const reqSeqRef = useRef(0);
   const currentKey = `${market}:${market === "domains" ? cloudSub : "main"}`;
   const limit = 40;
@@ -218,19 +219,25 @@ export function RadarWorkspace({
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const nextQ = queryInput.trim();
-      setDebouncedQuery((prevQ) => {
-        if (nextQ && !prevQ) {
-          setSort((cur) => (cur === defaultSortFor(market, cloudSub) ? "relevance" : cur));
-        } else if (!nextQ && prevQ) {
-          setSort((cur) => (cur === "relevance" ? defaultSortFor(market, cloudSub) : cur));
-        }
-        return nextQ;
-      });
-    }, 200);
+    const timer = window.setTimeout(() => setDebouncedQuery(queryInput.trim()), 200);
     return () => window.clearTimeout(timer);
-  }, [queryInput, market, cloudSub]);
+  }, [queryInput]);
+
+  // Purely sync relevance sort whenever debouncedQuery enters/exits non-empty state (from typing, presets, or pills).
+  useEffect(() => {
+    if (!urlReadyRef.current) {
+      prevQueryRef.current = debouncedQuery;
+      return;
+    }
+    const prevQ = prevQueryRef.current;
+    prevQueryRef.current = debouncedQuery;
+    const defSort = defaultSortFor(market, cloudSub);
+    if (debouncedQuery && !prevQ) {
+      setSort((cur) => (cur === defSort ? "relevance" : cur));
+    } else if (!debouncedQuery && prevQ) {
+      setSort((cur) => (cur === "relevance" ? defSort : cur));
+    }
+  }, [debouncedQuery, market, cloudSub]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedMaxUsd(maxUsdInput.trim()), 220);
@@ -610,6 +617,13 @@ export function RadarWorkspace({
     }
     return chips;
   }, [debouncedQuery, market, vpsType, region, minCpu, minRam, minDisk, billingCycle, excludeIpv6, nvmeOnly, routeOnly, noSetup, minCtx, openWeight, hasCache, freeOnly, hideFree, minVram, gpuCount, minDataGb, minDays, esimChannel, smsOnly, provider, providers, debouncedMaxUsd, inStockOnly, mStr, t]);
+
+  const onRowKeyDown = (e: ReactKeyboardEvent<HTMLTableRowElement>, o: OfferDTO) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      void openInspector(o);
+    }
+  };
 
   const renderApproxCny = (amount: number, currency: string, suffix: string) => {
     if (!showCny || amount <= 0) return null;
@@ -1234,7 +1248,7 @@ export function RadarWorkspace({
                       const extraDcCount = skuDcs.length > 1 ? skuDcs.length - 1 : 0;
                       const firstYrMonthly = o.setup_fee > 0 && o.billing_cycle === "monthly" ? o.price_amount + o.setup_fee / 12 : null;
                       return (
-                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                           <td>
                             <div className="plan-cell">
                               <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
@@ -1313,7 +1327,7 @@ export function RadarWorkspace({
                         s.is_open_weight ? "Open" : "",
                       ].filter(Boolean).join(" · ") || "—";
                       return (
-                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                           <td>
                             <div className="plan-cell">
                               <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
@@ -1358,7 +1372,7 @@ export function RadarWorkspace({
                         typeof s.secure_price === "number" && s.secure_price > 0 ? `Sec $${s.secure_price.toFixed(2)}` : "",
                       ].filter(Boolean).join(" / ");
                       return (
-                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                           <td>
                             <div className="plan-cell">
                               <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
@@ -1399,11 +1413,11 @@ export function RadarWorkspace({
                       const ipSms = [
                         s.ip_route ? `IP: ${s.ip_route}` : "",
                         s.sms === "Yes" ? "SMS" : "",
-                        s.reloadable === "Yes" ? (isZh ? "可续充" : "Top-up") : "",
+                        s.reloadable === "Yes" ? mStr.topUp : "",
                       ].filter(Boolean).join(" · ") || "—";
                       const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
                       return (
-                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                           <td>
                             <div className="plan-cell">
                               <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
@@ -1443,7 +1457,7 @@ export function RadarWorkspace({
                       const tco3 = typeof s.tco_3yr === "number" ? s.tco_3yr : ren != null ? reg + ren * 2 : null;
                       const ratio = ren != null && reg > 0 ? ren / reg : null;
                       return (
-                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                           <td>
                             <div className="plan-cell">
                               <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />

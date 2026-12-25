@@ -124,6 +124,7 @@ var aliasRegionMap = map[string]string{
 var (
 	reBudget    = regexp.MustCompile(`^(?:<=?|<)?(?:\$|usd)?(\d+(?:\.\d+)?)(?:刀|美元|美金|usd|\$|元以下)?$`)
 	reBudgetPfx = regexp.MustCompile(`^(?:<=?|<|\$|under)(\d+(?:\.\d+)?)(?:\$|usd|刀|美元)?$`)
+	reCJKUnit   = regexp.MustCompile(`(?:<=?|<|\$|usd)?\d+(?:\.\d+)?(?:刀|美元|美金|核|卡|天)`)
 	reRamGB     = regexp.MustCompile(`^(\d+(?:\.\d+)?)(?:g|gb)(?:内存|ram)?$`)
 	reCPU       = regexp.MustCompile(`^(\d+)(?:c|核|vcpu|core|cores)$`)
 	reGPUCount  = regexp.MustCompile(`^(\d+)(?:卡|x|gpu|gpus)$`)
@@ -137,10 +138,18 @@ func isCJK(r rune) bool {
 	return unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) || unicode.Is(unicode.Hangul, r)
 }
 
+const (
+	maxSearchQueryRunes = 120
+	maxSearchTokens     = 8
+)
+
 func tokenizeQuery(raw string) []string {
 	s := strings.TrimSpace(strings.ToLower(raw))
 	if s == "" {
 		return nil
+	}
+	if runes := []rune(s); len(runes) > maxSearchQueryRunes {
+		s = string(runes[:maxSearchQueryRunes])
 	}
 	// Normalize common separators to spaces while keeping '.', '<', '=', '$', '-' inside tokens.
 	var norm strings.Builder
@@ -152,18 +161,18 @@ func tokenizeQuery(raw string) []string {
 			norm.WriteRune(r)
 		}
 	}
+	// Isolate unambiguous numeric+CJK unit tokens (e.g., "vultr5刀", "日本5美元", "日本5刀vps", "cn2日本2核").
+	spaced := reCJKUnit.ReplaceAllString(norm.String(), " $0 ")
 
-	rawParts := strings.Fields(norm.String())
+	rawParts := strings.Fields(spaced)
 	var out []string
 	for _, part := range rawParts {
-		// Preserve compact numeric+CJK intent tokens like "5刀", "10美元", "2核", "8卡", "30天", "4g内存".
 		if reBudget.MatchString(part) || reBudgetPfx.MatchString(part) || reRamGB.MatchString(part) || reCPU.MatchString(part) || reGPUCount.MatchString(part) || reDays.MatchString(part) {
 			out = append(out, part)
 			continue
 		}
-		// Split mixed CJK / ASCII boundaries (e.g., "搬瓦工cn2" -> "搬瓦工", "cn2"; "vultr日本2g" -> "vultr", "日本", "2g").
-		chunks := splitCJKASCII(part)
-		for _, ch := range chunks {
+		// Split mixed CJK / ASCII boundaries cleanly (e.g., "搬瓦工cn2" -> "搬瓦工", "cn2"; "vultr日本2g" -> "vultr", "日本", "2g").
+		for _, ch := range splitCJKASCII(part) {
 			if ch == "" {
 				continue
 			}
@@ -186,13 +195,7 @@ func splitCJKASCII(s string) []string {
 	for _, r := range s {
 		cjk := isCJK(r)
 		if hasPrev && cjk != prevCJK {
-			seg := cur.String()
-			// Keep glued unit suffixes like "5" + "刀" / "2" + "核" / "8" + "卡" / "30" + "天" attached!
-			if !prevCJK && cjk && isUnitSuffix(s, seg) {
-				cur.WriteRune(r)
-				continue
-			}
-			out = append(out, seg)
+			out = append(out, cur.String())
 			cur.Reset()
 		}
 		cur.WriteRune(r)
@@ -203,27 +206,6 @@ func splitCJKASCII(s string) []string {
 		out = append(out, cur.String())
 	}
 	return out
-}
-
-func isUnitSuffix(full, prefix string) bool {
-	if len(prefix) == 0 {
-		return false
-	}
-	last := prefix[len(prefix)-1]
-	if last < '0' || last > '9' {
-		return false
-	}
-	idx := strings.Index(full, prefix)
-	if idx < 0 || idx+len(prefix) >= len(full) {
-		return false
-	}
-	rest := full[idx+len(prefix):]
-	for _, u := range []string{"刀", "美元", "美金", "核", "卡", "天", "日"} {
-		if strings.HasPrefix(rest, u) {
-			return true
-		}
-	}
-	return false
 }
 
 func splitCJKDict(s string) []string {
@@ -469,6 +451,9 @@ func ParseSearchQuery(raw, category, subCategory string) ParsedSearch {
 			Region:   aliasRegionMap[tk],
 			Fuzzy:    fuzzy,
 		})
+		if len(ps.Tokens) >= maxSearchTokens {
+			break
+		}
 	}
 
 	return ps

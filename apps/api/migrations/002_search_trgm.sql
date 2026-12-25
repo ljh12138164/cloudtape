@@ -10,8 +10,9 @@ $$;
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+        EXECUTE 'DROP INDEX IF EXISTS idx_offers_search_blob_trgm';
         EXECUTE 'CREATE INDEX IF NOT EXISTS idx_offers_title_trgm ON offers USING gin (lower(title) gin_trgm_ops)';
-        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_offers_search_blob_trgm ON offers USING gin (lower(title || '' '' || offer_key || '' '' || datacenter || '' '' || region || '' '' || COALESCE(specs->>''cpu'','''') || '' '' || COALESCE(specs->>''gpu_type'','''') || '' '' || COALESCE(specs->>''tld'','''') || '' '' || COALESCE(specs->>''route'','''') || '' '' || COALESCE(specs->>''location'','''') || '' '' || COALESCE(specs->>''operators'','''') || '' '' || COALESCE(specs->>''model_id'','''')) gin_trgm_ops)';
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_offers_search_blob_trgm ON offers USING gin (lower(title || '' '' || provider_slug || '' '' || offer_key || '' '' || datacenter || '' '' || region || '' '' || COALESCE(specs->>''cpu'','''') || '' '' || COALESCE(specs->>''gpu_type'','''') || '' '' || COALESCE(specs->>''tld'','''') || '' '' || COALESCE(specs->>''route'','''') || '' '' || COALESCE(specs->>''location'','''') || '' '' || COALESCE(specs->>''operators'','''') || '' '' || COALESCE(specs->>''model_id'','''') || '' '' || COALESCE(specs->>''disk_summary'','''') || '' '' || COALESCE(specs->>''cloud'','''') || '' '' || COALESCE(specs->>''engine'','''')) gin_trgm_ops)';
         EXECUTE 'CREATE INDEX IF NOT EXISTS idx_providers_name_trgm ON providers USING gin (lower(name) gin_trgm_ops)';
     END IF;
 END

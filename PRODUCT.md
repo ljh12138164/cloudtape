@@ -31,7 +31,7 @@ Original-currency accounting (native USD/EUR deltas only, never false FX-drift a
 ## Brand Commitments
 - Brand name: **CloudTape / 云价带**.
 - Approved logo mark: **Logo #2** (`apps/web/public/favicon.svg`, three horizontal rounded tape bars on dark slate/indigo base). Preserve the logo mark's identity; color tuning to fit the chosen direction is allowed.
-- Visual direction commitment (confirmed): **B (Graphite Hairline)** monochrome minimalism (`#FAFAFA` / `#09090B` canvas, crisp `1px` `#E4E4E7` / `#27272A` hairlines, monochrome `#18181B` / `#FAFAFA` primary actions, color reserved strictly for state dots/IPv6/cycle-lock warnings and 7px rail provider dots) paired with **C (Nordic Slate Workbench)** persistent `228px` left sidebar rail and full-width direct tables. Direct, plain human copy (no AI slogans).
+- Visual direction commitment (confirmed): **B (Graphite Hairline)** monochrome minimalism (`#FAFAFA` / `#09090B` canvas, crisp `1px` `#E4E4E7` / `#27272A` hairlines, monochrome `#18181B` / `#FAFAFA` primary actions, color reserved strictly for state dots/IPv6/cycle-lock warnings and 7px rail provider dots) paired with **C (Nordic Slate Workbench)** sticky `52px` global topbar, persistent `216px` left sidebar rail, and full-width direct tables. Direct, plain human copy (no AI slogans).
 - Keep factual copy accurate and concise (no fabricated benchmarks, discounts, user counts, or testimonials).
 
 ## Evidence on Hand

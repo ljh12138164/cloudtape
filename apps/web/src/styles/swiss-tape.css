@@ -524,7 +524,7 @@ a { color: inherit; text-decoration: none; }
 }
 .text-input::placeholder { color: var(--ink-faint); }
 .ct-input-wrap .text-input { padding-left: 30px; }
-.text-input:focus { border-color: var(--ink-muted); outline: none; }
+.text-input:focus { border-color: var(--ink-muted); box-shadow: 0 0 0 2px var(--accent-ring); outline: none; }
 
 /* Hairline Chips */
 .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1163,7 +1163,7 @@ tr:hover .row-chevron, .showcase-row:hover .row-chevron { color: var(--ink); }
   animation: ct-shimmer 1.4s ease-in-out infinite;
   vertical-align: middle;
 }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--bg-subtle); } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--bg-subtle); } .drawer-panel, .drawer-backdrop { transition: none; } }
 .sk-line { height: 12px; width: 100%; display: block; }
 .sk-line-sm { height: 9px; width: 65%; display: block; margin-top: 5px; }
 .sk-val { height: 18px; width: 52px; }

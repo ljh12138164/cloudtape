@@ -1,28 +1,108 @@
 import type { SupportedLocale } from "@/i18n/locales";
 
+export type PolicyFieldKey =
+  | "payments"
+  | "kyc"
+  | "refund"
+  | "overage"
+  | "billing"
+  | "extras"
+  | "zdr"
+  | "hotspot"
+  | "dnsLock"
+  | "whois"
+  | "emailFwd";
+
 export interface ProviderPolicyItem {
-  key: string;
-  labelZh: string;
-  labelEn: string;
-  valueZh: string;
-  valueEn: string;
+  key: PolicyFieldKey;
+  label: string;
+  value: string;
 }
 
-interface ProviderPolicyRecord {
-  payments?: [string, string];
-  kyc?: [string, string];
-  refund?: [string, string];
-  overage?: [string, string];
-  billing?: [string, string];
-  extras?: [string, string];
-  zdr?: [string, string];
-  hotspot?: [string, string];
-  dnsLock?: [string, string];
-  whois?: [string, string];
-  emailFwd?: [string, string];
-}
+type ProviderPolicyRecord = Partial<Record<PolicyFieldKey, [string, string]>>;
 
-// Verified semi-static provider policies (missing or N/A dimensions render as "—").
+const FIELD_LABELS: Record<SupportedLocale, Record<PolicyFieldKey, string>> = {
+  zh: {
+    payments: "支付方式",
+    kyc: "注册审核 / KYC",
+    refund: "计费与退款",
+    overage: "超流量 / 出网策略",
+    billing: "计费机制",
+    extras: "附加能力",
+    zdr: "数据隐私 (ZDR)",
+    hotspot: "热点与限速",
+    dnsLock: "DNS 锁定限制",
+    whois: "WHOIS 隐私",
+    emailFwd: "邮箱转发与 DNSSEC",
+  },
+  en: {
+    payments: "Payments",
+    kyc: "Signup / KYC",
+    refund: "Billing & Refund",
+    overage: "Traffic / Egress",
+    billing: "Pricing Model",
+    extras: "Key Features",
+    zdr: "Data Privacy (ZDR)",
+    hotspot: "Hotspot & FUP",
+    dnsLock: "DNS Lock-in",
+    whois: "WHOIS Privacy",
+    emailFwd: "Email & DNSSEC",
+  },
+  ja: {
+    payments: "支払い方法",
+    kyc: "本人確認 / KYC",
+    refund: "課金・返金",
+    overage: "超過通信 / 転送料",
+    billing: "料金体系",
+    extras: "主な機能",
+    zdr: "データ保持 (ZDR)",
+    hotspot: "テザリング / FUP",
+    dnsLock: "DNS 制限",
+    whois: "WHOIS プライバシー",
+    emailFwd: "メール転送 / DNSSEC",
+  },
+  ko: {
+    payments: "결제 수단",
+    kyc: "가입 심사 / KYC",
+    refund: "과금 및 환불",
+    overage: "트래픽 초과 / 아웃바운드",
+    billing: "요금 방식",
+    extras: "주요 기능",
+    zdr: "데이터 보호 (ZDR)",
+    hotspot: "핫스팟 / FUP",
+    dnsLock: "DNS 잠금",
+    whois: "WHOIS 보호",
+    emailFwd: "이메일 전달 / DNSSEC",
+  },
+  es: {
+    payments: "Pagos",
+    kyc: "Registro / KYC",
+    refund: "Facturación y reembolso",
+    overage: "Exceso / Salida",
+    billing: "Modelo de cobro",
+    extras: "Funciones",
+    zdr: "Privacidad (ZDR)",
+    hotspot: "Hotspot y FUP",
+    dnsLock: "Bloqueo DNS",
+    whois: "Privacidad WHOIS",
+    emailFwd: "Correo y DNSSEC",
+  },
+  de: {
+    payments: "Zahlung",
+    kyc: "Prüfung / KYC",
+    refund: "Abrechnung & Rückerstattung",
+    overage: "Traffic / Egress",
+    billing: "Preismodell",
+    extras: "Funktionen",
+    zdr: "Datenschutz (ZDR)",
+    hotspot: "Hotspot & FUP",
+    dnsLock: "DNS-Bindung",
+    whois: "WHOIS-Schutz",
+    emailFwd: "E-Mail & DNSSEC",
+  },
+};
+
+// Verified semi-static provider policies (zh primary, en fallback for non-zh locales; missing/N/A dimensions render as "—").
 const POLICIES: Record<string, ProviderPolicyRecord> = {
   vultr: {
     payments: ["信用卡 / PayPal / 支付宝 / Crypto", "Card / PayPal / Alipay / Crypto"],
@@ -136,73 +216,67 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
   },
 };
 
+export function getPolicyFieldLabel(field: PolicyFieldKey, locale: SupportedLocale): string {
+  return (FIELD_LABELS[locale] || FIELD_LABELS.en)[field];
+}
+
+export function getProviderPolicyValue(slug: string, field: PolicyFieldKey, locale: SupportedLocale): string {
+  const v = POLICIES[slug]?.[field];
+  if (!v) return "—";
+  return locale === "zh" ? v[0] : v[1];
+}
+
+export function hasProviderPolicyField(slug: string, field: PolicyFieldKey): boolean {
+  return Boolean(POLICIES[slug]?.[field]);
+}
+
 export function getProviderPolicyRows(
   slug: string,
   category: string,
   locale: SupportedLocale,
 ): ProviderPolicyItem[] {
-  const rec = POLICIES[slug] || {};
-  const isZh = locale === "zh";
-  const pick = (v?: [string, string]) => (v ? (isZh ? v[0] : v[1]) : "—");
+  const fields: PolicyFieldKey[] =
+    category === "vps"
+      ? ["payments", "kyc", "refund", "overage", "extras"]
+      : category === "ai"
+      ? slug === "openrouter" || slug === "deepinfra"
+        ? ["payments", "billing", "zdr", "kyc", "extras"]
+        : ["payments", "billing", "overage", "kyc", "extras"]
+      : category === "esim"
+      ? ["payments", "kyc", "hotspot", "extras"]
+      : slug === "porkbun" || slug === "cloudflare_registrar"
+      ? ["dnsLock", "whois", "emailFwd", "payments", "extras"]
+      : ["payments", "billing", "overage", "extras"];
 
-  if (category === "vps") {
-    return [
-      { key: "payments", labelZh: "支付方式", labelEn: "Payments", valueZh: pick(rec.payments), valueEn: pick(rec.payments) },
-      { key: "kyc", labelZh: "注册审核 / KYC", labelEn: "Signup / KYC", valueZh: pick(rec.kyc), valueEn: pick(rec.kyc) },
-      { key: "refund", labelZh: "计费与退款", labelEn: "Billing & Refund", valueZh: pick(rec.refund), valueEn: pick(rec.refund) },
-      { key: "overage", labelZh: "超流量策略", labelEn: "Traffic Overage", valueZh: pick(rec.overage), valueEn: pick(rec.overage) },
-      { key: "extras", labelZh: "附加能力", labelEn: "Key Features", valueZh: pick(rec.extras), valueEn: pick(rec.extras) },
-    ];
-  }
-
-  if (category === "ai") {
-    const isLlm = slug === "openrouter" || slug === "deepinfra";
-    return isLlm
-      ? [
-          { key: "payments", labelZh: "充值与支付", labelEn: "Billing & Pay", valueZh: pick(rec.payments), valueEn: pick(rec.payments) },
-          { key: "billing", labelZh: "定价机制", labelEn: "Pricing Model", valueZh: pick(rec.billing), valueEn: pick(rec.billing) },
-          { key: "zdr", labelZh: "数据隐私 (ZDR)", labelEn: "Data Privacy", valueZh: pick(rec.zdr), valueEn: pick(rec.zdr) },
-          { key: "kyc", labelZh: "使用门槛", labelEn: "Access", valueZh: pick(rec.kyc), valueEn: pick(rec.kyc) },
-          { key: "extras", labelZh: "平台能力", labelEn: "Capabilities", valueZh: pick(rec.extras), valueEn: pick(rec.extras) },
-        ]
-      : [
-          { key: "payments", labelZh: "充值与支付", labelEn: "Payments", valueZh: pick(rec.payments), valueEn: pick(rec.payments) },
-          { key: "billing", labelZh: "计费粒度", labelEn: "Billing Modes", valueZh: pick(rec.billing), valueEn: pick(rec.billing) },
-          { key: "overage", labelZh: "存储与出网", labelEn: "Storage & Egress", valueZh: pick(rec.overage), valueEn: pick(rec.overage) },
-          { key: "kyc", labelZh: "使用门槛", labelEn: "Access", valueZh: pick(rec.kyc), valueEn: pick(rec.kyc) },
-          { key: "extras", labelZh: "运行环境", labelEn: "Environment", valueZh: pick(rec.extras), valueEn: pick(rec.extras) },
-        ];
-  }
-
-  if (category === "esim") {
-    return [
-      { key: "payments", labelZh: "购买与支付", labelEn: "Payments", valueZh: pick(rec.payments), valueEn: pick(rec.payments) },
-      { key: "kyc", labelZh: "渠道 / 实名", labelEn: "Channel / eKYC", valueZh: pick(rec.kyc), valueEn: pick(rec.kyc) },
-      { key: "hotspot", labelZh: "热点与限速", labelEn: "Hotspot & FUP", valueZh: pick(rec.hotspot), valueEn: pick(rec.hotspot) },
-      { key: "extras", labelZh: "套餐特性", labelEn: "Highlights", valueZh: pick(rec.extras), valueEn: pick(rec.extras) },
-    ];
-  }
-
-  if (slug === "porkbun" || slug === "cloudflare_registrar") {
-    return [
-      { key: "dnsLock", labelZh: "DNS 限制", labelEn: "DNS Lock-in", valueZh: pick(rec.dnsLock), valueEn: pick(rec.dnsLock) },
-      { key: "whois", labelZh: "WHOIS 隐私", labelEn: "WHOIS Privacy", valueZh: pick(rec.whois), valueEn: pick(rec.whois) },
-      { key: "emailFwd", labelZh: "邮箱与安全", labelEn: "Email & DNSSEC", valueZh: pick(rec.emailFwd), valueEn: pick(rec.emailFwd) },
-      { key: "payments", labelZh: "支付方式", labelEn: "Payments", valueZh: pick(rec.payments), valueEn: pick(rec.payments) },
-      { key: "extras", labelZh: "附加说明", labelEn: "Notes", valueZh: pick(rec.extras), valueEn: pick(rec.extras) },
-    ];
-  }
-
-  return [
-    { key: "payments", labelZh: "支付方式", labelEn: "Payments", valueZh: pick(rec.payments), valueEn: pick(rec.payments) },
-    { key: "billing", labelZh: "计费方式", labelEn: "Billing", valueZh: pick(rec.billing), valueEn: pick(rec.billing) },
-    { key: "overage", labelZh: "出网流量费", labelEn: "Egress Policy", valueZh: pick(rec.overage), valueEn: pick(rec.overage) },
-    { key: "extras", labelZh: "核心特性", labelEn: "Features", valueZh: pick(rec.extras), valueEn: pick(rec.extras) },
-  ];
+  return fields.map((key) => ({
+    key,
+    label: getPolicyFieldLabel(key, locale),
+    value: getProviderPolicyValue(slug, key, locale),
+  }));
 }
 
-export function getProviderPolicyValue(slug: string, field: keyof ProviderPolicyRecord, locale: SupportedLocale): string {
-  const v = POLICIES[slug]?.[field];
-  if (!v) return "—";
-  return locale === "zh" ? v[0] : v[1];
+export function getAllPoliciesForLocale(locale: SupportedLocale): Record<string, ProviderPolicyItem[]> {
+  const catOf: Record<string, string> = {
+    vultr: "vps",
+    linode: "vps",
+    bandwagonhost: "vps",
+    hetzner_auction: "vps",
+    hetzner_dedicated: "vps",
+    ovh_eco: "vps",
+    openrouter: "ai",
+    deepinfra: "ai",
+    runpod: "ai",
+    shadeform: "ai",
+    esimaccess: "esim",
+    airalo: "esim",
+    porkbun: "cloud",
+    cloudflare_registrar: "cloud",
+    linode_infra: "cloud",
+    cloudflare_infra: "cloud",
+  };
+  const out: Record<string, ProviderPolicyItem[]> = {};
+  for (const [slug, cat] of Object.entries(catOf)) {
+    out[slug] = getProviderPolicyRows(slug, cat, locale);
+  }
+  return out;
 }

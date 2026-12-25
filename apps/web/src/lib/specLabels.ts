@@ -196,8 +196,12 @@ const EN_SPEC_LABELS: Record<string, string> = {
   per_tb_monthly: "Per TB Monthly ($)",
 };
 
+export function getSpecLabelMap(locale: SupportedLocale): Record<string, string> {
+  return locale === "zh" ? ZH_SPEC_LABELS : EN_SPEC_LABELS;
+}
+
 export function formatSpecKey(key: string, locale: SupportedLocale): string {
-  const map = locale === "zh" ? ZH_SPEC_LABELS : EN_SPEC_LABELS;
+  const map = getSpecLabelMap(locale);
   return map[key] || key.replace(/_/g, " ");
 }
 

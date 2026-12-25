@@ -139,6 +139,20 @@ export interface MarketStrings {
     syncIssueLastOk: string;
     guarded: string;
   };
+  topUp: string;
+  compareMeta: {
+    secCost: string;
+    secSpecs: string;
+    secNetwork: string;
+    secPolicy: string;
+    hourlyRate: string;
+    histRange: string;
+    noChanges: string;
+    atLow: string;
+    changesUnit: string;
+    lastSynced: string;
+    removeLabel: string;
+  };
   esimCountries: Record<string, string>;
 }
 
@@ -292,6 +306,20 @@ const ZH: MarketStrings = {
     syncIssue: "同步异常",
     syncIssueLastOk: "同步异常（上次成功 {t}）",
     guarded: "防异常保护（{t}）",
+  },
+  topUp: "可续充",
+  compareMeta: {
+    secCost: "价格与真实成本",
+    secSpecs: "核心规格与配置",
+    secNetwork: "网络、地区与特性",
+    secPolicy: "商家政策与购买门槛",
+    hourlyRate: "按小时单价",
+    histRange: "历史最低 / 最高价",
+    noChanges: "暂无变动记录",
+    atLow: "当前即史低",
+    changesUnit: "次变动",
+    lastSynced: "数据更新时间",
+    removeLabel: "移除对比项",
   },
   esimCountries: {
     Japan: "日本",
@@ -455,6 +483,20 @@ const EN: MarketStrings = {
     syncIssueLastOk: "Sync issue (last ok {t})",
     guarded: "Guarded ({t})",
   },
+  topUp: "Top-up",
+  compareMeta: {
+    secCost: "Pricing & Real Cost",
+    secSpecs: "Core Specifications",
+    secNetwork: "Network, Region & Features",
+    secPolicy: "Provider Policies & Terms",
+    hourlyRate: "Hourly Rate",
+    histRange: "Recorded Low / High",
+    noChanges: "No changes yet",
+    atLow: "at low",
+    changesUnit: "changes",
+    lastSynced: "Last Synced",
+    removeLabel: "Remove",
+  },
   esimCountries: {
     Japan: "Japan",
     Singapore: "Singapore",
@@ -611,6 +653,20 @@ const JA: MarketStrings = {
     syncIssue: "同期エラー",
     syncIssueLastOk: "同期エラー（前回成功 {t}）",
     guarded: "保護停止中（{t}）",
+  },
+  topUp: "チャージ可",
+  compareMeta: {
+    secCost: "価格・実コスト",
+    secSpecs: "基本スペック",
+    secNetwork: "回線・地域・機能",
+    secPolicy: "提供元ポリシー",
+    hourlyRate: "時間単価",
+    histRange: "記録最安 / 最高",
+    noChanges: "変動履歴なし",
+    atLow: "最安水準",
+    changesUnit: "回変動",
+    lastSynced: "最終更新",
+    removeLabel: "比較から削除",
   },
   esimCountries: {
     Japan: "日本",
@@ -769,6 +825,20 @@ const KO: MarketStrings = {
     syncIssueLastOk: "동기화 오류 (마지막 성공 {t})",
     guarded: "보호 모드 ({t})",
   },
+  topUp: "충전 가능",
+  compareMeta: {
+    secCost: "가격 및 실비용",
+    secSpecs: "핵심 사양",
+    secNetwork: "네트워크·지역·기능",
+    secPolicy: "공급사 정책",
+    hourlyRate: "시간당 요금",
+    histRange: "기록 최저 / 최고가",
+    noChanges: "변동 기록 없음",
+    atLow: "최저가",
+    changesUnit: "회 변동",
+    lastSynced: "최근 업데이트",
+    removeLabel: "비교에서 제거",
+  },
   esimCountries: {
     Japan: "일본",
     Singapore: "싱가포르",
@@ -925,6 +995,20 @@ const ES: MarketStrings = {
     syncIssueLastOk: "Error (último ok {t})",
     guarded: "Protegido ({t})",
   },
+  topUp: "Recargable",
+  compareMeta: {
+    secCost: "Precio y coste real",
+    secSpecs: "Especificaciones",
+    secNetwork: "Red, región y funciones",
+    secPolicy: "Políticas del proveedor",
+    hourlyRate: "Tarifa por hora",
+    histRange: "Mín. / Máx. histórico",
+    noChanges: "Sin cambios",
+    atLow: "en mínimo",
+    changesUnit: "cambios",
+    lastSynced: "Actualizado",
+    removeLabel: "Quitar",
+  },
   esimCountries: {
     Japan: "Japón",
     Singapore: "Singapur",
@@ -1080,6 +1164,20 @@ const DE: MarketStrings = {
     syncIssue: "Sync-Fehler",
     syncIssueLastOk: "Sync-Fehler (zuletzt ok {t})",
     guarded: "Geschützt ({t})",
+  },
+  topUp: "Aufladbar",
+  compareMeta: {
+    secCost: "Preis & Gesamtkosten",
+    secSpecs: "Kernspezifikationen",
+    secNetwork: "Netzwerk, Region & Extras",
+    secPolicy: "Anbieter-Konditionen",
+    hourlyRate: "Stundensatz",
+    histRange: "Historisch Tief / Hoch",
+    noChanges: "Keine Änderungen",
+    atLow: "Tiefststand",
+    changesUnit: "Änderungen",
+    lastSynced: "Stand",
+    removeLabel: "Entfernen",
   },
   esimCountries: {
     Japan: "Japan",

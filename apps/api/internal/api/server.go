@@ -484,7 +484,10 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 			missing = append(missing, id)
 		}
 	}
-	historyStats, _ := s.store.GetOfferHistoryStats(r.Context(), ids)
+	historyStats, hErr := s.store.GetOfferHistoryStats(r.Context(), ids)
+	if hErr != nil || historyStats == nil {
+		historyStats = map[int64]db.OfferHistoryStat{}
+	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":         items,
