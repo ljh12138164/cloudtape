@@ -446,11 +446,13 @@ func (s *Server) handleIndexNowKey(w http.ResponseWriter, r *http.Request) {
 
 var canonicalCollectionSlugs = []string{
 	"budget-vps-under-5",
+	"bandwagonhost-cn2-gia",
 	"japan-singapore-vps",
 	"nvme-ecc-auctions",
 	"low-cost-llm-apis",
 	"spot-gpu-under-1",
 	"asia-travel-esim",
+	"cheap-domain-renewals",
 }
 
 func (s *Server) handleSitemapIndex(w http.ResponseWriter, r *http.Request) {
@@ -476,9 +478,9 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 		prefix = "/" + locale
 	}
 	staticPaths := []string{
-		"/", "/radar", "/auctions", "/alerts", "/providers",
-		"/collections", "/compare", "/about", "/mcp-guide",
-		"/regions/us-west", "/regions/us-east", "/regions/eu", "/regions/jp", "/regions/sg", "/regions/hk",
+		"/", "/radar/", "/auctions/", "/alerts/", "/providers/",
+		"/collections/", "/compare/", "/about/", "/mcp-guide/",
+		"/regions/us-west/", "/regions/us-east/", "/regions/eu/", "/regions/jp/", "/regions/sg/", "/regions/hk/",
 	}
 
 	var b strings.Builder
@@ -488,13 +490,10 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 
 	for _, p := range staticPaths {
 		full := base + prefix + p
-		if p == "/" && prefix != "" {
-			full = base + prefix + "/"
-		}
 		b.WriteString(fmt.Sprintf("  <url><loc>%s</loc><lastmod>%s</lastmod></url>\n", full, nowStr))
 	}
 	for _, slug := range canonicalCollectionSlugs {
-		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/collections/%s</loc><lastmod>%s</lastmod></url>\n", base, prefix, slug, nowStr))
+		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/collections/%s/</loc><lastmod>%s</lastmod></url>\n", base, prefix, slug, nowStr))
 	}
 
 	providers, _, _ := s.store.GetProvidersStatus(r.Context())
@@ -502,7 +501,7 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 		if !pr.Enabled {
 			continue
 		}
-		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s</loc><lastmod>%s</lastmod></url>\n", base, prefix, pr.Slug, nowStr))
+		b.WriteString(fmt.Sprintf("  <url><loc>%s%s/providers/%s/</loc><lastmod>%s</lastmod></url>\n", base, prefix, pr.Slug, nowStr))
 	}
 
 	b.WriteString(`</urlset>`)

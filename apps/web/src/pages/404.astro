@@ -20,7 +20,7 @@ const t = DICT.en;
     <p id="nf-desc" class="page-desc" style="margin:0;">{t.notFound.desc}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
       <a id="nf-home" class="btn-primary" href="/">{t.notFound.backHome}</a>
-      <a id="nf-radar" class="btn-ghost" href="/radar">{t.notFound.openRadar}</a>
+      <a id="nf-radar" class="btn-ghost" href="/radar/">{t.notFound.openRadar}</a>
     </div>
   </section>
 
@@ -30,7 +30,7 @@ const t = DICT.en;
       if (!m) return;
       const prefix = "/" + m[1];
       document.getElementById("nf-home")?.setAttribute("href", prefix + "/");
-      document.getElementById("nf-radar")?.setAttribute("href", prefix + "/radar");
+      document.getElementById("nf-radar")?.setAttribute("href", prefix + "/radar/");
     })();
   </script>
 </BaseLayout>

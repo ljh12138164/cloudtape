@@ -2,6 +2,7 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
 import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
+import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -16,6 +17,25 @@ const sections = [
   { code: "03", title: t.about.sec3Title, body: t.about.sec3Body },
   { code: "04", title: t.about.sec4Title, body: t.about.sec4Body },
 ];
+
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "AboutPage",
+    name: t.about.title,
+    description: t.about.intro,
+    url: `${siteOrigin}${localizePath("/about", locale)}`,
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.about, path: "/about" },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
@@ -24,6 +44,7 @@ const sections = [
   activeNav="about"
   title={`${t.about.title} — ${t.brand}`}
   description={t.about.intro}
+  jsonLd={jsonLd}
 >
   <div class="page-header">
     <div>

@@ -3,6 +3,7 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
 import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { CURATED_COLLECTIONS } from "@/lib/collections";
+import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -12,20 +13,47 @@ const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "CollectionPage",
-  name: t.collections.title,
-  description: t.collections.desc,
-  url: `${siteOrigin}${localizePath("/collections", locale)}`,
-};
+const pageTitle =
+  locale === "zh"
+    ? "高性价比 VPS、Hetzner 拍卖机、大模型 API 与出境 eSIM 精选榜单"
+    : locale === "en"
+    ? "Best Cheap VPS, Cloud GPU, LLM API & Travel eSIM Lists"
+    : t.collections.title;
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: pageTitle,
+    description: t.collections.desc,
+    url: `${siteOrigin}${localizePath("/collections", locale)}`,
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: CURATED_COLLECTIONS.length,
+      itemListElement: CURATED_COLLECTIONS.map((col, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: col.copy[locale].title,
+        url: `${siteOrigin}${localizePath(`/collections/${col.slug}`, locale)}`,
+      })),
+    },
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.collections, path: "/collections" },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
   locale={locale}
   strippedPath="/collections"
   activeNav="collections"
-  title={`${t.collections.title} — ${t.brand}`}
+  title={`${pageTitle} — ${t.brand}`}
   description={t.collections.desc}
   jsonLd={jsonLd}
 >

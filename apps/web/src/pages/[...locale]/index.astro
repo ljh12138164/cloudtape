@@ -60,18 +60,40 @@ const liveAuctions = auctionsRes.items || [];
 const recentAlerts = alertsRes.items || [];
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "CloudTape",
-  url: `${siteOrigin}${localizePath("/", locale)}`,
-  description: t.pages.homeDesc,
-  potentialAction: {
-    "@type": "SearchAction",
-    target: `${siteOrigin}${localizePath("/radar", locale)}?q={search_term_string}`,
-    "query-input": "required name=search_term_string",
+const homeUrl = `${siteOrigin}${localizePath("/", locale)}`;
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "CloudTape",
+    alternateName: "云价带",
+    url: homeUrl,
+    description: t.pages.homeDesc,
+    potentialAction: {
+      "@type": "SearchAction",
+      target: `${siteOrigin}${localizePath("/radar", locale)}?q={search_term_string}`,
+      "query-input": "required name=search_term_string",
+    },
   },
-};
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "CloudTape",
+    alternateName: "云价带",
+    url: siteOrigin + "/",
+    logo: `${siteOrigin}/favicon.svg`,
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: locale === "zh" ? "云价带 CloudTape 实时比价雷达" : "CloudTape Live Infrastructure Price Radar",
+    url: homeUrl,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    description: t.pages.homeDesc,
+  },
+];
 
 const evMap: Record<string, string> = {
   price_drop: t.events.price_drop,

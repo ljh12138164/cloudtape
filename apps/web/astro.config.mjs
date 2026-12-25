@@ -4,7 +4,7 @@ import react from "@astrojs/react";
 export default defineConfig({
   output: "static",
   site: process.env.PUBLIC_SITE_URL || "https://cloud.ljhboard.cn",
-  trailingSlash: "ignore",
+  trailingSlash: "always",
   integrations: [react()],
   build: {
     assets: "_astro",

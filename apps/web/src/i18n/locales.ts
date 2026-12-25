@@ -40,9 +40,10 @@ export function localeStaticPaths() {
 
 export function localizePath(strippedPath: string, locale: SupportedLocale): string {
   const clean = strippedPath.startsWith("/") ? strippedPath : `/${strippedPath}`;
+  const withSlash = clean.endsWith("/") ? clean : `${clean}/`;
   const prefix = LOCALE_CONFIGS[locale].pathPrefix;
-  if (!prefix) return clean;
-  return clean === "/" ? `${prefix}/` : `${prefix}${clean}`;
+  if (!prefix) return withSlash;
+  return withSlash === "/" ? `${prefix}/` : `${prefix}${withSlash}`;
 }
 
 export function feedHref(kind: "rss" | "atom", locale: SupportedLocale, extraParams?: string): string {

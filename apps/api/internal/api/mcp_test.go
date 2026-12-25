@@ -226,7 +226,7 @@ func TestMCPEndpoints(t *testing.T) {
 	cmpBody := `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"compare_offers","arguments":{"ids":[101,102]}}}`
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(cmpBody)))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "compare?ids=101,102") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "compare/?ids=101,102") {
 		t.Fatalf("unexpected compare_offers response: %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -284,11 +284,21 @@ func TestRSSAtomLLMsAndSitemap(t *testing.T) {
 		t.Fatalf("unexpected /sitemap.xml index response: %d %s", rec.Code, body)
 	}
 
-	// /sitemap-zh.xml must include /zh/radar, /zh/collections, /zh/compare, /zh/about, /zh/mcp-guide and NOT /status or raw /mcp
+	// /sitemap-zh.xml must use trailing-slash canonical URLs and NOT /status or raw /mcp
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sitemap-zh.xml", nil))
 	zhBody := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(zhBody, "/zh/radar") || !strings.Contains(zhBody, "/zh/collections/budget-vps-under-5") || !strings.Contains(zhBody, "/zh/compare") || !strings.Contains(zhBody, "/zh/about") || !strings.Contains(zhBody, "/zh/mcp-guide") || strings.Contains(zhBody, "/status") || strings.Contains(zhBody, "/mcp</loc>") {
+	if rec.Code != http.StatusOK ||
+		!strings.Contains(zhBody, "/zh/radar/</loc>") ||
+		!strings.Contains(zhBody, "/zh/collections/budget-vps-under-5/</loc>") ||
+		!strings.Contains(zhBody, "/zh/collections/bandwagonhost-cn2-gia/</loc>") ||
+		!strings.Contains(zhBody, "/zh/collections/cheap-domain-renewals/</loc>") ||
+		!strings.Contains(zhBody, "/zh/providers/vultr/</loc>") ||
+		!strings.Contains(zhBody, "/zh/compare/</loc>") ||
+		!strings.Contains(zhBody, "/zh/about/</loc>") ||
+		!strings.Contains(zhBody, "/zh/mcp-guide/</loc>") ||
+		strings.Contains(zhBody, "/status") ||
+		strings.Contains(zhBody, "/mcp</loc>") {
 		t.Fatalf("unexpected /sitemap-zh.xml response: %d %s", rec.Code, zhBody)
 	}
 }

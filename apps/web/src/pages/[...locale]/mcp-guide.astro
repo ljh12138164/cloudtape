@@ -2,7 +2,8 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { CopySnippet } from "@/components/ui/CopySnippet";
 import { DICT } from "@/i18n/dict";
-import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
+import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
+import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -13,6 +14,23 @@ const t = DICT[locale];
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const mcpEndpoint = `${siteOrigin}/mcp`;
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: t.mcp.title,
+    description: t.mcp.desc,
+    url: `${siteOrigin}${localizePath("/mcp-guide", locale)}`,
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.mcp, path: "/mcp-guide" },
+    ],
+    locale,
+  ),
+];
 
 const claudeCmd = `claude mcp add --transport http cloudtape ${mcpEndpoint}`;
 const cursorJson = JSON.stringify(
@@ -46,6 +64,7 @@ const vscodeJson = JSON.stringify(
   activeNav="mcp"
   title={`${t.mcp.title} — ${t.brand}`}
   description={t.mcp.desc}
+  jsonLd={jsonLd}
 >
   <div class="page-header">
     <div>

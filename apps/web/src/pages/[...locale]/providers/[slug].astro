@@ -16,6 +16,7 @@ import {
   type OfferDTO,
   type ProviderDTO,
 } from "@/lib/api";
+import { buildBreadcrumbJsonLd, getProviderSeo } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   const paths = [];
@@ -32,6 +33,7 @@ export function getStaticPaths() {
 
 const { locale, slug } = Astro.props as { locale: SupportedLocale; slug: string };
 const t = DICT[locale];
+const seo = getProviderSeo(slug);
 
 const data = await fetchBuildJSON<{ provider: ProviderDTO | null; total: number; offers: OfferDTO[] }>(
   `/api/v1/providers/${slug}`,
@@ -39,9 +41,28 @@ const data = await fetchBuildJSON<{ provider: ProviderDTO | null; total: number;
 );
 const provider = data.provider;
 const offers = data.offers || [];
-const displayName = provider?.name || slug;
-const note = t.providerNotes[slug] || provider?.notes || "";
+const displayName = provider?.name || seo?.name || slug;
+const categoryKey = (provider?.category || seo?.category || "vps") as keyof typeof t.cats;
+const websiteUrl = provider?.website_url || seo?.websiteUrl || "";
+
+const pageTitle =
+  locale === "zh" && seo
+    ? `${seo.zhTitle} — ${t.brand}`
+    : locale === "en" && seo
+    ? `${seo.enTitle} — ${t.brand}`
+    : `${displayName} ${t.pages.providerDetailSuffix} — ${t.brand}`;
+const pageH1 =
+  locale === "zh" && seo ? seo.zhH1 : locale === "en" && seo ? seo.enH1 : displayName;
+const pageDesc =
+  locale === "zh" && seo
+    ? seo.zhDesc
+    : locale === "en" && seo
+    ? seo.enDesc
+    : t.providerNotes[slug] || provider?.notes || `${displayName} — ${t.pages.homeDesc}`;
+const guideText =
+  locale === "zh" && seo ? seo.zhGuide : seo?.enGuide || t.providerNotes[slug] || provider?.notes || "";
 const planBase = localizePath("/plan", locale);
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 
 function stockLabel(status: string) {
   if (status === "in_stock") return t.table.inStock;
@@ -50,40 +71,58 @@ function stockLabel(status: string) {
   return t.table.unknown;
 }
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "ItemList",
-  name: `${displayName} — ${t.brand}`,
-  numberOfItems: data.total,
-  itemListElement: offers.slice(0, 15).map((o, idx) => ({
-    "@type": "ListItem",
-    position: idx + 1,
-    name: o.title,
-    url: o.source_url,
-  })),
-};
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: pageH1,
+    description: pageDesc,
+    url: `${siteOrigin}${localizePath(`/providers/${slug}`, locale)}`,
+    numberOfItems: data.total || offers.length,
+    itemListElement: offers.slice(0, 15).map((o, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: o.title,
+      url: o.source_url,
+    })),
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.providers, path: "/providers" },
+      { name: displayName, path: `/providers/${slug}` },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
   locale={locale}
   strippedPath={`/providers/${slug}`}
   activeNav="providers"
-  title={`${displayName} ${t.pages.providerDetailSuffix} — ${t.brand}`}
-  description={note || `${displayName} — ${t.pages.homeDesc}`}
+  title={pageTitle}
+  description={pageDesc}
   jsonLd={jsonLd}
 >
   <div class="page-header">
     <div>
-      <h1 id="ct-pd-title" class="page-title">{displayName}</h1>
-      <p class="page-desc">{note}</p>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+        <a class="inspect-link" href={localizePath("/providers", locale)}>← {t.nav.providers}</a>
+        <span id="ct-pd-cat" class="tag-badge">
+          {t.cats[categoryKey] || String(categoryKey).toUpperCase()}
+        </span>
+      </div>
+      <h1 id="ct-pd-title" class="page-title">{pageH1}</h1>
+      <p class="page-desc">{guideText}</p>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-      <span id="ct-pd-cat" class="tag-badge" style={provider ? "" : "display:none;"}>
-        {provider ? (t.cats[provider.category as keyof typeof t.cats] || provider.category.toUpperCase()) : ""}
-      </span>
-      <a id="ct-pd-site" class="btn-primary btn-compact" href={provider?.website_url || "#"} style={provider?.website_url ? "" : "display:none;"} target="_blank" rel="noopener">
-        {t.drawer.verifyCta} →
-      </a>
+      {websiteUrl && (
+        <a id="ct-pd-site" class="btn-primary btn-compact" href={websiteUrl} target="_blank" rel="noopener">
+          {t.drawer.verifyCta} →
+        </a>
+      )}
     </div>
   </div>
 
@@ -172,12 +211,10 @@ const jsonLd = {
         .then((d) => {
           if (!d) return;
           if (d.provider) {
-            const titleEl = document.getElementById("ct-pd-title");
-            if (titleEl && d.provider.name) titleEl.textContent = d.provider.name;
             const catEl = document.getElementById("ct-pd-cat");
-            if (catEl && d.provider.category) { catEl.textContent = cats[d.provider.category] || d.provider.category.toUpperCase(); catEl.style.display = ""; }
+            if (catEl && d.provider.category) catEl.textContent = cats[d.provider.category] || d.provider.category.toUpperCase();
             const siteEl = document.getElementById("ct-pd-site");
-            if (siteEl && d.provider.website_url) { siteEl.setAttribute("href", d.provider.website_url); siteEl.style.display = ""; }
+            if (siteEl && d.provider.website_url) siteEl.setAttribute("href", d.provider.website_url);
           }
           const tbody = document.getElementById("ct-pd-tbody");
           if (!tbody || !Array.isArray(d.offers)) return;

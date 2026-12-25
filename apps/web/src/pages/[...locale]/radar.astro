@@ -4,6 +4,7 @@ import { RadarWorkspace } from "@/components/ui/RadarWorkspace";
 import { DICT } from "@/i18n/dict";
 import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type MetaDTO, type OfferDTO, type ProviderDTO } from "@/lib/api";
+import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -31,11 +32,36 @@ const [meta, initialOffersRes, providersRes] = await Promise.all([
   fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] }),
 ]);
 
-const providers = (providersRes.providers || []).map((p) => ({
+const providers = (providersRes.providers?.length
+  ? providersRes.providers
+  : Object.entries(PROVIDER_SEO).map(([slug, m]) => ({ slug, name: m.name, category: m.category }))
+).map((p) => ({
   slug: p.slug,
   name: p.name,
   category: p.category,
 }));
+
+const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: t.pages.radarTitle,
+    description: t.pages.radarDesc,
+    url: `${siteOrigin}${localizePath("/radar", locale)}`,
+    applicationCategory: "UtilitiesApplication",
+    operatingSystem: "Any",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  },
+  buildBreadcrumbJsonLd(
+    siteOrigin,
+    [
+      { name: t.nav.home, path: "/" },
+      { name: t.nav.radar, path: "/radar" },
+    ],
+    locale,
+  ),
+];
 ---
 
 <BaseLayout
@@ -44,7 +70,15 @@ const providers = (providersRes.providers || []).map((p) => ({
   activeNav="radar"
   title={`${t.pages.radarTitle} — ${t.brand}`}
   description={t.pages.radarDesc}
+  jsonLd={jsonLd}
 >
+  <div class="page-header" style="padding:18px 0 12px;">
+    <div>
+      <h1 class="page-title">{t.pages.radarTitle}</h1>
+      <p class="page-desc">{t.pages.radarDesc}</p>
+    </div>
+  </div>
+
   <RadarWorkspace
     client:load
     locale={locale}

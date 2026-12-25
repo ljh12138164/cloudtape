@@ -67,19 +67,35 @@ export interface MetaDTO {
   scheduler_mode: string;
 }
 
-const BUILD_API_BASE = (import.meta.env.BUILD_API_BASE as string | undefined) || "http://127.0.0.1:8090";
+const BUILD_API_BASE = (
+  (import.meta.env.BUILD_API_BASE as string | undefined) ||
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BUILD_API_BASE ||
+  "http://127.0.0.1:8090"
+).replace(/\/+$/, "");
+
+// Deduplicate build-time fetches across 6 locales so astro build hits the API once per endpoint.
+const buildFetchCache = new Map<string, Promise<unknown>>();
 
 export async function fetchBuildJSON<T>(path: string, fallback: T): Promise<T> {
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 3500);
-    const res = await fetch(`${BUILD_API_BASE}${path}`, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!res.ok) return fallback;
-    return (await res.json()) as T;
-  } catch {
-    return fallback;
+  const url = `${BUILD_API_BASE}${path}`;
+  let pending = buildFetchCache.get(url);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        const res = await fetch(url, { signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    })();
+    buildFetchCache.set(url, pending);
   }
+  const data = await pending;
+  return (data ?? fallback) as T;
 }
 
 export function formatCurrency(amount: number, currency: string): string {
