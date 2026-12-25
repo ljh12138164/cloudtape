@@ -167,6 +167,7 @@ export function SetupTcoStrip({
             key={n}
             type="button"
             className={months === n ? "chip-btn active" : "chip-btn"}
+            aria-pressed={months === n}
             style={{ height: "23px", padding: "0 7px", fontSize: "11px" }}
             onClick={() => setMonths(n)}
           >

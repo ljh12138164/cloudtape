@@ -244,12 +244,12 @@ func TestMCPEndpoints(t *testing.T) {
 		t.Fatalf("MCP search_offers did not forward extended filters: %+v", fs.lastFlt)
 	}
 
-	// POST /mcp tools/call list_alerts with event_type + include_auctions
-	alertCall := `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_alerts","arguments":{"event_type":"restock","include_auctions":true}}}`
+	// POST /mcp tools/call list_alerts with event_type + include_auctions + offset
+	alertCall := `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_alerts","arguments":{"event_type":"restock","include_auctions":true,"offset":15}}}`
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(alertCall)))
-	if rec.Code != http.StatusOK || fs.lastEventType != "restock" || !fs.lastIncAuctions {
-		t.Fatalf("unexpected MCP list_alerts forwarding: code=%d ev=%q inc=%v", rec.Code, fs.lastEventType, fs.lastIncAuctions)
+	if rec.Code != http.StatusOK || fs.lastEventType != "restock" || !fs.lastIncAuctions || fs.lastAlertOffset != 15 {
+		t.Fatalf("unexpected MCP list_alerts forwarding: code=%d ev=%q inc=%v off=%d", rec.Code, fs.lastEventType, fs.lastIncAuctions, fs.lastAlertOffset)
 	}
 
 	// POST /mcp tools/call list_auctions with nvme_only=true
@@ -389,11 +389,16 @@ func TestOfferMarketFilterQueryParams(t *testing.T) {
 		t.Fatalf("unexpected provider detail query forwarding: code=%d flt=%+v", rec.Code, fs.lastFlt)
 	}
 
-	// Verify /api/v1/offers?ids=101,102 parses ID filter and /api/v1/offers/{id} returns variants
+	// Verify /api/v1/offers?ids=101,102 parses ID filter, invalid ids returns empty, and /api/v1/offers/{id} returns variants
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/offers?ids=101,102", nil))
 	if rec.Code != http.StatusOK || len(fs.lastFlt.IDs) != 2 || fs.lastFlt.IDs[0] != 101 || fs.lastFlt.IDs[1] != 102 {
 		t.Fatalf("expected parsed IDs [101 102], got code=%d ids=%v", rec.Code, fs.lastFlt.IDs)
+	}
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/offers?ids=abc,-1", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total":0`) {
+		t.Fatalf("expected empty result for invalid ids, got code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/offers/101", nil))

@@ -47,13 +47,24 @@ const pageDesc =
     ? rSeo.enDesc
     : `${regionLabel}: ${t.pages.regionsDesc}`;
 const guideText =
-  locale === "zh" && rSeo ? rSeo.zhGuide : rSeo?.enGuide || t.pages.regionsDesc;
+  locale === "zh" && rSeo ? rSeo.zhGuide : locale === "en" && rSeo ? rSeo.enGuide : t.pages.regionsDesc;
 
-const res = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
-  `/api/v1/offers?region=${region}&stock=in_stock&group_sku=1&sort=price_asc&limit=120`,
-  { total: 0, items: [] },
-);
-const items = res.items || [];
+const [vpsRes, esimRes, gpuRes] = await Promise.all([
+  fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
+    `/api/v1/offers?region=${region}&category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=100`,
+    { total: 0, items: [] },
+  ),
+  fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
+    `/api/v1/offers?region=${region}&category=esim&min_data_gb=1&stock=in_stock&sort=unit_asc&limit=100`,
+    { total: 0, items: [] },
+  ),
+  fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
+    `/api/v1/offers?region=${region}&category=ai&sub_category=gpu-cloud&stock=in_stock&sort=price_asc&limit=60`,
+    { total: 0, items: [] },
+  ),
+]);
+const items = [...(vpsRes.items || []), ...(esimRes.items || []), ...(gpuRes.items || [])];
+const totalItems = (vpsRes.total || 0) + (esimRes.total || 0) + (gpuRes.total || 0) || items.length;
 
 const jsonLd = [
   {
@@ -62,7 +73,7 @@ const jsonLd = [
     name: pageH1,
     description: pageDesc,
     url: `${siteOrigin}${localizePath(`/regions/${region}`, locale)}`,
-    numberOfItems: res.total || items.length,
+    numberOfItems: totalItems,
     itemListElement: items.slice(0, 15).map((o, idx) => ({
       "@type": "ListItem",
       position: idx + 1,

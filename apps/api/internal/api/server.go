@@ -247,6 +247,16 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		if len(f.IDs) == 0 {
+			w.Header().Set("Cache-Control", "public, max-age=30")
+			writeJSON(w, http.StatusOK, map[string]any{
+				"total":  0,
+				"limit":  f.Limit,
+				"offset": f.Offset,
+				"items":  []model.Offer{},
+			})
+			return
+		}
 	}
 	if v := parseQueryFloatPtr(q.Get("max_usd")); v != nil {
 		f.MaxUSD = v

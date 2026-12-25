@@ -83,9 +83,9 @@ export function ProviderDetailWorkspace({
   const [sort, setSort] = useState<string>(defSort);
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
   const [updatedLabel, setUpdatedLabel] = useState<string>("");
+  const [urlReady, setUrlReady] = useState<boolean>(false);
   const { showCny, toggleCny, fxRates } = useCnyPreference(locale === "zh");
 
-  const urlReadyRef = useRef(false);
   const prevQRef = useRef("");
   const reqSeqRef = useRef(0);
 
@@ -110,7 +110,7 @@ export function ProviderDetailWorkspace({
     const sortParam = params.get("sort");
     if (sortParam) setSort(sortParam);
     else if (qParam) setSort("relevance");
-    urlReadyRef.current = true;
+    setUrlReady(true);
   }, []);
 
   // Load provider metadata once
@@ -126,12 +126,13 @@ export function ProviderDetailWorkspace({
   }, [slug]);
 
   useEffect(() => {
+    if (!urlReady) return;
     const timer = window.setTimeout(() => setDebouncedQ(qInput.trim()), 200);
     return () => window.clearTimeout(timer);
-  }, [qInput]);
+  }, [urlReady, qInput]);
 
   useEffect(() => {
-    if (!urlReadyRef.current) return;
+    if (!urlReady) return;
     const prev = prevQRef.current;
     prevQRef.current = debouncedQ;
     if (debouncedQ && !prev) {
@@ -139,11 +140,11 @@ export function ProviderDetailWorkspace({
     } else if (!debouncedQ && prev) {
       setSort((cur) => (cur === "relevance" ? defSort : cur));
     }
-  }, [debouncedQ, defSort]);
+  }, [urlReady, debouncedQ, defSort]);
 
   // Sync URL query params
   useEffect(() => {
-    if (!urlReadyRef.current) return;
+    if (!urlReady) return;
     const p = new URLSearchParams();
     if (debouncedQ) p.set("q", debouncedQ);
     if (inStockOnly) p.set("stock", "in_stock");
@@ -153,7 +154,7 @@ export function ProviderDetailWorkspace({
     if (nextUrl !== window.location.pathname + window.location.search) {
       window.history.replaceState({}, "", nextUrl);
     }
-  }, [debouncedQ, inStockOnly, sort, defSort]);
+  }, [urlReady, debouncedQ, inStockOnly, sort, defSort]);
 
   // Server-side query so full catalog (eSIM 3,200+, Porkbun 600+, OpenRouter 480+, etc.) is searchable & paginated
   const loadOffers = useCallback(
@@ -186,8 +187,9 @@ export function ProviderDetailWorkspace({
   );
 
   useEffect(() => {
+    if (!urlReady) return;
     void loadOffers(0, false);
-  }, [loadOffers]);
+  }, [urlReady, loadOffers]);
 
   useEffect(() => {
     const ts = provider?.last_success_at || provider?.last_run_at || latestIso(offers.map((o) => o.last_seen_at));

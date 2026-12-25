@@ -167,7 +167,6 @@ export interface MarketStrings {
   watchSaved: string;
   savedOnly: string;
   allProvidersLink: string;
-  openDetails: string;
   sourcePrefix: string;
 }
 
@@ -358,7 +357,6 @@ const ZH: MarketStrings = {
   watchSaved: "已收藏",
   savedOnly: "只看收藏",
   allProvidersLink: "全部 16 家",
-  openDetails: "详情",
   sourcePrefix: "来源",
 };
 
@@ -549,7 +547,6 @@ const EN: MarketStrings = {
   watchSaved: "Saved",
   savedOnly: "Saved only",
   allProvidersLink: "All 16 providers",
-  openDetails: "Details",
   sourcePrefix: "Source",
 };
 
@@ -735,7 +732,6 @@ const JA: MarketStrings = {
   watchSaved: "保存済",
   savedOnly: "保存のみ",
   allProvidersLink: "全 16 ソース",
-  openDetails: "詳細",
   sourcePrefix: "出典",
 };
 
@@ -921,7 +917,6 @@ const KO: MarketStrings = {
   watchSaved: "저장됨",
   savedOnly: "저장만",
   allProvidersLink: "전체 16곳",
-  openDetails: "상세",
   sourcePrefix: "출처",
 };
 
@@ -1106,7 +1101,6 @@ const ES: MarketStrings = {
   watchSaved: "Guardado",
   savedOnly: "Solo guardados",
   allProvidersLink: "Todos (16)",
-  openDetails: "Detalles",
   sourcePrefix: "Fuente",
 };
 
@@ -1291,7 +1285,6 @@ const DE: MarketStrings = {
   watchSaved: "Gemerkt",
   savedOnly: "Nur gemerkte",
   allProvidersLink: "Alle 16 Anbieter",
-  openDetails: "Details",
   sourcePrefix: "Quelle",
 };
 
