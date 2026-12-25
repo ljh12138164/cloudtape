@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, Copy, Plus } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+import { formatDatacenter } from "@/lib/specLabels";
 import { applyCollectionFilter, getCollectionBySlug } from "@/lib/collections";
 import {
   COMPARE_EVENT,
@@ -58,6 +60,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
   }, [slug]);
 
   const planBase = localizePath("/plan", locale);
+  const mStr = MARKET_STRINGS[locale];
 
   const handleCopyMarkdown = async () => {
     const md = formatOffersMarkdownTable(
@@ -72,6 +75,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
         price: t.table.price,
       },
       window.location.href,
+      locale,
     );
     try {
       await navigator.clipboard.writeText(md);
@@ -118,23 +122,52 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
               items.map((o) => {
                 const inCompare = compareIds.has(o.id);
                 const disabled = !inCompare && compareIds.size >= MAX_COMPARE_ITEMS;
+                const s = o.specs || {};
+                const isIpv6Only = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || o.offer_key.toLowerCase().includes("-v6:");
+                const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
+                const isB2C = o.category === "esim" && !isB2B;
+                const isRunpodOverlap = o.provider_slug === "shadeform" && (String(s.cloud || "").toLowerCase() === "runpod" || s.direct_source === "runpod");
+                const skuDcs = Array.isArray(s.sku_dcs) ? (s.sku_dcs as string[]) : [];
+                const extraDcs = skuDcs.length > 1 ? skuDcs.length - 1 : 0;
+                const firstYr = o.setup_fee > 0 && o.billing_cycle === "monthly" ? o.price_amount + o.setup_fee / 12 : null;
+                const cycleTag = o.category === "vps" ? mStr.cycleLock[o.billing_cycle] || "" : "";
                 return (
                   <tr key={o.id}>
                     <td>
-                      <span className="plan-title">{o.title}</span>
-                      <span className="plan-sub">{o.provider_name}</span>
+                      <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                        <span>{o.title}</span>
+                        {isIpv6Only && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
+                        {cycleTag && <span className="tag-badge tag-amber">{cycleTag}</span>}
+                        {isB2B && <span className="tag-badge tag-amber">{mStr.b2bBadge}</span>}
+                        {isB2C && <span className="tag-badge tag-restock">{mStr.b2cBadge}</span>}
+                        {isRunpodOverlap && <span className="tag-badge">{mStr.runpodOverlap}</span>}
+                      </span>
+                      <span className="plan-sub">
+                        {o.provider_name}
+                        {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
+                      </span>
                     </td>
                     <td className="mono" style={{ fontSize: "12px" }}>{summarizeSpecs(o)}</td>
                     <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
-                      {o.datacenter || t.regions[o.region] || o.region.toUpperCase()}
+                      <span>{formatDatacenter(o.datacenter, t.regions[o.region] || o.region.toUpperCase(), locale)}</span>
+                      {extraDcs > 0 && (
+                        <span className="tag-badge tag-blue" style={{ marginLeft: "6px" }} title={skuDcs.join(", ")}>
+                          +{extraDcs} {mStr.moreDcs}
+                        </span>
+                      )}
                     </td>
                     <td>
                       <span className="price-main">
                         {formatCurrency(o.price_amount, o.currency)}
-                        {formatCycle(o.price_basis, o.billing_cycle)}
+                        {formatCycle(o.price_basis, o.billing_cycle, locale)}
                       </span>
+                      {firstYr != null && (
+                        <span className="price-sub">
+                          + {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYrShort} {formatCurrency(firstYr, o.currency)})
+                        </span>
+                      )}
                       {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && o.category === "vps" && (
-                        <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}/mo</span>
+                        <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
                       )}
                     </td>
                     <td>
@@ -143,7 +176,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                           type="button"
                           disabled={disabled}
                           className={inCompare ? "compare-mini-btn active" : "compare-mini-btn"}
-                          onClick={() => toggleCompareOffer(o)}
+                          onClick={() => toggleCompareOffer(o, locale)}
                           title={disabled ? t.compare.maxTip : t.compare.addBtn}
                         >
                           {inCompare ? <Check size={12} aria-hidden="true" /> : <Plus size={12} aria-hidden="true" />}

@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Pause, Play } from "lucide-react";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
+import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
 
 interface HomeShowcaseProps {
+  locale: SupportedLocale;
   samples: Record<"vps" | "ai" | "esim" | "cloud", OfferDTO[]>;
   radarBase: string;
   planBase: string;
@@ -16,14 +19,15 @@ interface HomeShowcaseProps {
   };
 }
 
-const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; num: string }> = [
-  { key: "vps", num: "01" },
-  { key: "ai", num: "02" },
-  { key: "esim", num: "03" },
-  { key: "cloud", num: "04" },
+const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; num: string; query: string }> = [
+  { key: "vps", num: "01", query: "category=vps&stock=in_stock&exclude_ipv6=1&group_sku=1&sort=price_asc&limit=5" },
+  { key: "ai", num: "02", query: "category=ai&sub_category=llm-api&hide_free=1&stock=in_stock&sort=output_asc&limit=5" },
+  { key: "esim", num: "03", query: "category=esim&stock=in_stock&min_data_gb=1&sort=unit_asc&limit=5" },
+  { key: "cloud", num: "04", query: "category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=5" },
 ];
 
-export function HomeShowcase({ samples: initialSamples, radarBase, planBase, labels }: HomeShowcaseProps) {
+export function HomeShowcase({ locale, samples: initialSamples, radarBase, planBase, labels }: HomeShowcaseProps) {
+  const mStr = MARKET_STRINGS[locale];
   const [samples, setSamples] = useState(initialSamples);
   const [loading, setLoading] = useState<boolean>(initialSamples.vps.length === 0);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -34,7 +38,7 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
     const ctrl = new AbortController();
     Promise.all(
       CHANNELS.map((ch) =>
-        fetch(`/api/v1/offers?category=${ch.key}&stock=in_stock&sort=price_asc&limit=5`, { signal: ctrl.signal })
+        fetch(`/api/v1/offers?${ch.query}`, { signal: ctrl.signal })
           .then((r) => (r.ok ? r.json() : null))
           .then((d: { items?: OfferDTO[] } | null) => [ch.key, d?.items || null] as const)
           .catch(() => [ch.key, null] as const),
@@ -120,6 +124,8 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
         {rows.length > 0 ? (
           rows.slice(0, 5).map((o) => {
             const href = o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`;
+            const isB2B = o.category === "esim" && (o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale"));
+            const isB2C = o.category === "esim" && !isB2B;
             return (
               <a
                 key={o.id}
@@ -129,8 +135,10 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
                 rel={o.is_ephemeral ? "noopener" : undefined}
               >
                 <div style={{ minWidth: 0 }}>
-                  <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {o.title}
+                  <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.title}</span>
+                    {isB2B && <span className="tag-badge tag-amber" style={{ flexShrink: 0 }}>{mStr.b2bShort}</span>}
+                    {isB2C && <span className="tag-badge tag-restock" style={{ flexShrink: 0 }}>{mStr.b2cShort}</span>}
                   </span>
                   <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
@@ -139,7 +147,7 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
                 <div style={{ textAlign: "right", flexShrink: 0 }}>
                   <span className="price-main">
                     {formatCurrency(o.price_amount, o.currency)}
-                    {formatCycle(o.price_basis, o.billing_cycle)}
+                    {formatCycle(o.price_basis, o.billing_cycle, locale)}
                   </span>
                   <span className="price-sub" style={{ color: "var(--stock-in)" }}>
                     ● {labels.inStock}

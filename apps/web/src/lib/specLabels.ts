@@ -14,6 +14,15 @@ const ZH_SPEC_LABELS: Record<string, string> = {
   port_speed_mbps: "端口速率 (Mbps)",
   traffic: "流量说明",
   transfer_raw: "流量额度",
+  has_ipv4: "含公网 IPv4",
+  ipv6_only: "仅 IPv6 (无 IPv4)",
+  route: "网络线路",
+  sku_count: "同机型变体数",
+  sku_dcs: "有货机房",
+  sku_cycles: "可选周期",
+  direct_source: "直连来源重叠",
+  is_free: "免费限速档",
+  channel_type: "销售渠道",
   hourly_usd: "小时单价 (USD)",
   price_usd: "美元折算价",
   fixed_price: "一口价",
@@ -86,6 +95,15 @@ const EN_SPEC_LABELS: Record<string, string> = {
   port_speed_mbps: "Port Speed (Mbps)",
   traffic: "Traffic",
   transfer_raw: "Transfer Allowance",
+  has_ipv4: "Public IPv4",
+  ipv6_only: "IPv6-Only (No IPv4)",
+  route: "Network Route",
+  sku_count: "Variants Grouped",
+  sku_dcs: "In-Stock Datacenters",
+  sku_cycles: "Billing Cycles",
+  direct_source: "Direct Source Overlap",
+  is_free: "Free Tier",
+  channel_type: "Channel Type",
   hourly_usd: "Hourly (USD)",
   price_usd: "USD Equivalent",
   fixed_price: "Fixed Price",
@@ -184,4 +202,63 @@ export function formatCNY(cny: number): string {
   if (cny < 0.1) return `¥${cny.toFixed(3)}`;
   if (cny < 10) return `¥${cny.toFixed(2)}`;
   return `¥${cny.toFixed(1)}`;
+}
+
+const DC_LABELS: Record<string, [string, string]> = {
+  EWR: ["美国·纽约", "New Jersey"],
+  LAX: ["美国·洛杉矶", "Los Angeles"],
+  NRT: ["日本·东京", "Tokyo"],
+  SGP: ["新加坡", "Singapore"],
+  FRA: ["德国·法兰克福", "Frankfurt"],
+  FSN1: ["德国·法尔肯施泰因", "Falkenstein"],
+  NBG1: ["德国·纽伦堡", "Nuremberg"],
+  HEL1: ["芬兰·赫尔辛基", "Helsinki"],
+  GRA: ["法国·格拉沃利讷", "Gravelines"],
+  RBX: ["法国·鲁贝", "Roubaix"],
+  SBG: ["法国·斯特拉斯堡", "Strasbourg"],
+  BHS: ["加拿大·博阿努瓦", "Beauharnois"],
+  WAW: ["波兰·华沙", "Warsaw"],
+  LON: ["英国·伦敦", "London"],
+  "US-WEST": ["美国·美西", "US West"],
+  "US-EAST": ["美国·美东", "US East"],
+  "EU-CENTRAL": ["德国·法兰克福", "Frankfurt"],
+  "AP-NORTHEAST": ["日本·东京", "Tokyo"],
+  "AP-SOUTH": ["新加坡", "Singapore"],
+  "AP-SOUTHEAST": ["澳大利亚·悉尼", "Sydney"],
+  USCA_6: ["美国·洛杉矶 CN2 GIA", "LA CN2 GIA"],
+  USCA_9: ["美国·洛杉矶 CN2 GIA", "LA CN2 GIA"],
+  USCA_2: ["美国·洛杉矶", "Los Angeles"],
+  USCA_FMT: ["美国·弗里蒙特", "Fremont"],
+  USNY_6: ["美国·纽约", "New York"],
+  JPOS_1: ["日本·大阪", "Osaka"],
+  JPTY_1: ["日本·东京", "Tokyo"],
+  HKHK_8: ["中国香港", "Hong Kong"],
+  EUNL_9: ["荷兰·阿姆斯特丹", "Amsterdam"],
+  EUNL_2: ["荷兰·阿姆斯特丹", "Amsterdam"],
+  CABC_1: ["加拿大·温哥华", "Vancouver"],
+};
+
+export function formatDatacenter(dc: string, fallbackRegion: string, locale: SupportedLocale): string {
+  const raw = (dc || "").trim();
+  if (!raw) return fallbackRegion;
+  const upper = raw.toUpperCase();
+  const baseCode = upper.split("-DC")[0]!;
+  const hit = DC_LABELS[upper] || DC_LABELS[baseCode];
+  if (hit) {
+    const label = locale === "zh" ? hit[0] : hit[1];
+    return `${label} (${raw})`;
+  }
+  return raw;
+}
+
+export function formatBandwidth(gb?: number, mbps?: number, locale?: SupportedLocale): string {
+  const parts: string[] = [];
+  if (typeof gb === "number" && gb > 0) {
+    parts.push(gb >= 1000 ? `${+(gb / 1000).toFixed(1)} TB` : `${Math.round(gb)} GB`);
+  }
+  if (typeof mbps === "number" && mbps > 0) {
+    parts.push(mbps >= 1000 ? `${+(mbps / 1000).toFixed(1)} Gbps` : `${mbps} Mbps`);
+  }
+  if (!parts.length) return "";
+  return locale === "zh" ? parts.join(" · ") : parts.join(" · ");
 }

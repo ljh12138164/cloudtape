@@ -586,7 +586,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 		if args.Limit <= 0 || args.Limit > 20 {
 			args.Limit = 10
 		}
-		items, err := s.store.GetRecentAlerts(readCtx, args.Category, args.Provider, args.Region, args.MaxUSD, args.Limit)
+		items, err := s.store.GetRecentAlerts(readCtx, args.Category, args.Provider, args.Region, args.MaxUSD, args.Limit, args.Provider == "hetzner_auction")
 		if err != nil {
 			return mcpToolErr("Failed to query alerts.")
 		}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type MetaDTO, type OfferDTO } from "@/lib/api";
 import {
@@ -10,7 +11,7 @@ import {
   toggleCompareOffer,
   type CompareEntry,
 } from "@/lib/compareStore";
-import { formatCNY, formatSpecKey, formatSpecValue, toApproxCNY } from "@/lib/specLabels";
+import { formatBandwidth, formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, toApproxCNY } from "@/lib/specLabels";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
@@ -39,185 +40,9 @@ interface OfferDetailPayload {
 
 const CNY_STORAGE_KEY = "cloudtape-cny";
 
-function getMarketStrings(isZh: boolean) {
-  return isZh
-    ? {
-        tabs: {
-          vps: "VPS / 独服",
-          llm: "大模型 API",
-          gpu: "云 GPU",
-          esim: "全球 eSIM",
-          domains: "域名 / 云存储",
-        },
-        vpsType: "机器类型",
-        vpsTypes: { all: "全部", vps_only: "云 VPS", dedicated: "物理独服" },
-        minCpu: "最低 vCPU",
-        minRam: "最低内存",
-        billingCycle: "付款周期",
-        cycles: { all: "不限", monthly: "月付", quarterly: "季付", semiannual: "半年付", annual: "年付" },
-        freeOnly: "只看免费模型",
-        minVram: "最低显存",
-        minData: "最低流量",
-        minDays: "最少天数",
-        cloudSub: "子分类",
-        cloudSubs: { domain: "域名比价", infra: "云存储 / 数据库" },
-        any: "不限",
-        cnyBtn: "参考人民币 ¥",
-        cnyHint: "原币 + 参考 ¥",
-        setupFirstYr: "含安装费首年均",
-        quickLabel: "快捷筛选",
-        searchPh: {
-          vps: "搜套餐、商家、机房（如 DC6 / 东京 / 搬瓦工）...",
-          llm: "搜模型名（DeepSeek / Claude / GPT / Qwen）...",
-          gpu: "搜显卡型号（4090 / H100 / A100 / L40S）...",
-          esim: "搜国家或地区（Japan / Singapore / Europe）...",
-          domains: "搜后缀或服务（.com / .ai / .dev / R2）...",
-        },
-        maxLbl: {
-          vps: "月预算上限 (USD)",
-          llm: "每百万 Token 上限 ($)",
-          gpu: "时租上限 ($/hr)",
-          esim: "套餐总价上限 (USD)",
-          domains: "年费上限 (USD)",
-        },
-        cols: {
-          vcpu: "vCPU",
-          ram: "内存",
-          disk: "硬盘",
-          ctx: "上下文",
-          in1m: "输入 $/1M",
-          out1m: "输出 $/1M",
-          extra: "缓存 / 量化",
-          vram: "显存",
-          hostSpec: "CPU / 内存",
-          nodes: "可用节点",
-          hourly: "时租",
-          data: "流量",
-          days: "天数",
-          perGb: "每 GB 价",
-          ipSms: "IP / 短信",
-          totalPrice: "总价",
-          reg: "首年注册",
-          renew: "次年续费",
-          transfer: "转入",
-          tco3: "3 年总价",
-          engine: "类型 / 引擎",
-          freeTier: "免费额度 / 说明",
-        },
-        sorts: {
-          price_asc: "价格从低到高",
-          price_desc: "价格从高到低",
-          unit_asc: "性价比单价优先",
-          ram_desc: "内存从大到小",
-          vram_desc: "显存从大到小",
-          output_asc: "输出单价从低到高",
-          input_asc: "输入单价从低到高",
-          ctx_desc: "上下文从长到短",
-          renewal_asc: "续费价从低到高",
-          tco3_asc: "3 年总价从低到高",
-          updated_desc: "最近更新",
-        },
-        freeBadge: "免费",
-        daysUnit: "天",
-        perMo: "/月",
-        perHr: "/时",
-        perYr: "/年",
-      }
-    : {
-        tabs: {
-          vps: "VPS & Dedicated",
-          llm: "LLM APIs",
-          gpu: "Cloud GPUs",
-          esim: "Travel eSIM",
-          domains: "Domains & Cloud",
-        },
-        vpsType: "Server Type",
-        vpsTypes: { all: "All", vps_only: "Cloud VPS", dedicated: "Dedicated" },
-        minCpu: "Min vCPU",
-        minRam: "Min RAM",
-        billingCycle: "Billing Cycle",
-        cycles: { all: "Any", monthly: "Monthly", quarterly: "Quarterly", semiannual: "6-Month", annual: "Annual" },
-        freeOnly: "Free models only",
-        minVram: "Min VRAM",
-        minData: "Min Data",
-        minDays: "Min Validity",
-        cloudSub: "Sub-Market",
-        cloudSubs: { domain: "Domains", infra: "Storage & DB" },
-        any: "Any",
-        cnyBtn: "Approx. ¥ CNY",
-        cnyHint: "Native + ¥ CNY",
-        setupFirstYr: "1st-yr avg w/ setup",
-        quickLabel: "Quick pick",
-        searchPh: {
-          vps: "Plan, provider, DC (DC6, Tokyo, Hetzner)...",
-          llm: "Model (DeepSeek, Claude, GPT, Qwen)...",
-          gpu: "GPU model (4090, H100, A100, L40S)...",
-          esim: "Destination (Japan, Singapore, Europe)...",
-          domains: "TLD or service (.com, .ai, .dev, R2)...",
-        },
-        maxLbl: {
-          vps: "Max Monthly (USD)",
-          llm: "Max $/1M Tokens",
-          gpu: "Max Hourly ($/hr)",
-          esim: "Max Plan Price (USD)",
-          domains: "Max Annual (USD)",
-        },
-        cols: {
-          vcpu: "vCPU",
-          ram: "RAM",
-          disk: "Storage",
-          ctx: "Context",
-          in1m: "Input /1M",
-          out1m: "Output /1M",
-          extra: "Cache / Quant",
-          vram: "VRAM",
-          hostSpec: "CPU / RAM",
-          nodes: "Availability",
-          hourly: "Hourly",
-          data: "Data",
-          days: "Days",
-          perGb: "$/GB",
-          ipSms: "IP / SMS",
-          totalPrice: "Total",
-          reg: "Register",
-          renew: "Renew /yr",
-          transfer: "Transfer",
-          tco3: "3-Yr Total",
-          engine: "Type / Engine",
-          freeTier: "Free Tier / Notes",
-        },
-        sorts: {
-          price_asc: "Price: Low to High",
-          price_desc: "Price: High to Low",
-          unit_asc: "Best Unit Value",
-          ram_desc: "Most RAM First",
-          vram_desc: "Most VRAM First",
-          output_asc: "Output $/1M: Low",
-          input_asc: "Input $/1M: Low",
-          ctx_desc: "Largest Context",
-          renewal_asc: "Lowest Renewal",
-          tco3_asc: "Lowest 3-Yr Total",
-          updated_desc: "Recently Updated",
-        },
-        freeBadge: "FREE",
-        daysUnit: "d",
-        perMo: "/mo",
-        perHr: "/hr",
-        perYr: "/yr",
-      };
-}
-
 const LLM_PRESETS = ["DeepSeek", "Claude", "GPT", "Gemini", "Qwen", "Llama"];
 const GPU_PRESETS = ["4090", "L40S", "A100", "H100", "H200"];
-const ESIM_PRESETS = [
-  { q: "Japan", zh: "日本", en: "Japan" },
-  { q: "Singapore", zh: "新加坡", en: "Singapore" },
-  { q: "Hong Kong", zh: "香港", en: "Hong Kong" },
-  { q: "United States", zh: "美国", en: "US" },
-  { q: "Europe", zh: "欧洲", en: "Europe" },
-  { q: "Korea", zh: "韩国", en: "Korea" },
-  { q: "Thailand", zh: "泰国", en: "Thailand" },
-];
+const ESIM_PRESETS = ["Japan", "Singapore", "Hong Kong", "United States", "Europe", "Korea", "Thailand"];
 const DOMAIN_PRESETS = [".com", ".net", ".org", ".dev", ".ai", ".io", ".xyz"];
 
 function marketToCategory(m: MarketKey): "vps" | "ai" | "esim" | "cloud" {
@@ -243,7 +68,7 @@ export function RadarWorkspace({
   providers,
 }: RadarWorkspaceProps) {
   const isZh = locale === "zh";
-  const mStr = useMemo(() => getMarketStrings(isZh), [isZh]);
+  const mStr = MARKET_STRINGS[locale];
 
   const [meta, setMeta] = useState<MetaDTO>(initialMeta);
   const [metaLoaded, setMetaLoaded] = useState<boolean>(initialMeta.total_offers > 0);
@@ -256,7 +81,10 @@ export function RadarWorkspace({
   const [minCpu, setMinCpu] = useState<string>("0");
   const [minRam, setMinRam] = useState<string>("0");
   const [billingCycle, setBillingCycle] = useState<string>("all");
+  const [groupSku, setGroupSku] = useState<boolean>(true);
+  const [excludeIpv6, setExcludeIpv6] = useState<boolean>(false);
   const [freeOnly, setFreeOnly] = useState<boolean>(false);
+  const [hideFree, setHideFree] = useState<boolean>(false);
   const [minVram, setMinVram] = useState<string>("0");
   const [minDataGb, setMinDataGb] = useState<string>("0");
   const [minDays, setMinDays] = useState<string>("0");
@@ -349,10 +177,13 @@ export function RadarWorkspace({
     if (params.get("cpu")) setMinCpu(params.get("cpu")!);
     if (params.get("ram")) setMinRam(params.get("ram")!);
     if (params.get("cycle")) setBillingCycle(params.get("cycle")!);
+    if (params.get("group") === "0") setGroupSku(false);
+    if (params.get("no_ipv6") === "1") setExcludeIpv6(true);
     if (params.get("vram")) setMinVram(params.get("vram")!);
     if (params.get("data")) setMinDataGb(params.get("data")!);
     if (params.get("days")) setMinDays(params.get("days")!);
     if (params.get("free") === "1") setFreeOnly(true);
+    if (params.get("hide_free") === "1") setHideFree(true);
     if (params.get("stock") === "all") setInStockOnly(false);
     const sortParam = params.get("sort");
     setSort(sortParam || defaultSortFor(initMarket, initCloudSub));
@@ -390,7 +221,10 @@ export function RadarWorkspace({
     if (market === "vps" && minCpu !== "0") p.set("cpu", minCpu);
     if (market === "vps" && minRam !== "0") p.set("ram", minRam);
     if (market === "vps" && billingCycle !== "all") p.set("cycle", billingCycle);
+    if (market === "vps" && !groupSku) p.set("group", "0");
+    if (market === "vps" && excludeIpv6) p.set("no_ipv6", "1");
     if (market === "llm" && freeOnly) p.set("free", "1");
+    if (market === "llm" && hideFree) p.set("hide_free", "1");
     if (market === "gpu" && minVram !== "0") p.set("vram", minVram);
     if (market === "esim" && minDataGb !== "0") p.set("data", minDataGb);
     if (market === "esim" && minDays !== "0") p.set("days", minDays);
@@ -405,7 +239,7 @@ export function RadarWorkspace({
     if (nextUrl !== window.location.pathname + window.location.search) {
       window.history.replaceState({}, "", nextUrl);
     }
-  }, [market, vpsType, cloudSub, region, minCpu, minRam, billingCycle, freeOnly, minVram, minDataGb, minDays, provider, debouncedQuery, debouncedMaxUsd, inStockOnly, sort]);
+  }, [market, vpsType, cloudSub, region, minCpu, minRam, billingCycle, groupSku, excludeIpv6, freeOnly, hideFree, minVram, minDataGb, minDays, provider, debouncedQuery, debouncedMaxUsd, inStockOnly, sort]);
 
   const loadOffers = useCallback(
     async (nextOffset: number, append: boolean) => {
@@ -427,7 +261,10 @@ export function RadarWorkspace({
       if (market === "vps" && minCpu !== "0") p.set("min_cpu", minCpu);
       if (market === "vps" && minRam !== "0") p.set("min_ram_gb", minRam);
       if (market === "vps" && billingCycle !== "all") p.set("billing_cycle", billingCycle);
+      if (market === "vps" && groupSku) p.set("group_sku", "1");
+      if (market === "vps" && excludeIpv6) p.set("exclude_ipv6", "1");
       if (market === "llm" && freeOnly) p.set("free_only", "1");
+      if (market === "llm" && hideFree) p.set("hide_free", "1");
       if (market === "gpu" && minVram !== "0") p.set("min_vram_gb", minVram);
       if (market === "esim" && minDataGb !== "0") p.set("min_data_gb", minDataGb);
       if (market === "esim" && minDays !== "0") p.set("min_days", minDays);
@@ -452,7 +289,7 @@ export function RadarWorkspace({
         if (seq === reqSeqRef.current) setLoading(false);
       }
     },
-    [market, vpsType, cloudSub, inStockOnly, region, minCpu, minRam, billingCycle, freeOnly, minVram, minDataGb, minDays, provider, debouncedQuery, debouncedMaxUsd, sort],
+    [market, vpsType, cloudSub, inStockOnly, region, minCpu, minRam, billingCycle, groupSku, excludeIpv6, freeOnly, hideFree, minVram, minDataGb, minDays, provider, debouncedQuery, debouncedMaxUsd, sort],
   );
 
   useEffect(() => {
@@ -480,7 +317,15 @@ export function RadarWorkspace({
       const r = await fetch(`/api/v1/offers/${offer.id}`);
       if (!r.ok) return;
       const payload = (await r.json()) as OfferDetailPayload;
-      if (payload?.offer) setDetail(payload);
+      if (payload?.offer) {
+        const mergedSpecs = {
+          ...(offer.specs?.sku_count ? { sku_count: offer.specs.sku_count } : {}),
+          ...(offer.specs?.sku_dcs ? { sku_dcs: offer.specs.sku_dcs } : {}),
+          ...(offer.specs?.sku_cycles ? { sku_cycles: offer.specs.sku_cycles } : {}),
+          ...(payload.offer.specs || {}),
+        };
+        setDetail({ offer: { ...payload.offer, specs: mergedSpecs }, history: payload.history || [] });
+      }
     } catch {
     } finally {
       setDetailLoading(false);
@@ -497,6 +342,7 @@ export function RadarWorkspace({
     setMaxUsdInput("");
     setDebouncedMaxUsd("");
     setFreeOnly(false);
+    setHideFree(false);
     setSort(defaultSortFor(next, next === "domains" ? cloudSub : "domain"));
   };
 
@@ -516,7 +362,10 @@ export function RadarWorkspace({
     setMinCpu("0");
     setMinRam("0");
     setBillingCycle("all");
+    setGroupSku(true);
+    setExcludeIpv6(false);
     setFreeOnly(false);
+    setHideFree(false);
     setMinVram("0");
     setMinDataGb("0");
     setMinDays("0");
@@ -612,7 +461,7 @@ export function RadarWorkspace({
           title={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS ? t.compare.maxTip : t.compare.addBtn}
           onClick={(e) => {
             e.stopPropagation();
-            toggleCompareOffer(o);
+            toggleCompareOffer(o, locale);
           }}
         >
           {compareIds.has(o.id) ? <Check size={11.5} aria-hidden="true" /> : <Plus size={11.5} aria-hidden="true" />}
@@ -655,7 +504,7 @@ export function RadarWorkspace({
           <span>{history.length ? `${history.length} ${t.table.eventsUnit}` : t.drawer.noHistory}</span>
           <strong className="mono" style={{ color: "var(--ink)", whiteSpace: "nowrap" }}>
             {formatCurrency(offer.price_amount, offer.currency)}
-            {formatCycle(offer.price_basis, offer.billing_cycle)}
+            {formatCycle(offer.price_basis, offer.billing_cycle, locale)}
           </strong>
         </div>
       </>
@@ -746,6 +595,32 @@ export function RadarWorkspace({
                     <span className="ct-switch-thumb" />
                   </button>
                 </div>
+                <div className="toggle-row">
+                  <span>{mStr.groupSku}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={groupSku}
+                    aria-label={mStr.groupSku}
+                    className="ct-switch"
+                    onClick={() => setGroupSku((v) => !v)}
+                  >
+                    <span className="ct-switch-thumb" />
+                  </button>
+                </div>
+                <div className="toggle-row">
+                  <span>{mStr.excludeIpv6}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={excludeIpv6}
+                    aria-label={mStr.excludeIpv6}
+                    className="ct-switch"
+                    onClick={() => setExcludeIpv6((v) => !v)}
+                  >
+                    <span className="ct-switch-thumb" />
+                  </button>
+                </div>
               </div>
 
               <div className="filter-group">
@@ -826,7 +701,32 @@ export function RadarWorkspace({
                   aria-checked={freeOnly}
                   aria-label={mStr.freeOnly}
                   className="ct-switch"
-                  onClick={() => setFreeOnly((v) => !v)}
+                  onClick={() => {
+                    setFreeOnly((v) => {
+                      const next = !v;
+                      if (next) setHideFree(false);
+                      return next;
+                    });
+                  }}
+                >
+                  <span className="ct-switch-thumb" />
+                </button>
+              </div>
+              <div className="toggle-row">
+                <span>{mStr.hideFree}</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hideFree}
+                  aria-label={mStr.hideFree}
+                  className="ct-switch"
+                  onClick={() => {
+                    setHideFree((v) => {
+                      const next = !v;
+                      if (next) setFreeOnly(false);
+                      return next;
+                    });
+                  }}
                 >
                   <span className="ct-switch-thumb" />
                 </button>
@@ -1033,17 +933,18 @@ export function RadarWorkspace({
                 <button type="button" className={queryInput === "" ? "chip-btn active" : "chip-btn"} onClick={() => { setQueryInput(""); setDebouncedQuery(""); }}>
                   {t.filters.all}
                 </button>
-                {ESIM_PRESETS.map((ep) => (
+                {ESIM_PRESETS.map((q) => (
                   <button
-                    key={ep.q}
+                    key={q}
                     type="button"
-                    className={queryInput.toLowerCase() === ep.q.toLowerCase() ? "chip-btn active" : "chip-btn"}
-                    onClick={() => { setQueryInput(ep.q); setDebouncedQuery(ep.q); }}
+                    className={queryInput.toLowerCase() === q.toLowerCase() ? "chip-btn active" : "chip-btn"}
+                    onClick={() => { setQueryInput(q); setDebouncedQuery(q); }}
                   >
-                    {isZh ? ep.zh : ep.en}
+                    {mStr.esimCountries[q] || q}
                   </button>
                 ))}
               </div>
+              <span style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>{mStr.esimNotice}</span>
             </div>
           )}
 
@@ -1144,12 +1045,32 @@ export function RadarWorkspace({
                     if (market === "vps") {
                       const cpuLabel = s.vcpu ? `${s.vcpu} vCPU` : s.cpu ? String(s.cpu).slice(0, 22) : "—";
                       const ramVal = s.ram_gb ? `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB` : "—";
-                      const diskLabel = s.disk_summary ? String(s.disk_summary).slice(0, 28) : s.disk_gb ? `${s.disk_gb} GB` : "—";
+                      const diskLabel = s.disk_summary
+                        ? String(s.disk_summary).slice(0, 44)
+                        : s.disk_gb
+                        ? `${s.disk_gb} GB${s.has_nvme ? " NVMe" : ""}`
+                        : "—";
+                      const bwLabel = formatBandwidth(
+                        typeof s.bandwidth_gb === "number" ? s.bandwidth_gb : undefined,
+                        typeof s.bandwidth_mbps === "number" ? s.bandwidth_mbps : typeof s.port_speed_mbps === "number" ? s.port_speed_mbps : undefined,
+                        locale,
+                      );
+                      const isIpv6Only = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || o.offer_key.toLowerCase().includes("-v6:");
+                      const routeTag = typeof s.route === "string" && s.route && s.route !== "Standard KVM" ? s.route : "";
+                      const cycleLockLabel = mStr.cycleLock[o.billing_cycle] || "";
+                      const skuDcs = Array.isArray(s.sku_dcs) ? (s.sku_dcs as string[]) : [];
+                      const dcPrimary = formatDatacenter(o.datacenter, t.regions[o.region] || o.region.toUpperCase(), locale);
+                      const extraDcCount = skuDcs.length > 1 ? skuDcs.length - 1 : 0;
                       const firstYrMonthly = o.setup_fee > 0 && o.billing_cycle === "monthly" ? o.price_amount + o.setup_fee / 12 : null;
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <span>{o.title}</span>
+                              {isIpv6Only && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
+                              {routeTag && <span className="tag-badge tag-blue">{routeTag}</span>}
+                              {cycleLockLabel && <span className="tag-badge tag-amber">{cycleLockLabel}</span>}
+                            </span>
                             <span className="plan-sub">{o.provider_name}</span>
                           </td>
                           <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{cpuLabel}</td>
@@ -1157,9 +1078,17 @@ export function RadarWorkspace({
                             {ramVal}
                             {s.ecc ? <span className="tag-badge" style={{ marginLeft: "5px" }}>ECC</span> : null}
                           </td>
-                          <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{diskLabel}</td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
+                            <div>{diskLabel}</div>
+                            {bwLabel && <span className="price-sub">{bwLabel}</span>}
+                          </td>
                           <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-                            {o.datacenter || t.regions[o.region] || o.region.toUpperCase()}
+                            <span>{dcPrimary}</span>
+                            {extraDcCount > 0 && (
+                              <span className="tag-badge tag-blue" style={{ marginLeft: "6px" }} title={skuDcs.join(", ")}>
+                                +{extraDcCount} {mStr.moreDcs}
+                              </span>
+                            )}
                           </td>
                           <td>
                             <span className={`stock-pill ${stockClass(o.stock_status)}`}>
@@ -1170,7 +1099,7 @@ export function RadarWorkspace({
                           <td>
                             <span className="price-main">
                               {formatCurrency(o.price_amount, o.currency)}
-                              {formatCycle(o.price_basis, o.billing_cycle)}
+                              {formatCycle(o.price_basis, o.billing_cycle, locale)}
                             </span>
                             {o.setup_fee > 0 && firstYrMonthly != null && (
                               <span className="price-sub">
@@ -1178,7 +1107,7 @@ export function RadarWorkspace({
                               </span>
                             )}
                             {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
-                              <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}/mo</span>
+                              <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
                             )}
                             {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, mStr.perMo)}
                           </td>
@@ -1224,10 +1153,14 @@ export function RadarWorkspace({
                     if (market === "gpu") {
                       const vram = s.vram_gb ? `${s.vram_gb} GB` : "—";
                       const hostSpec = [s.vcpu ? `${s.vcpu} vCPU` : "", s.ram_gb ? `${s.ram_gb} GB RAM` : ""].filter(Boolean).join(" · ") || "—";
+                      const isRunpodOverlap = o.provider_slug === "shadeform" && (String(s.cloud || "").toLowerCase() === "runpod" || s.direct_source === "runpod");
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <span>{o.title}</span>
+                              {isRunpodOverlap && <span className="tag-badge">{mStr.runpodOverlap}</span>}
+                            </span>
                             <span className="plan-sub">{o.provider_name}</span>
                           </td>
                           <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{vram}</td>
@@ -1240,7 +1173,7 @@ export function RadarWorkspace({
                             </span>
                           </td>
                           <td>
-                            <span className="price-main">{formatCurrency(o.price_amount, o.currency)}/hr</span>
+                            <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perHr}</span>
                             {renderApproxCny(o.price_amount, o.currency, mStr.perHr)}
                           </td>
                           {renderRowActions(o)}
@@ -1253,10 +1186,16 @@ export function RadarWorkspace({
                       const daysLbl = s.days ? `${s.days} ${mStr.daysUnit}` : o.billing_cycle || "—";
                       const perGb = o.unit_metric_usd != null ? `$${o.unit_metric_usd.toFixed(2)}/GB` : "—";
                       const ipSms = [s.ip_route ? `IP: ${s.ip_route}` : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ") || "—";
+                      const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              <span>{o.title}</span>
+                              <span className={`tag-badge ${isB2B ? "tag-amber" : "tag-restock"}`}>
+                                {isB2B ? mStr.b2bBadge : mStr.b2cBadge}
+                              </span>
+                            </span>
                             <span className="plan-sub">{o.provider_name} · {o.datacenter || t.regions[o.region] || o.region}</span>
                           </td>
                           <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{dataLbl}</td>
@@ -1282,11 +1221,14 @@ export function RadarWorkspace({
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
                             <span className="plan-title mono">{tld}</span>
-                            <span className="plan-sub">{o.provider_name}</span>
+                            <span className="plan-sub">
+                              {o.provider_name}
+                              {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
+                            </span>
                           </td>
                           <td className="mono" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>${reg.toFixed(2)}</td>
                           <td className="mono" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
-                            {ren != null ? `$${ren.toFixed(2)}/yr` : "—"}
+                            {ren != null ? `$${ren.toFixed(2)}${mStr.perYr}` : "—"}
                             {ren != null && renderApproxCny(ren, "USD", mStr.perYr)}
                           </td>
                           <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
@@ -1315,7 +1257,7 @@ export function RadarWorkspace({
                         <td>
                           <span className="price-main">
                             {formatCurrency(o.price_amount, o.currency)}
-                            {formatCycle(o.price_basis, o.billing_cycle)}
+                            {formatCycle(o.price_basis, o.billing_cycle, locale)}
                           </span>
                           {renderApproxCny(o.price_amount, o.currency, "")}
                         </td>

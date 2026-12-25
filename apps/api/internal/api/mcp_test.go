@@ -20,10 +20,11 @@ import (
 )
 
 type fakeStore struct {
-	offers    []model.Offer
-	alerts    []model.OfferHistory
-	providers []model.ProviderStatus
-	lastFlt   db.OfferFilter
+	offers           []model.Offer
+	alerts           []model.OfferHistory
+	providers        []model.ProviderStatus
+	lastFlt          db.OfferFilter
+	lastIncAuctions  bool
 }
 
 func (f *fakeStore) Ping(context.Context) error { return nil }
@@ -107,7 +108,8 @@ func (f *fakeStore) GetAuctions(_ context.Context, _ int) ([]model.Offer, error)
 	return out, nil
 }
 
-func (f *fakeStore) GetRecentAlerts(_ context.Context, _, _, _ string, _ *float64, _ int) ([]model.OfferHistory, error) {
+func (f *fakeStore) GetRecentAlerts(_ context.Context, _, _, _ string, _ *float64, _ int, includeAuctions bool) ([]model.OfferHistory, error) {
+	f.lastIncAuctions = includeAuctions
 	return f.alerts, nil
 }
 
@@ -313,7 +315,7 @@ func TestOfferMarketFilterQueryParams(t *testing.T) {
 	fs := srv.store.(*fakeStore)
 
 	rec := httptest.NewRecorder()
-	url := "/api/v1/offers?category=cloud&sub_category=domain&billing_cycle=yearly&min_vram_gb=24&min_data_gb=5&min_days=7&free_only=1&sort=renewal_asc"
+	url := "/api/v1/offers?category=cloud&sub_category=domain&billing_cycle=yearly&min_vram_gb=24&min_data_gb=5&min_days=7&free_only=1&hide_free=1&exclude_ipv6=1&group_sku=1&sort=renewal_asc"
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -324,7 +326,19 @@ func TestOfferMarketFilterQueryParams(t *testing.T) {
 	if fs.lastFlt.MinVRAMGB == nil || *fs.lastFlt.MinVRAMGB != 24 ||
 		fs.lastFlt.MinDataGB == nil || *fs.lastFlt.MinDataGB != 5 ||
 		fs.lastFlt.MinDays == nil || *fs.lastFlt.MinDays != 7 ||
-		!fs.lastFlt.FreeOnly || fs.lastFlt.Sort != "renewal_asc" {
+		!fs.lastFlt.FreeOnly || !fs.lastFlt.HideFree || !fs.lastFlt.ExcludeIPv6Only || !fs.lastFlt.GroupSKU || fs.lastFlt.Sort != "renewal_asc" {
 		t.Fatalf("unexpected numeric/sort filters: %+v", fs.lastFlt)
+	}
+
+	// Verify /api/v1/alerts excludes routine auctions by default and allows opt-in
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/alerts", nil))
+	if rec.Code != http.StatusOK || fs.lastIncAuctions {
+		t.Fatalf("expected includeAuctions=false by default, got code=%d inc=%v", rec.Code, fs.lastIncAuctions)
+	}
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/alerts?include_auctions=1", nil))
+	if rec.Code != http.StatusOK || !fs.lastIncAuctions {
+		t.Fatalf("expected includeAuctions=true when requested, got code=%d inc=%v", rec.Code, fs.lastIncAuctions)
 	}
 }

@@ -138,8 +138,9 @@ func (c *HetznerAuctionConnector) Fetch(ctx context.Context, src config.SourceCo
 				"ram_gb":        ramGB,
 				"ecc":           s.Hardware.RAM.ECC,
 				"disk_gb":       diskGB,
-				"disk_summary":  diskSummary,
-				"has_nvme":      len(s.Hardware.Storage.Details.NVMe) > 0,
+				"disk_summary":   diskSummary,
+				"has_nvme":       len(s.Hardware.Storage.Details.NVMe) > 0,
+				"has_ipv4":       true,
 				"bandwidth_mbps": s.Details.Bandwidth,
 				"traffic":       s.Details.Traffic,
 				"price_usd":     usdPrice,
@@ -207,14 +208,16 @@ func (c *HetznerDedicatedConnector) Fetch(ctx context.Context, src config.Source
 		if ramGB > 0 && usdMonth > 0 {
 			unitUSD = ptrFloat(usdMonth / float64(ramGB))
 		}
-		tags := []string{"dedicated", "bare-metal"}
+		tags := []string{"dedicated", "bare-metal", "catalog"}
 		if gpu != "" {
 			tags = append(tags, "gpu")
 		}
-		if strings.Contains(strings.ToLower(ramStr), "ecc") {
+		hasECC := strings.Contains(strings.ToLower(ramStr), "ecc")
+		hasNVMe := strings.Contains(strings.ToLower(storage), "nvme")
+		if hasECC {
 			tags = append(tags, "ecc")
 		}
-		if strings.Contains(strings.ToLower(storage), "nvme") {
+		if hasNVMe {
 			tags = append(tags, "nvme")
 		}
 
@@ -235,13 +238,17 @@ func (c *HetznerDedicatedConnector) Fetch(ctx context.Context, src config.Source
 			NormalizedMonthlyUSD: ptrFloat(usdMonth),
 			UnitMetricUSD:        unitUSD,
 			UnitMetricLabel:      "$/GB RAM",
-			StockStatus:          model.StockUnknown,
+			// Official Server Finder catalog lists orderable models without per-DC stock flags
+			StockStatus:          model.StockInStock,
 			IsEphemeral:          false,
 			SourceURL:            pageURL,
 			Specs: map[string]any{
 				"cpu":          cpu,
 				"ram_gb":       ramGB,
 				"ram_raw":      ramStr,
+				"ecc":          hasECC,
+				"has_nvme":     hasNVMe,
+				"has_ipv4":     true,
 				"disk_summary": storage,
 				"gpu":          gpu,
 				"price_usd":    usdMonth,
@@ -410,6 +417,8 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 					"vcpu":         t.VCPUs,
 					"ram_gb":       ramGB,
 					"disk_gb":      diskGB,
+					"bandwidth_gb": t.Transfer,
+					"has_ipv4":     true,
 					"hourly_usd":   hourly,
 					"transfer_raw": t.Transfer,
 				},
@@ -511,6 +520,15 @@ func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*m
 			if ramGB > 0 {
 				unitUSD = ptrFloat(price / ramGB)
 			}
+			isIPv6Only := strings.HasSuffix(strings.ToLower(p.ID), "-v6")
+			hasNVMe := strings.EqualFold(p.Type, "vhp") || strings.EqualFold(p.Type, "vhf")
+			vTags := []string{"vps", p.Type}
+			if isIPv6Only {
+				vTags = append(vTags, "ipv6-only")
+			}
+			if hasNVMe {
+				vTags = append(vTags, "nvme")
+			}
 			offers = append(offers, model.RawOffer{
 				ProviderSlug:         src.Slug,
 				Category:             model.CategoryVPS,
@@ -536,10 +554,13 @@ func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*m
 					"ram_gb":       ramGB,
 					"disk_gb":      p.Disk * maxInt1(p.DiskCount),
 					"bandwidth_gb": p.Bandwidth,
+					"has_nvme":     hasNVMe,
+					"ipv6_only":    isIPv6Only,
+					"has_ipv4":     !isIPv6Only,
 					"hourly_usd":   p.HourlyCost,
 					"invoice_type": p.InvoiceType,
 				},
-				Tags: []string{"vps", p.Type},
+				Tags: vTags,
 			})
 		}
 	}
@@ -670,6 +691,9 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 					"vcpu":           s.CPUDetails.Cores,
 					"ram_gb":         ramGB,
 					"ram_raw":        ramName,
+					"ecc":            strings.Contains(strings.ToLower(ramName), "ecc"),
+					"has_nvme":       strings.Contains(strings.ToLower(storageName), "nvme"),
+					"has_ipv4":       true,
 					"disk_summary":   storageName,
 					"bandwidth_mbps": s.BandwidthMbps,
 					"raw_avail":      avail,
@@ -749,7 +773,8 @@ func (c *BandwagonHostConnector) Fetch(ctx context.Context, src config.SourceCon
 			stock = model.StockInStock
 		}
 		tags := append([]string{"vps"}, o.TierIDs...)
-		if strings.Contains(strings.ToLower(o.Name), "gia") || strings.Contains(strings.ToLower(o.Location.DatacenterName), "cn2") {
+		routeLabel := detectBWHRoute(o.Name, o.Location.DatacenterID, o.Location.DatacenterName)
+		if strings.Contains(strings.ToLower(routeLabel), "cn2") {
 			tags = append(tags, "cn2-gia")
 		}
 
@@ -785,6 +810,9 @@ func (c *BandwagonHostConnector) Fetch(ctx context.Context, src config.SourceCon
 				"vcpu":            o.Specifications.VCPUCount,
 				"ram_gb":          ramGB,
 				"disk_gb":         o.Specifications.StorageGB,
+				"has_nvme":        true,
+				"has_ipv4":        true,
+				"route":           routeLabel,
 				"bandwidth_gb":    o.Specifications.TransferGBPerMonth,
 				"port_speed_mbps": o.Specifications.PortSpeedMbps,
 				"city":            o.Location.City,
@@ -795,6 +823,26 @@ func (c *BandwagonHostConnector) Fetch(ctx context.Context, src config.SourceCon
 	}
 	res.Offers = offers
 	return res, nil
+}
+
+func detectBWHRoute(name, dcID, dcName string) string {
+	s := strings.ToLower(name + " " + dcID + " " + dcName)
+	switch {
+	case strings.Contains(s, "jpty") || strings.Contains(s, "tokyo"):
+		return "Japan CN2 GIA"
+	case strings.Contains(s, "jpos") || strings.Contains(s, "softbank") || strings.Contains(s, "osaka"):
+		return "Japan SoftBank"
+	case strings.Contains(s, "hk") || strings.Contains(s, "hong kong"):
+		return "HK CN2/CMI"
+	case strings.Contains(s, "eunl") || strings.Contains(s, "amsterdam"):
+		return "EU 9929/CMIN2"
+	case strings.Contains(s, "gia-e") || strings.Contains(s, "dc6") || strings.Contains(s, "dc9"):
+		return "CN2 GIA-E"
+	case strings.Contains(s, "cn2") || strings.Contains(s, "gia"):
+		return "CN2 GIA"
+	default:
+		return "Standard KVM"
+	}
 }
 
 func normalizeCycle(raw string) string {

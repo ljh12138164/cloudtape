@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { ALL_PROVIDER_SLUGS, localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
 import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
@@ -24,9 +25,40 @@ const providers = liveProviders.length > 0
         website_url: m?.websiteUrl || "",
         active_count: 0,
         in_stock_count: 0,
+        last_status: "",
+        last_run_at: undefined as string | undefined,
+        last_success_at: undefined as string | undefined,
         notes: "",
       };
     });
+const syncCopy = MARKET_STRINGS[locale].sync;
+function formatSyncTime(iso?: string): string {
+  if (!iso) return syncCopy.pending;
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return syncCopy.pending;
+  const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (diffMin < 1) return syncCopy.justNow;
+  if (diffMin < 60) return syncCopy.minAgo.replace("{n}", String(diffMin));
+  const hrs = Math.round(diffMin / 60);
+  return syncCopy.hrAgo.replace("{n}", String(hrs));
+}
+function statusMeta(status?: string, lastSuccess?: string, lastRun?: string): { color: string; text: string } {
+  const s = (status || "").toLowerCase();
+  const rel = formatSyncTime(lastSuccess || lastRun);
+  if (s === "error") {
+    return {
+      color: "var(--stock-drop)",
+      text: lastSuccess ? syncCopy.syncIssueLastOk.replace("{t}", rel) : syncCopy.syncIssue,
+    };
+  }
+  if (s === "guarded") {
+    return { color: "var(--stock-warn)", text: syncCopy.guarded.replace("{t}", rel) };
+  }
+  if (s === "ok") {
+    return { color: "var(--stock-in-dot)", text: rel };
+  }
+  return { color: "var(--stock-out)", text: syncCopy.pending };
+}
 const providerBase = localizePath("/providers", locale);
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const jsonLd = [
@@ -80,6 +112,7 @@ const jsonLd = [
     {providers.map((p) => {
       const catName = t.cats[p.category as keyof typeof t.cats] || p.category.toUpperCase();
       const note = t.providerNotes[p.slug] || p.notes;
+      const sm = statusMeta(p.last_status, p.last_success_at, p.last_run_at);
       const countText =
         p.active_count === 0
           ? null
@@ -93,6 +126,10 @@ const jsonLd = [
             <span class="tag-badge">{catName}</span>
           </div>
           <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">{note}</p>
+          <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-muted);" class="mono">
+            <span class="stock-dot" style={`background:${sm.color};`}></span>
+            <span>{sm.text}</span>
+          </div>
           <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
             <span class="mono" style="color:var(--ink-muted);">
               {countText ?? <span class="sk sk-line" style="width:76px;"></span>}
@@ -104,9 +141,32 @@ const jsonLd = [
     })}
   </div>
 
-  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit }}>
+  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit, syncCopy }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const fmtSync = (iso) => {
+        if (!iso) return syncCopy.pending;
+        const ts = Date.parse(iso);
+        if (Number.isNaN(ts)) return syncCopy.pending;
+        const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+        if (m < 1) return syncCopy.justNow;
+        if (m < 60) return syncCopy.minAgo.replace("{n}", String(m));
+        const h = Math.round(m / 60);
+        return syncCopy.hrAgo.replace("{n}", String(h));
+      };
+      const getStatusMeta = (p) => {
+        const s = String(p.last_status || "").toLowerCase();
+        const rel = fmtSync(p.last_success_at || p.last_run_at);
+        if (s === "error") {
+          return {
+            color: "var(--stock-drop)",
+            text: p.last_success_at ? syncCopy.syncIssueLastOk.replace("{t}", rel) : syncCopy.syncIssue,
+          };
+        }
+        if (s === "guarded") return { color: "var(--stock-warn)", text: syncCopy.guarded.replace("{t}", rel) };
+        if (s === "ok") return { color: "var(--stock-in-dot)", text: rel };
+        return { color: "var(--stock-out)", text: syncCopy.pending };
+      };
       fetch("/api/v1/providers")
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
@@ -121,6 +181,7 @@ const jsonLd = [
               const note = notes[p.slug] || p.notes || "";
               const inS = Number(p.in_stock_count || 0);
               const act = Number(p.active_count || 0);
+              const sm = getStatusMeta(p);
               const countText = inS === 0 && act > 0 ? `${act} ${trackedLabel}` : `${inS} / ${act} ${inStockLabel}`;
               return `<a class="provider-tile" href="${esc(providerBase)}${encodeURIComponent(p.slug)}/">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
@@ -128,6 +189,10 @@ const jsonLd = [
                   <span class="tag-badge">${esc(cat)}</span>
                 </div>
                 <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">${esc(note)}</p>
+                <div class="mono" style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-muted);">
+                  <span class="stock-dot" style="background:${sm.color};"></span>
+                  <span>${esc(sm.text)}</span>
+                </div>
                 <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border-hair);font-size:12px;">
                   <span class="mono" style="color:var(--ink-muted);">${esc(countText)}</span>
                   <span style="color:var(--accent);font-weight:700;">${esc(inspectLabel)} →</span>

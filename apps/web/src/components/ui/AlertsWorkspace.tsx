@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Rss } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
+import { formatCurrency } from "@/lib/api";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
@@ -31,10 +33,12 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
   const [category, setCategory] = useState<string>("all");
   const [region, setRegion] = useState<string>("all");
   const [maxUsd, setMaxUsd] = useState<string>("");
+  const [includeAuctions, setIncludeAuctions] = useState<boolean>(false);
   const [events, setEvents] = useState<AlertEventDTO[]>(initialEvents);
   const [loading, setLoading] = useState<boolean>(initialEvents.length === 0);
   const [origin, setOrigin] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
+  const mStr = MARKET_STRINGS[locale];
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -46,6 +50,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
     if (category !== "all") p.set("category", category);
     if (region !== "all") p.set("region", region);
     if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
+    if (includeAuctions) p.set("include_auctions", "1");
     const ctrl = new AbortController();
     setLoading(true);
     fetch(`/api/v1/alerts?${p.toString()}`, { signal: ctrl.signal })
@@ -58,7 +63,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
         if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, [category, region, maxUsd]);
+  }, [category, region, maxUsd, includeAuctions]);
 
   const filteredEvents = useMemo(() => {
     if (eventFilter === "all") return events;
@@ -76,6 +81,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
     if (category !== "all") p.set("category", category);
     if (region !== "all") p.set("region", region);
     if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
+    if (includeAuctions) p.set("include_auctions", "1");
     const qs = p.toString();
     return qs ? `${base}?${qs}` : base;
   };
@@ -163,6 +169,14 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
           </div>
 
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={includeAuctions ? "chip-btn active" : "chip-btn"}
+              aria-pressed={includeAuctions}
+              onClick={() => setIncludeAuctions((v) => !v)}
+            >
+              {mStr.includeAuctions}
+            </button>
             <div style={{ width: "145px" }}>
               <UiSelect
                 id="ab-reg"
@@ -215,8 +229,8 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                   const hasDelta = ev.old_price != null && ev.old_price > 0 && ev.old_price !== ev.new_price;
                   const pctDiff = hasDelta ? Math.round(((ev.new_price - ev.old_price!) / ev.old_price!) * 100) : null;
                   const price = hasDelta
-                    ? `${ev.currency} ${ev.old_price} → ${ev.new_price}`
-                    : `${ev.currency} ${ev.new_price}`;
+                    ? `${formatCurrency(ev.old_price!, ev.currency)} → ${formatCurrency(ev.new_price, ev.currency)}`
+                    : formatCurrency(ev.new_price, ev.currency);
                   return (
                     <tr key={ev.id}>
                       <td>

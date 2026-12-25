@@ -84,7 +84,8 @@ func (s *Server) collectFeedEntries(ctx context.Context, r *http.Request) ([]fee
 	}
 	maxUSD := parseQueryFloatPtr(q.Get("max_usd"))
 
-	events, err := s.store.GetRecentAlerts(ctx, category, provider, region, maxUSD, 50)
+	includeAuctions := parseQueryBool(q.Get("include_auctions"))
+	events, err := s.store.GetRecentAlerts(ctx, category, provider, region, maxUSD, 50, includeAuctions)
 	if err != nil {
 		return nil, time.Time{}, meta, err
 	}
@@ -115,10 +116,14 @@ func (s *Server) collectFeedEntries(ctx context.Context, r *http.Request) ([]fee
 			Stock:    "in_stock",
 			MaxUSD:   maxUSD,
 			Sort:     "updated_desc",
-			Limit:    25,
+			Limit:    40,
 		})
 		if qErr == nil {
+			added := 0
 			for _, o := range offers {
+				if !includeAuctions && provider == "" && o.ProviderSlug == "hetzner_auction" {
+					continue
+				}
 				priceText := fmt.Sprintf("%s %.4g/%s", o.Currency, o.PriceAmount, o.BillingCycle)
 				entries = append(entries, feedEntry{
 					ID:          fmt.Sprintf("%s/plan?id=%d", origin, o.ID),
@@ -128,6 +133,10 @@ func (s *Server) collectFeedEntries(ctx context.Context, r *http.Request) ([]fee
 					Category:    o.Category,
 					PublishedAt: o.LastSeenAt,
 				})
+				added++
+				if added >= 25 {
+					break
+				}
 			}
 		}
 	}
@@ -365,22 +374,19 @@ func (s *Server) handleLLMsFullTxt(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(fmt.Sprintf("- [%s](%s%s/providers/%s/) (%s, %d/%d in stock) — %s\n", p.Name, origin, prefix, p.Slug, p.Category, p.InStockCount, p.ActiveCount, p.WebsiteURL))
 	}
 
+	min1GB := 1.0
 	categories := []struct {
-		key   string
 		title string
+		flt   db.OfferFilter
 	}{
-		{"vps", "VPS & Dedicated (Lowest In-Stock)"},
-		{"ai", "AI GPU & LLM API (Lowest In-Stock)"},
-		{"esim", "Global eSIM (Lowest In-Stock)"},
-		{"cloud", "Domains & Cloud Infra (Lowest In-Stock)"},
+		{"VPS & Dedicated (Lowest In-Stock IPv4, Grouped by SKU)", db.OfferFilter{Category: "vps", Stock: "in_stock", ExcludeIPv6Only: true, GroupSKU: true, Sort: "price_asc", Limit: 25}},
+		{"LLM APIs (Lowest Output $/1M Tokens)", db.OfferFilter{Category: "ai", SubCategory: "llm-api", HideFree: true, Stock: "in_stock", Sort: "output_asc", Limit: 25}},
+		{"Cloud GPUs (Lowest On-Demand Hourly)", db.OfferFilter{Category: "ai", SubCategory: "gpu-cloud", Stock: "in_stock", Sort: "price_asc", Limit: 25}},
+		{"Global eSIM (>=1GB, Lowest $/GB)", db.OfferFilter{Category: "esim", Stock: "in_stock", MinDataGB: &min1GB, Sort: "unit_asc", Limit: 25}},
+		{"Domains (Lowest Annual Renewal)", db.OfferFilter{Category: "cloud", SubCategory: "domain", Stock: "in_stock", Sort: "renewal_asc", Limit: 25}},
 	}
 	for _, cat := range categories {
-		offers, _, err := s.store.QueryOffers(r.Context(), db.OfferFilter{
-			Category: cat.key,
-			Stock:    "in_stock",
-			Sort:     "price_asc",
-			Limit:    25,
-		})
+		offers, _, err := s.store.QueryOffers(r.Context(), cat.flt)
 		if err != nil || len(offers) == 0 {
 			continue
 		}

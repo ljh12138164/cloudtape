@@ -26,7 +26,7 @@ const [meta, initialOffersRes, providersRes] = await Promise.all([
     scheduler_mode: "serial (max=1)",
   }),
   fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
-    "/api/v1/offers?category=vps&stock=in_stock&sort=price_asc&limit=40",
+    "/api/v1/offers?category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=40",
     { total: 0, items: [] },
   ),
   fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] }),

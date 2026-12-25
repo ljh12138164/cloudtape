@@ -27,7 +27,7 @@ type ReadStore interface {
 	GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error)
 	GetOfferByProviderSlug(ctx context.Context, provider, slug string) (*model.Offer, []model.OfferHistory, error)
 	GetAuctions(ctx context.Context, limit int) ([]model.Offer, error)
-	GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int) ([]model.OfferHistory, error)
+	GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int, includeAuctions bool) ([]model.OfferHistory, error)
 	GetProvidersStatus(ctx context.Context) ([]model.ProviderStatus, []model.ScanRun, error)
 }
 
@@ -127,7 +127,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
-	events, err := s.store.GetRecentAlerts(r.Context(), "", "", "", nil, 12)
+	events, err := s.store.GetRecentAlerts(r.Context(), "", "", "", nil, 12, false)
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -217,8 +217,11 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 		Stock:        q.Get("stock"),
 		BillingCycle: q.Get("billing_cycle"),
 		Query:        strings.TrimSpace(q.Get("q")),
-		FreeOnly:     strings.EqualFold(strings.TrimSpace(q.Get("free_only")), "true") || q.Get("free_only") == "1",
-		Sort:         q.Get("sort"),
+		FreeOnly:        parseQueryBool(q.Get("free_only")),
+		HideFree:        parseQueryBool(q.Get("hide_free")),
+		ExcludeIPv6Only: parseQueryBool(q.Get("exclude_ipv6")),
+		GroupSKU:        parseQueryBool(q.Get("group_sku")),
+		Sort:            q.Get("sort"),
 		Limit:        parseQueryInt(q.Get("limit"), 50),
 		Offset:       parseQueryInt(q.Get("offset"), 0),
 	}
@@ -304,7 +307,8 @@ func (s *Server) handleAuctions(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := parseQueryInt(q.Get("limit"), 60)
-	items, err := s.store.GetRecentAlerts(r.Context(), q.Get("category"), q.Get("provider"), q.Get("region"), parseQueryFloatPtr(q.Get("max_usd")), limit)
+	includeAuctions := parseQueryBool(q.Get("include_auctions"))
+	items, err := s.store.GetRecentAlerts(r.Context(), q.Get("category"), q.Get("provider"), q.Get("region"), parseQueryFloatPtr(q.Get("max_usd")), limit, includeAuctions)
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -313,14 +317,31 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "items": items})
 }
 
+func parseQueryBool(raw string) bool {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	return s == "1" || s == "true" || s == "yes"
+}
+
+func sanitizePublicProvider(p model.ProviderStatus) model.ProviderStatus {
+	p.LastError = ""
+	p.RelayMode = ""
+	p.SourceURL = ""
+	p.ConsecutiveFailures = 0
+	return p
+}
+
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 	providers, _, err := s.store.GetProvidersStatus(r.Context())
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	public := make([]model.ProviderStatus, len(providers))
+	for i, p := range providers {
+		public[i] = sanitizePublicProvider(p)
+	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	writeJSON(w, http.StatusOK, map[string]any{"providers": providers})
+	writeJSON(w, http.StatusOK, map[string]any{"providers": public})
 }
 
 func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
@@ -333,7 +354,8 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 	var found *model.ProviderStatus
 	for i := range providers {
 		if providers[i].Slug == slug {
-			found = &providers[i]
+			sanitized := sanitizePublicProvider(providers[i])
+			found = &sanitized
 			break
 		}
 	}
@@ -341,7 +363,11 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "provider not found"})
 		return
 	}
-	items, total, err := s.store.QueryOffers(r.Context(), db.OfferFilter{Provider: slug, Limit: 100})
+	items, total, err := s.store.QueryOffers(r.Context(), db.OfferFilter{
+		Provider: slug,
+		GroupSKU: found.Category == model.CategoryVPS,
+		Limit:    100,
+	})
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return

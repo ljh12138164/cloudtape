@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import {
   CANONICAL_REGIONS,
   DEFAULT_LOCALE,
@@ -55,7 +56,7 @@ const guideText =
   locale === "zh" && rSeo ? rSeo.zhGuide : rSeo?.enGuide || t.pages.regionsDesc;
 
 const res = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
-  `/api/v1/offers?region=${region}&stock=in_stock&sort=price_asc&limit=80`,
+  `/api/v1/offers?region=${region}&stock=in_stock&group_sku=1&sort=price_asc&limit=80`,
   { total: 0, items: [] },
 );
 const items = res.items || [];
@@ -123,30 +124,40 @@ const jsonLd = [
           </tr>
         </thead>
         <tbody id="ct-reg-tbody">
-          {items.length > 0 ? items.map((o) => (
-            <tr>
-              <td>
-                <span class="plan-title">{o.title}</span>
-                <span class="plan-sub">{o.provider_name}</span>
-              </td>
-              <td class="col-hide-sm">
-                <span class="tag-badge">{t.cats[o.category as keyof typeof t.cats] || o.category.toUpperCase()}</span>
-              </td>
-              <td class="mono" style="font-size:12px;">{summarizeSpecs(o)}</td>
-              <td class="mono col-hide-sm" style="font-size:12px;">{o.datacenter || "—"}</td>
-              <td>
-                <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{formatCycle(o.price_basis, o.billing_cycle)}</span>
-                {o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" && (
-                  <span class="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}/mo</span>
-                )}
-              </td>
-              <td>
-                <a class="inspect-link" href={o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`} target={o.is_ephemeral ? "_blank" : undefined} rel={o.is_ephemeral ? "noopener" : undefined}>
-                  {t.table.inspect} →
-                </a>
-              </td>
-            </tr>
-          )) : [0, 1, 2, 3, 4, 5].map((i) => (
+          {items.length > 0 ? items.map((o) => {
+            const s = o.specs || {};
+            const mStr = MARKET_STRINGS[locale];
+            const isIpv6 = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || o.offer_key.toLowerCase().includes("-v6:");
+            const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
+            return (
+              <tr>
+                <td>
+                  <span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span>{o.title}</span>
+                    {isIpv6 && <span class="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
+                    {isB2B && <span class="tag-badge tag-amber">{mStr.b2bBadge}</span>}
+                  </span>
+                  <span class="plan-sub">{o.provider_name}</span>
+                </td>
+                <td class="col-hide-sm">
+                  <span class="tag-badge">{t.cats[o.category as keyof typeof t.cats] || o.category.toUpperCase()}</span>
+                </td>
+                <td class="mono" style="font-size:12px;">{summarizeSpecs(o)}</td>
+                <td class="mono col-hide-sm" style="font-size:12px;">{o.datacenter || "—"}</td>
+                <td>
+                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{formatCycle(o.price_basis, o.billing_cycle, locale)}</span>
+                  {o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" && (
+                    <span class="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
+                  )}
+                </td>
+                <td>
+                  <a class="inspect-link" href={o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`} target={o.is_ephemeral ? "_blank" : undefined} rel={o.is_ephemeral ? "noopener" : undefined}>
+                    {t.table.inspect} →
+                  </a>
+                </td>
+              </tr>
+            );
+          }) : [0, 1, 2, 3, 4, 5].map((i) => (
             <tr aria-hidden="true">
               <td><span class="sk sk-line" style={`width:${64 + (i % 3) * 10}%;`}></span><span class="sk sk-line-sm" style="width:45%;"></span></td>
               <td class="col-hide-sm"><span class="sk sk-pill"></span></td>
@@ -161,27 +172,28 @@ const jsonLd = [
     </div>
   </div>
 
-  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table }}>
+  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table, mLabels: { ipv6: MARKET_STRINGS[locale].ipv6Badge, b2b: MARKET_STRINGS[locale].b2bBadge, mo: MARKET_STRINGS[locale].perMo, hr: MARKET_STRINGS[locale].perHr, yr: MARKET_STRINGS[locale].perYr, day: MARKET_STRINGS[locale].daysUnit } }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
         const sym = { USD: "$", EUR: "€", CNY: "¥", GBP: "£", HKD: "HK$" }[(cur || "").toUpperCase()] || (cur + " ");
-        if (amount === 0) return sym + "0";
-        if (amount < 0.01) return sym + Number(amount).toFixed(4);
-        if (amount < 1) return sym + Number(amount).toFixed(3);
-        return sym + Number(amount).toFixed(2);
+        const n = Number(amount || 0);
+        if (n === 0) return sym + "0";
+        if (n < 0.01) return sym + n.toFixed(4);
+        if (n < 0.1) return sym + n.toFixed(3);
+        return sym + n.toFixed(2);
       };
       const fmtCycle = (b, c) =>
-        b === "per_1m_tokens" ? "/1M out" : b === "hour" ? "/hr" : b === "gb_month" ? "/GB·mo" : b === "year" ? "/yr" : b === "plan" ? "/" + c : c === "annual" ? "/yr" : c === "semiannual" ? "/6mo" : c === "quarterly" ? "/3mo" : "/mo";
+        b === "per_1m_tokens" ? "/1M" : b === "hour" ? mLabels.hr : b === "gb_month" ? "/GB" + mLabels.mo : b === "year" ? mLabels.yr : b === "plan" ? (/^\d+d$/i.test(c || "") ? "/" + c.slice(0, -1) + mLabels.day : "/" + c) : c === "annual" ? mLabels.yr : c === "semiannual" ? "/6m" : c === "quarterly" ? "/3m" : mLabels.mo;
       const sumSpecs = (o) => {
         const s = o.specs || {};
-        if (o.category === "vps") return [s.vcpu ? s.vcpu + " vCPU" : (s.cpu ? String(s.cpu).slice(0, 26) : ""), s.ram_gb ? (Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)) + " GB RAM" : "", s.disk_summary ? String(s.disk_summary).slice(0, 30) : (s.disk_gb ? s.disk_gb + " GB" : "")].filter(Boolean).join(" · ") || o.sub_category;
+        if (o.category === "vps") return [s.vcpu ? s.vcpu + " vCPU" : (s.cpu ? String(s.cpu).slice(0, 26) : ""), s.ram_gb ? (Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)) + " GB RAM" : "", s.disk_summary ? String(s.disk_summary).slice(0, 48) : (s.disk_gb ? s.disk_gb + " GB" + (s.has_nvme ? " NVMe" : "") : ""), typeof s.bandwidth_gb === "number" && s.bandwidth_gb > 0 ? (s.bandwidth_gb >= 1000 ? +(s.bandwidth_gb / 1000).toFixed(1) + " TB" : Math.round(s.bandwidth_gb) + " GB") : ""].filter(Boolean).join(" · ") || o.sub_category;
         if (o.category === "ai") return o.sub_category === "llm-api" ? [s.context_length ? Math.round(Number(s.context_length) / 1000) + "K ctx" : "", typeof s.input_per_1m === "number" ? "In $" + Number(s.input_per_1m).toFixed(2) : "", typeof s.output_per_1m === "number" ? "Out $" + Number(s.output_per_1m).toFixed(2) : ""].filter(Boolean).join(" · ") : [s.gpu_type, s.vram_gb ? s.vram_gb + " GB VRAM" : "", s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ");
-        if (o.category === "esim") return [s.data_label || (s.data_gb ? s.data_gb + " GB" : ""), s.days ? s.days + "d" : "", s.ip_route ? "IP: " + s.ip_route : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ");
+        if (o.category === "esim") return [s.data_label || (s.data_gb ? s.data_gb + " GB" : ""), s.days ? s.days + mLabels.day : "", s.ip_route ? "IP: " + s.ip_route : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ");
         if (o.sub_category === "domain") return [typeof s.registration === "number" ? "Reg $" + Number(s.registration).toFixed(2) : "", typeof s.renewal === "number" ? "Renew $" + Number(s.renewal).toFixed(2) : "", typeof s.transfer === "number" ? "Xfer $" + Number(s.transfer).toFixed(2) : ""].filter(Boolean).join(" · ");
         return [s.engine, s.free_tier, s.egress_fee, s.ram_gb ? s.ram_gb + " GB RAM" : ""].filter(Boolean).join(" · ") || o.sub_category;
       };
-      fetch(`/api/v1/offers?region=${encodeURIComponent(region)}&stock=in_stock&sort=price_asc&limit=80`)
+      fetch(`/api/v1/offers?region=${encodeURIComponent(region)}&stock=in_stock&group_sku=1&sort=price_asc&limit=80`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           const tbody = document.getElementById("ct-reg-tbody");
@@ -192,10 +204,14 @@ const jsonLd = [
           }
           tbody.innerHTML = d.items.map((o) => {
             const cat = cats[o.category] || String(o.category || "").toUpperCase();
-            const eq = o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" ? `<span class="price-sub">≈ $${Number(o.normalized_monthly_usd).toFixed(2)}/mo</span>` : "";
+            const s = o.specs || {};
+            const isIpv6 = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || String(o.offer_key || "").toLowerCase().includes("-v6:");
+            const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
+            const badges = (isIpv6 ? `<span class="tag-badge tag-warn">${esc(mLabels.ipv6)}</span>` : "") + (isB2B ? `<span class="tag-badge tag-amber">${esc(mLabels.b2b)}</span>` : "");
+            const eq = o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" ? `<span class="price-sub">≈ $${Number(o.normalized_monthly_usd).toFixed(2)}${esc(mLabels.mo)}</span>` : "";
             const link = o.is_ephemeral ? `<a class="inspect-link" href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(tableCopy.inspect)} →</a>` : `<a class="inspect-link" href="${esc(planBase)}?id=${o.id}">${esc(tableCopy.inspect)} →</a>`;
             return `<tr>
-              <td><span class="plan-title">${esc(o.title)}</span><span class="plan-sub">${esc(o.provider_name)}</span></td>
+              <td><span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${esc(o.title)}</span>${badges}</span><span class="plan-sub">${esc(o.provider_name)}</span></td>
               <td class="col-hide-sm"><span class="tag-badge">${esc(cat)}</span></td>
               <td class="mono" style="font-size:12px;">${esc(sumSpecs(o))}</td>
               <td class="mono col-hide-sm" style="font-size:12px;">${esc(o.datacenter || "—")}</td>

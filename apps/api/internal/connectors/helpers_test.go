@@ -50,3 +50,74 @@ func TestParseCloudflareRegistrarJSON(t *testing.T) {
 		t.Fatalf("missing .dev offer")
 	}
 }
+
+func TestParseOpenRouterFiltersNonTextAndPerRequestModels(t *testing.T) {
+	raw := []byte(`{"data":[
+		{"id":"google/lyria-4","name":"Google: Lyria 4","context_length":4096,"architecture":{"modality":"text+audio->text+audio","output_modalities":["text","audio"]},"pricing":{"prompt":"0","completion":"0","request":"0.1"}},
+		{"id":"black-forest/flux","name":"FLUX","context_length":0,"architecture":{"modality":"text->image","output_modalities":["image"]},"pricing":{"prompt":"0","completion":"0","image":"0.05"}},
+		{"id":"meta/llama-free:free","name":"Llama Free","context_length":128000,"architecture":{"modality":"text->text","output_modalities":["text"]},"pricing":{"prompt":"0","completion":"0"}},
+		{"id":"deepseek/deepseek-r1","name":"DeepSeek R1","context_length":64000,"is_open_weight":true,"architecture":{"modality":"text->text","output_modalities":["text"]},"pricing":{"prompt":"0.0000005","completion":"0.000002"}}
+	]}`)
+	offers, err := parseOpenRouterJSON("openrouter", raw)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if len(offers) != 2 {
+		t.Fatalf("expected 2 text LLM offers (excluding Lyria & FLUX), got %d: %+v", len(offers), offers)
+	}
+	if offers[0].OfferKey != "or:meta/llama-free:free" || offers[0].Specs["is_free"] != true {
+		t.Fatalf("expected free text model kept, got %+v", offers[0])
+	}
+	if offers[1].OfferKey != "or:deepseek/deepseek-r1" || offers[1].Specs["is_free"] != false {
+		t.Fatalf("expected paid DeepSeek model kept, got %+v", offers[1])
+	}
+}
+
+func TestParseESIMAccessFiltersMicroPacksAndTagsB2B(t *testing.T) {
+	raw := []byte(`{"timestamp":"2026-12-25","products":[
+		{"slug":"jp-100mb","name":"Japan 100MB 7Days","packageCode":"JP100","code":"JP","type":"Country","locationName":"Japan","price":0.3,"volumeGB":0.1,"volumeDisplay":"100MB","days":7},
+		{"slug":"jp-5gb","name":"Japan 5GB 15Days","packageCode":"JP5G","code":"JP","type":"Country","locationName":"Japan","price":4.5,"volumeGB":5,"volumeDisplay":"5GB","days":15}
+	]}`)
+	offers, _, err := parseESIMAccessJSON("esimaccess", raw)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if len(offers) != 1 || offers[0].OfferKey != "ea:JP5G" {
+		t.Fatalf("expected only >=1GB offer kept, got %+v", offers)
+	}
+	if offers[0].Specs["channel_type"] != "B2B Wholesale" {
+		t.Fatalf("expected B2B Wholesale spec, got %v", offers[0].Specs["channel_type"])
+	}
+}
+
+func TestDetectBWHRoutePrecedence(t *testing.T) {
+	cases := []struct {
+		name, dcID, dcName, want string
+	}{
+		{"HK CN2 GIA 20G", "HKHK_8", "Hong Kong CN2 GIA", "HK CN2/CMI"},
+		{"Tokyo CN2 GIA", "JPTY_1", "Tokyo CN2 GIA", "Japan CN2 GIA"},
+		{"Osaka Plan", "JPOS_1", "Japan SoftBank", "Japan SoftBank"},
+		{"Amsterdam Plan", "EUNL_9", "Netherlands CN2", "EU 9929/CMIN2"},
+		{"20G KVM PROMO", "USCA_6", "Los Angeles DC6 CN2 GIA-E", "CN2 GIA-E"},
+		{"40G KVM PROMO", "USCA_2", "Los Angeles", "Standard KVM"},
+	}
+	for _, tc := range cases {
+		if got := detectBWHRoute(tc.name, tc.dcID, tc.dcName); got != tc.want {
+			t.Errorf("detectBWHRoute(%q, %q, %q) = %q, want %q", tc.name, tc.dcID, tc.dcName, got, tc.want)
+		}
+	}
+}
+
+func TestParseShadeformSkipsCPUOnlyAndMarksRunPodOverlap(t *testing.T) {
+	raw := []byte(`{"instance_types":[
+		{"cloud":"massedcompute","shade_instance_type":"cpu-1","hourly_price":12,"configuration":{"num_gpus":1,"gpu_type":"CPU","vram_per_gpu_in_gb":0,"vcpus":4,"memory_in_gb":8},"availability":[{"region":"us","available":true}]},
+		{"cloud":"runpod","shade_instance_type":"rtx4090","hourly_price":60,"configuration":{"num_gpus":1,"gpu_type":"RTX4090","vram_per_gpu_in_gb":24,"vcpus":16,"memory_in_gb":64},"availability":[{"region":"us","available":true}]}
+	]}`)
+	offers, err := parseShadeformJSON("shadeform", raw)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if len(offers) != 1 || offers[0].Specs["direct_source"] != "runpod" {
+		t.Fatalf("expected 1 GPU offer with direct_source=runpod, got %+v", offers)
+	}
+}

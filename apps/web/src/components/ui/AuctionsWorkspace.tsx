@@ -1,15 +1,20 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Search } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
+import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, type OfferDTO } from "@/lib/api";
+import { formatDatacenter } from "@/lib/specLabels";
 import { TableSkeletonRows } from "./SkeletonRows";
 
 interface AuctionsWorkspaceProps {
+  locale: SupportedLocale;
   t: Dictionary;
   initialItems: OfferDTO[];
 }
 
-export function AuctionsWorkspace({ t, initialItems }: AuctionsWorkspaceProps) {
+export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspaceProps) {
+  const mStr = MARKET_STRINGS[locale];
   const [items, setItems] = useState<OfferDTO[]>(initialItems);
   const [loading, setLoading] = useState<boolean>(initialItems.length === 0);
   const [nvmeOnly, setNvmeOnly] = useState(false);
@@ -119,14 +124,18 @@ export function AuctionsWorkspace({ t, initialItems }: AuctionsWorkspaceProps) {
                       <td className="mono" style={{ fontSize: "12px" }}>
                         {s.ram_gb} GB RAM · {s.disk_summary}
                       </td>
-                      <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{o.datacenter}</td>
+                      <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
+                        {formatDatacenter(o.datacenter, t.regions[o.region] || o.region.toUpperCase(), locale)}
+                      </td>
                       <td>
                         {s.fixed_price ? (
                           <span className="tag-badge">{t.pages.fixedPrice}</span>
                         ) : (
                           <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                             <span className="mono" style={{ fontSize: "11.5px", color: "var(--stock-warn)", fontWeight: 700 }}>
-                              {mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`}
+                              {mins >= 60
+                                ? `${Math.floor(mins / 60)}${mStr.hrUnit} ${mins % 60}${mStr.minUnit}`
+                                : `${mins}${mStr.minUnit}`}
                             </span>
                             <div className="countdown-track">
                               <div className="countdown-fill" style={{ width: `${pct}%` }} />
@@ -135,9 +144,9 @@ export function AuctionsWorkspace({ t, initialItems }: AuctionsWorkspaceProps) {
                         )}
                       </td>
                       <td>
-                        <span className="price-main">{formatCurrency(o.price_amount, o.currency)}/mo</span>
+                        <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perMo}</span>
                         {s.price_usd && (
-                          <span className="price-sub">≈ ${Number(s.price_usd).toFixed(2)}/mo</span>
+                          <span className="price-sub">≈ ${Number(s.price_usd).toFixed(2)}{mStr.perMo}</span>
                         )}
                       </td>
                       <td>

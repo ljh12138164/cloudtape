@@ -103,21 +103,37 @@ export function formatCurrency(amount: number, currency: string): string {
   const prefix = sym[currency?.toUpperCase()] ?? `${currency} `;
   if (amount === 0) return `${prefix}0`;
   if (amount < 0.01) return `${prefix}${amount.toFixed(4)}`;
-  if (amount < 1) return `${prefix}${amount.toFixed(3)}`;
+  if (amount < 0.1) return `${prefix}${amount.toFixed(3)}`;
   return `${prefix}${amount.toFixed(2)}`;
 }
 
-export function formatCycle(basis: string, cycle: string): string {
-  if (basis === "per_1m_tokens") return "/1M out";
-  if (basis === "hour") return "/hr";
-  if (basis === "gb_month") return "/GB·mo";
-  if (basis === "year") return "/yr";
-  if (basis === "plan") return `/${cycle}`;
+const CYCLE_LABELS: Record<string, { mo: string; yr: string; half: string; qtr: string; hr: string; tok: string; gbMo: string; day: string }> = {
+  zh: { mo: "/月", yr: "/年", half: "/半年", qtr: "/季", hr: "/时", tok: "/百万输出", gbMo: "/GB·月", day: "天" },
+  en: { mo: "/mo", yr: "/yr", half: "/6mo", qtr: "/3mo", hr: "/hr", tok: "/1M out", gbMo: "/GB·mo", day: "d" },
+  ja: { mo: "/月", yr: "/年", half: "/半年", qtr: "/3ヶ月", hr: "/時", tok: "/1M出力", gbMo: "/GB·月", day: "日" },
+  ko: { mo: "/월", yr: "/년", half: "/6개월", qtr: "/3개월", hr: "/시간", tok: "/1M 출력", gbMo: "/GB·월", day: "일" },
+  es: { mo: "/mes", yr: "/año", half: "/6m", qtr: "/3m", hr: "/h", tok: "/1M sal.", gbMo: "/GB·mes", day: "d" },
+  de: { mo: "/Mon.", yr: "/Jahr", half: "/6M.", qtr: "/3M.", hr: "/Std.", tok: "/1M Out", gbMo: "/GB·Mon.", day: "T." },
+};
+
+export function formatCycle(basis: string, cycle: string, locale?: string): string {
+  const l = CYCLE_LABELS[locale || "en"] || CYCLE_LABELS.en!;
+  if (basis === "per_1m_tokens") return l.tok;
+  if (basis === "hour") return l.hr;
+  if (basis === "gb_month") return l.gbMo;
+  if (basis === "year") return l.yr;
+  if (basis === "plan") {
+    const clean = (cycle || "").trim();
+    if (!clean) return "";
+    const m = clean.match(/^(\d+)\s*(?:d|days?)$/i);
+    if (m) return `/${m[1]}${l.day}`;
+    return `/${clean}`;
+  }
   switch (cycle) {
-    case "annual": return "/yr";
-    case "semiannual": return "/6mo";
-    case "quarterly": return "/3mo";
-    default: return "/mo";
+    case "annual": return l.yr;
+    case "semiannual": return l.half;
+    case "quarterly": return l.qtr;
+    default: return l.mo;
   }
 }
 
@@ -127,9 +143,16 @@ export function summarizeSpecs(o: OfferDTO): string {
     const parts: string[] = [];
     if (s.vcpu) parts.push(`${s.vcpu} vCPU`);
     else if (s.cpu) parts.push(String(s.cpu).slice(0, 26));
-    if (s.ram_gb) parts.push(`${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB RAM`);
-    if (s.disk_summary) parts.push(String(s.disk_summary).slice(0, 30));
-    else if (s.disk_gb) parts.push(`${s.disk_gb} GB`);
+    if (s.ram_gb) {
+      const ram = `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB RAM`;
+      parts.push(s.ecc ? `${ram} ECC` : ram);
+    }
+    if (s.disk_summary) parts.push(String(s.disk_summary).slice(0, 48));
+    else if (s.disk_gb) parts.push(`${s.disk_gb} GB${s.has_nvme ? " NVMe" : ""}`);
+    if (typeof s.bandwidth_gb === "number" && s.bandwidth_gb > 0) {
+      parts.push(s.bandwidth_gb >= 1000 ? `${+(s.bandwidth_gb / 1000).toFixed(1)} TB` : `${Math.round(s.bandwidth_gb)} GB`);
+    }
+    if (s.route && s.route !== "Standard KVM") parts.push(String(s.route));
     return parts.join(" · ") || o.sub_category;
   }
   if (o.category === "ai") {

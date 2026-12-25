@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, ExternalLink, Link2, Plus, Scale, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
 import {
@@ -26,8 +27,71 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
   const [diffOnly, setDiffOnly] = useState<boolean>(false);
   const [searchQ, setSearchQ] = useState<string>("");
   const [suggestions, setSuggestions] = useState<OfferDTO[]>([]);
+  const [presetLoading, setPresetLoading] = useState<string>("");
   const [mdCopied, setMdCopied] = useState<boolean>(false);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
+  const mStr = MARKET_STRINGS[locale];
+
+  const presets = useMemo(
+    () => [
+      {
+        key: "vps-5",
+        title: mStr.comparePresets.vps5Title,
+        desc: mStr.comparePresets.vps5Desc,
+        queries: [
+          "/api/v1/offers?category=vps&provider=vultr&exclude_ipv6=1&stock=in_stock&min_ram_gb=1&sort=price_asc&limit=1",
+          "/api/v1/offers?category=vps&provider=linode&stock=in_stock&min_ram_gb=1&sort=price_asc&limit=1",
+        ],
+      },
+      {
+        key: "vps-jp",
+        title: mStr.comparePresets.jpTitle,
+        desc: mStr.comparePresets.jpDesc,
+        queries: [
+          "/api/v1/offers?category=vps&provider=bandwagonhost&region=jp&stock=in_stock&sort=price_asc&limit=1",
+          "/api/v1/offers?category=vps&provider=vultr&region=jp&exclude_ipv6=1&stock=in_stock&sort=price_asc&limit=1",
+          "/api/v1/offers?category=vps&provider=linode&region=jp&stock=in_stock&sort=price_asc&limit=1",
+        ],
+      },
+      {
+        key: "llm-deepseek",
+        title: mStr.comparePresets.llmTitle,
+        desc: mStr.comparePresets.llmDesc,
+        queries: [
+          "/api/v1/offers?category=ai&sub_category=llm-api&provider=openrouter&q=DeepSeek&hide_free=1&sort=output_asc&limit=1",
+          "/api/v1/offers?category=ai&sub_category=llm-api&provider=deepinfra&q=DeepSeek&sort=output_asc&limit=1",
+        ],
+      },
+      {
+        key: "domain-com",
+        title: mStr.comparePresets.comTitle,
+        desc: mStr.comparePresets.comDesc,
+        queries: [
+          "/api/v1/offers?category=cloud&sub_category=domain&provider=cloudflare_registrar&q=.com&sort=renewal_asc&limit=1",
+          "/api/v1/offers?category=cloud&sub_category=domain&provider=porkbun&q=.com&sort=renewal_asc&limit=1",
+        ],
+      },
+    ],
+    [mStr],
+  );
+
+  const loadPreset = async (key: string, queries: string[]) => {
+    setPresetLoading(key);
+    try {
+      const results = await Promise.all(
+        queries.map((q) =>
+          fetch(q)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { items?: OfferDTO[] } | null) => d?.items?.[0]?.id ?? null)
+            .catch(() => null),
+        ),
+      );
+      const ids = results.filter((id): id is number => typeof id === "number" && id > 0);
+      if (ids.length > 0) await loadByIds(ids, true);
+    } finally {
+      setPresetLoading("");
+    }
+  };
 
   const loadByIds = async (ids: number[], syncUrl: boolean) => {
     const unique = Array.from(new Set(ids.filter((n) => Number.isInteger(n) && n > 0))).slice(0, MAX_COMPARE_ITEMS);
@@ -55,7 +119,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
           title: o.title,
           provider_name: o.provider_name,
           category: o.category,
-          priceLabel: `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle)}`,
+          priceLabel: `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`,
         })),
       );
     } catch {
@@ -133,7 +197,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       {
         key: "_price",
         label: t.table.price,
-        values: offers.map((o) => `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle)}`),
+        values: offers.map((o) => `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`),
       },
       {
         key: "_monthly",
@@ -191,7 +255,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
 
   const handleAddOffer = (o: OfferDTO) => {
     if (offers.some((x) => x.id === o.id) || offers.length >= MAX_COMPARE_ITEMS) return;
-    toggleCompareOffer(o);
+    toggleCompareOffer(o, locale);
     setSearchQ("");
     setSuggestions([]);
     void loadByIds([...offers.map((x) => x.id), o.id], true);
@@ -256,7 +320,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
                         </span>
                       </span>
                       <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0, fontWeight: 700, fontSize: "12px" }}>
-                        <span>{formatCurrency(s.price_amount, s.currency)}{formatCycle(s.price_basis, s.billing_cycle)}</span>
+                        <span>{formatCurrency(s.price_amount, s.currency)}{formatCycle(s.price_basis, s.billing_cycle, locale)}</span>
                         {already ? <Check size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
                       </span>
                     </button>
@@ -322,11 +386,27 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
           </div>
         </div>
       ) : offers.length === 0 ? (
-        <div className="panel-box" style={{ padding: "40px 24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
+        <div className="panel-box" style={{ padding: "36px 24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "10px" }}>
           <Scale size={28} style={{ color: "var(--accent)" }} aria-hidden="true" />
           <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 800 }}>{t.compare.emptyTitle}</h2>
-          <p style={{ margin: 0, color: "var(--ink-muted)", maxWidth: "46ch", fontSize: "13.5px" }}>{t.compare.emptyDesc}</p>
-          <a className="btn-primary" style={{ marginTop: "6px" }} href={localizePath("/radar", locale)}>
+          <p style={{ margin: 0, color: "var(--ink-muted)", maxWidth: "50ch", fontSize: "13.5px" }}>{t.compare.emptyDesc}</p>
+          <div className="compare-presets-grid">
+            {presets.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                className="compare-preset-card"
+                disabled={presetLoading !== ""}
+                onClick={() => void loadPreset(p.key, p.queries)}
+              >
+                <span style={{ fontSize: "13.5px", fontWeight: 800 }}>
+                  {presetLoading === p.key ? t.table.loading : p.title}
+                </span>
+                <span style={{ fontSize: "12px", color: "var(--ink-muted)", lineHeight: 1.5 }}>{p.desc}</span>
+              </button>
+            ))}
+          </div>
+          <a className="btn-ghost" style={{ marginTop: "8px" }} href={localizePath("/radar", locale)}>
             {t.compare.openRadar} →
           </a>
         </div>
