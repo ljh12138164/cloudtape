@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
@@ -56,7 +57,7 @@ func (c *PorkbunConnector) Fetch(ctx context.Context, src config.SourceConfig) (
 			continue
 		}
 		// 3-year total cost of ownership (1st yr reg + 2 yrs renew) exposes low-first-year traps
-		tco3Yr := reg + ren*2.0
+		tco3Yr := math.Round((reg+ren*2.0)*100) / 100
 		tags := []string{"domain", "icann"}
 		if p.SpecialType != "" {
 			tags = append(tags, slugify(p.SpecialType))
@@ -334,4 +335,82 @@ func extractPatternDollar(text, pattern string, fallback float64) float64 {
 		}
 	}
 	return fallback
+}
+
+// ==================== 4. Cloudflare Registrar Wholesale Domain Pricing ====================
+
+type CloudflareRegistrarConnector struct{ Client *httpfetch.Client }
+
+func (c *CloudflareRegistrarConnector) Fetch(ctx context.Context, src config.SourceConfig) (*model.FetchResult, error) {
+	resp, err := c.Client.Get(ctx, src.SourceURL, src.Relay, nil)
+	if err != nil {
+		return nil, err
+	}
+	res := &model.FetchResult{HTTPStatus: resp.StatusCode, SourceVersion: resp.LastModified, RawSnippet: httpfetch.Snippet(resp.Body, 400)}
+	if resp.StatusCode != 200 {
+		return res, fmt.Errorf("cloudflare registrar HTTP %d", resp.StatusCode)
+	}
+	offers, err := parseCloudflareRegistrarJSON(src.Slug, resp.Body)
+	if err != nil {
+		return res, err
+	}
+	res.Offers = offers
+	return res, nil
+}
+
+func parseCloudflareRegistrarJSON(providerSlug string, body []byte) ([]model.RawOffer, error) {
+	var payload map[string]struct {
+		Registration float64 `json:"registration"`
+		Renewal      float64 `json:"renewal"`
+		UpdatedAt    string  `json:"updatedAt"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("parse cloudflare registrar json: %w", err)
+	}
+	offers := make([]model.RawOffer, 0, len(payload))
+	for rawTLD, p := range payload {
+		tld := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(rawTLD), "."))
+		if tld == "" || (p.Registration <= 0 && p.Renewal <= 0) {
+			continue
+		}
+		reg := p.Registration
+		ren := p.Renewal
+		if ren <= 0 {
+			ren = reg
+		}
+		if reg <= 0 {
+			reg = ren
+		}
+		tco3Yr := math.Round((reg+ren*2.0)*100) / 100
+		offers = append(offers, model.RawOffer{
+			ProviderSlug:         providerSlug,
+			Category:             model.CategoryCloud,
+			SubCategory:          "domain",
+			OfferKey:             "cf-tld:" + tld,
+			Slug:                 "cf-tld-" + slugify(tld),
+			Title:                fmt.Sprintf(".%s Domain (Cloudflare Registrar)", tld),
+			Region:               "global",
+			Datacenter:           "ICANN",
+			Currency:             "USD",
+			PriceAmount:          reg,
+			PriceBasis:           "year",
+			BillingCycle:         "annual",
+			NormalizedMonthlyUSD: ptrFloat(reg),
+			UnitMetricUSD:        ptrFloat(ren),
+			UnitMetricLabel:      "Renew $/yr",
+			StockStatus:          model.StockInStock,
+			IsEphemeral:          false,
+			SourceURL:            "https://www.cloudflare.com/products/registrar/",
+			Specs: map[string]any{
+				"tld":          "." + tld,
+				"registration": reg,
+				"renewal":      ren,
+				"transfer":     ren,
+				"tco_3yr":      tco3Yr,
+				"updated_at":   p.UpdatedAt,
+			},
+			Tags: []string{"domain", "icann", "at-cost"},
+		})
+	}
+	return offers, nil
 }

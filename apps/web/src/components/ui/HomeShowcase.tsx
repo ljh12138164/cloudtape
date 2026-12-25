@@ -168,7 +168,10 @@ export function HomeShowcase({ samples: initialSamples, radarBase, planBase, lab
         <span className="mono" style={{ color: "var(--ink-muted)" }}>
           {labels.cats[current.key]}
         </span>
-        <a className="inspect-link" href={`${radarBase}?category=${current.key}`}>
+        <a
+          className="inspect-link"
+          href={`${radarBase}?market=${current.key === "ai" ? "llm" : current.key === "cloud" ? "domains" : current.key}`}
+        >
           <span>{labels.openChannel}</span>
           <ArrowUpRight size={13} aria-hidden="true" />
         </a>

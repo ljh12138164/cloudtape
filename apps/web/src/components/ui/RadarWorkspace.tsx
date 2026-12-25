@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { CANONICAL_REGIONS, type SupportedLocale } from "@/i18n/locales";
@@ -10,8 +10,11 @@ import {
   toggleCompareOffer,
   type CompareEntry,
 } from "@/lib/compareStore";
+import { formatCNY, formatSpecKey, formatSpecValue, toApproxCNY } from "@/lib/specLabels";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
+
+type MarketKey = "vps" | "llm" | "gpu" | "esim" | "domains";
 
 interface ProviderBrief {
   slug: string;
@@ -34,8 +37,204 @@ interface OfferDetailPayload {
   history: Array<{ id: number; new_price: number; event_type: string; recorded_at: string }>;
 }
 
+const CNY_STORAGE_KEY = "cloudtape-cny";
+
+function getMarketStrings(isZh: boolean) {
+  return isZh
+    ? {
+        tabs: {
+          vps: "VPS / 独服",
+          llm: "大模型 API",
+          gpu: "云 GPU",
+          esim: "全球 eSIM",
+          domains: "域名 / 云存储",
+        },
+        vpsType: "机器类型",
+        vpsTypes: { all: "全部", vps_only: "云 VPS", dedicated: "物理独服" },
+        minCpu: "最低 vCPU",
+        minRam: "最低内存",
+        billingCycle: "付款周期",
+        cycles: { all: "不限", monthly: "月付", quarterly: "季付", semiannual: "半年付", annual: "年付" },
+        freeOnly: "只看免费模型",
+        minVram: "最低显存",
+        minData: "最低流量",
+        minDays: "最少天数",
+        cloudSub: "子分类",
+        cloudSubs: { domain: "域名比价", infra: "云存储 / 数据库" },
+        any: "不限",
+        cnyBtn: "参考人民币 ¥",
+        cnyHint: "原币 + 参考 ¥",
+        setupFirstYr: "含安装费首年均",
+        quickLabel: "快捷筛选",
+        searchPh: {
+          vps: "搜套餐、商家、机房（如 DC6 / 东京 / 搬瓦工）...",
+          llm: "搜模型名（DeepSeek / Claude / GPT / Qwen）...",
+          gpu: "搜显卡型号（4090 / H100 / A100 / L40S）...",
+          esim: "搜国家或地区（Japan / Singapore / Europe）...",
+          domains: "搜后缀或服务（.com / .ai / .dev / R2）...",
+        },
+        maxLbl: {
+          vps: "月预算上限 (USD)",
+          llm: "每百万 Token 上限 ($)",
+          gpu: "时租上限 ($/hr)",
+          esim: "套餐总价上限 (USD)",
+          domains: "年费上限 (USD)",
+        },
+        cols: {
+          vcpu: "vCPU",
+          ram: "内存",
+          disk: "硬盘",
+          ctx: "上下文",
+          in1m: "输入 $/1M",
+          out1m: "输出 $/1M",
+          extra: "缓存 / 量化",
+          vram: "显存",
+          hostSpec: "CPU / 内存",
+          nodes: "可用节点",
+          hourly: "时租",
+          data: "流量",
+          days: "天数",
+          perGb: "每 GB 价",
+          ipSms: "IP / 短信",
+          totalPrice: "总价",
+          reg: "首年注册",
+          renew: "次年续费",
+          transfer: "转入",
+          tco3: "3 年总价",
+          engine: "类型 / 引擎",
+          freeTier: "免费额度 / 说明",
+        },
+        sorts: {
+          price_asc: "价格从低到高",
+          price_desc: "价格从高到低",
+          unit_asc: "性价比单价优先",
+          ram_desc: "内存从大到小",
+          vram_desc: "显存从大到小",
+          output_asc: "输出单价从低到高",
+          input_asc: "输入单价从低到高",
+          ctx_desc: "上下文从长到短",
+          renewal_asc: "续费价从低到高",
+          tco3_asc: "3 年总价从低到高",
+          updated_desc: "最近更新",
+        },
+        freeBadge: "免费",
+        daysUnit: "天",
+        perMo: "/月",
+        perHr: "/时",
+        perYr: "/年",
+      }
+    : {
+        tabs: {
+          vps: "VPS & Dedicated",
+          llm: "LLM APIs",
+          gpu: "Cloud GPUs",
+          esim: "Travel eSIM",
+          domains: "Domains & Cloud",
+        },
+        vpsType: "Server Type",
+        vpsTypes: { all: "All", vps_only: "Cloud VPS", dedicated: "Dedicated" },
+        minCpu: "Min vCPU",
+        minRam: "Min RAM",
+        billingCycle: "Billing Cycle",
+        cycles: { all: "Any", monthly: "Monthly", quarterly: "Quarterly", semiannual: "6-Month", annual: "Annual" },
+        freeOnly: "Free models only",
+        minVram: "Min VRAM",
+        minData: "Min Data",
+        minDays: "Min Validity",
+        cloudSub: "Sub-Market",
+        cloudSubs: { domain: "Domains", infra: "Storage & DB" },
+        any: "Any",
+        cnyBtn: "Approx. ¥ CNY",
+        cnyHint: "Native + ¥ CNY",
+        setupFirstYr: "1st-yr avg w/ setup",
+        quickLabel: "Quick pick",
+        searchPh: {
+          vps: "Plan, provider, DC (DC6, Tokyo, Hetzner)...",
+          llm: "Model (DeepSeek, Claude, GPT, Qwen)...",
+          gpu: "GPU model (4090, H100, A100, L40S)...",
+          esim: "Destination (Japan, Singapore, Europe)...",
+          domains: "TLD or service (.com, .ai, .dev, R2)...",
+        },
+        maxLbl: {
+          vps: "Max Monthly (USD)",
+          llm: "Max $/1M Tokens",
+          gpu: "Max Hourly ($/hr)",
+          esim: "Max Plan Price (USD)",
+          domains: "Max Annual (USD)",
+        },
+        cols: {
+          vcpu: "vCPU",
+          ram: "RAM",
+          disk: "Storage",
+          ctx: "Context",
+          in1m: "Input /1M",
+          out1m: "Output /1M",
+          extra: "Cache / Quant",
+          vram: "VRAM",
+          hostSpec: "CPU / RAM",
+          nodes: "Availability",
+          hourly: "Hourly",
+          data: "Data",
+          days: "Days",
+          perGb: "$/GB",
+          ipSms: "IP / SMS",
+          totalPrice: "Total",
+          reg: "Register",
+          renew: "Renew /yr",
+          transfer: "Transfer",
+          tco3: "3-Yr Total",
+          engine: "Type / Engine",
+          freeTier: "Free Tier / Notes",
+        },
+        sorts: {
+          price_asc: "Price: Low to High",
+          price_desc: "Price: High to Low",
+          unit_asc: "Best Unit Value",
+          ram_desc: "Most RAM First",
+          vram_desc: "Most VRAM First",
+          output_asc: "Output $/1M: Low",
+          input_asc: "Input $/1M: Low",
+          ctx_desc: "Largest Context",
+          renewal_asc: "Lowest Renewal",
+          tco3_asc: "Lowest 3-Yr Total",
+          updated_desc: "Recently Updated",
+        },
+        freeBadge: "FREE",
+        daysUnit: "d",
+        perMo: "/mo",
+        perHr: "/hr",
+        perYr: "/yr",
+      };
+}
+
+const LLM_PRESETS = ["DeepSeek", "Claude", "GPT", "Gemini", "Qwen", "Llama"];
+const GPU_PRESETS = ["4090", "L40S", "A100", "H100", "H200"];
+const ESIM_PRESETS = [
+  { q: "Japan", zh: "日本", en: "Japan" },
+  { q: "Singapore", zh: "新加坡", en: "Singapore" },
+  { q: "Hong Kong", zh: "香港", en: "Hong Kong" },
+  { q: "United States", zh: "美国", en: "US" },
+  { q: "Europe", zh: "欧洲", en: "Europe" },
+  { q: "Korea", zh: "韩国", en: "Korea" },
+  { q: "Thailand", zh: "泰国", en: "Thailand" },
+];
+const DOMAIN_PRESETS = [".com", ".net", ".org", ".dev", ".ai", ".io", ".xyz"];
+
+function marketToCategory(m: MarketKey): "vps" | "ai" | "esim" | "cloud" {
+  if (m === "llm" || m === "gpu") return "ai";
+  if (m === "domains") return "cloud";
+  return m;
+}
+
+function defaultSortFor(m: MarketKey, cloudSub: "domain" | "infra"): string {
+  if (m === "llm") return "output_asc";
+  if (m === "esim") return "unit_asc";
+  if (m === "domains" && cloudSub === "domain") return "renewal_asc";
+  return "price_asc";
+}
+
 export function RadarWorkspace({
-  locale: _locale,
+  locale,
   t,
   planBase,
   initialMeta,
@@ -43,18 +242,34 @@ export function RadarWorkspace({
   initialTotal,
   providers,
 }: RadarWorkspaceProps) {
+  const isZh = locale === "zh";
+  const mStr = useMemo(() => getMarketStrings(isZh), [isZh]);
+
   const [meta, setMeta] = useState<MetaDTO>(initialMeta);
   const [metaLoaded, setMetaLoaded] = useState<boolean>(initialMeta.total_offers > 0);
-  const [category, setCategory] = useState<"vps" | "ai" | "esim" | "cloud">("vps");
+
+  const [market, setMarket] = useState<MarketKey>("vps");
+  const [vpsType, setVpsType] = useState<"all" | "vps_only" | "dedicated">("all");
+  const [cloudSub, setCloudSub] = useState<"domain" | "infra">("domain");
   const [inStockOnly, setInStockOnly] = useState(true);
   const [region, setRegion] = useState<string>("all");
+  const [minCpu, setMinCpu] = useState<string>("0");
+  const [minRam, setMinRam] = useState<string>("0");
+  const [billingCycle, setBillingCycle] = useState<string>("all");
+  const [freeOnly, setFreeOnly] = useState<boolean>(false);
+  const [minVram, setMinVram] = useState<string>("0");
+  const [minDataGb, setMinDataGb] = useState<string>("0");
+  const [minDays, setMinDays] = useState<string>("0");
   const [provider, setProvider] = useState<string>("");
   const [queryInput, setQueryInput] = useState<string>("");
   const [debouncedQuery, setDebouncedQuery] = useState<string>("");
   const [maxUsdInput, setMaxUsdInput] = useState<string>("");
   const [debouncedMaxUsd, setDebouncedMaxUsd] = useState<string>("");
   const [sort, setSort] = useState<string>("price_asc");
+  const [showCny, setShowCny] = useState<boolean>(isZh);
+
   const [items, setItems] = useState<OfferDTO[]>(initialOffers);
+  const [loadedKey, setLoadedKey] = useState<string>("vps:main");
   const [total, setTotal] = useState<number>(initialTotal);
   const [offset, setOffset] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(initialOffers.length === 0);
@@ -65,6 +280,11 @@ export function RadarWorkspace({
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
 
+  const urlReadyRef = useRef(false);
+  const reqSeqRef = useRef(0);
+  const currentKey = `${market}:${market === "domains" ? cloudSub : "main"}`;
+  const limit = 40;
+
   useEffect(() => {
     const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
     sync();
@@ -73,16 +293,45 @@ export function RadarWorkspace({
     return () => window.removeEventListener(COMPARE_EVENT, onCustom);
   }, []);
 
-  const initializedRef = useRef(false);
-  const limit = 40;
-
-  // Read URL params on client mount (e.g. /zh/radar?category=ai&region=jp)
+  // Hydrate initial filters & CNY toggle from URL + localStorage
   useEffect(() => {
+    try {
+      const savedCny = localStorage.getItem(CNY_STORAGE_KEY);
+      if (savedCny === "1") setShowCny(true);
+      else if (savedCny === "0") setShowCny(false);
+    } catch {}
+
     const params = new URLSearchParams(window.location.search);
-    const cat = params.get("category");
-    if (cat === "vps" || cat === "ai" || cat === "esim" || cat === "cloud") {
-      setCategory(cat);
+    const mParam = params.get("market");
+    const catParam = params.get("category");
+    const qParam = (params.get("q") || "").trim();
+    let initMarket: MarketKey = "vps";
+    if (mParam === "vps" || mParam === "llm" || mParam === "gpu" || mParam === "esim" || mParam === "domains") {
+      initMarket = mParam;
+    } else if (catParam === "ai") {
+      initMarket = params.get("sub_category") === "gpu-cloud" ? "gpu" : "llm";
+    } else if (catParam === "esim") {
+      initMarket = "esim";
+    } else if (catParam === "cloud") {
+      initMarket = "domains";
+    } else if (qParam) {
+      const ql = qParam.toLowerCase();
+      if (/^\.[a-z0-9-]{2,16}$/.test(ql)) initMarket = "domains";
+      else if (/\b(deepseek|claude|gpt|gemini|qwen|llama|mistral|sonnet|opus)\b/.test(ql)) initMarket = "llm";
+      else if (/\b(4090|5090|h100|h200|a100|b200|l40s?|a6000|rtx|gpu)\b/.test(ql)) initMarket = "gpu";
+      else if (ql.includes("esim")) initMarket = "esim";
     }
+    setMarket(initMarket);
+    if (initMarket !== "vps" || qParam || params.get("provider") || params.get("region") || params.get("sub") || params.get("max_usd")) {
+      setItems([]);
+      setLoading(true);
+    }
+
+    const sub = params.get("sub");
+    if (sub === "vps_only" || sub === "dedicated" || sub === "all") setVpsType(sub);
+    const initCloudSub: "domain" | "infra" = sub === "infra" ? "infra" : "domain";
+    if (initMarket === "domains") setCloudSub(initCloudSub);
+
     const reg = params.get("region");
     if (reg) setRegion(reg);
     const prov = params.get("provider");
@@ -97,16 +346,26 @@ export function RadarWorkspace({
       setMaxUsdInput(maxUsd);
       setDebouncedMaxUsd(maxUsd);
     }
-    initializedRef.current = true;
+    if (params.get("cpu")) setMinCpu(params.get("cpu")!);
+    if (params.get("ram")) setMinRam(params.get("ram")!);
+    if (params.get("cycle")) setBillingCycle(params.get("cycle")!);
+    if (params.get("vram")) setMinVram(params.get("vram")!);
+    if (params.get("data")) setMinDataGb(params.get("data")!);
+    if (params.get("days")) setMinDays(params.get("days")!);
+    if (params.get("free") === "1") setFreeOnly(true);
+    if (params.get("stock") === "all") setInStockOnly(false);
+    const sortParam = params.get("sort");
+    setSort(sortParam || defaultSortFor(initMarket, initCloudSub));
+    urlReadyRef.current = true;
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(queryInput.trim()), 220);
+    const timer = window.setTimeout(() => setDebouncedQuery(queryInput.trim()), 200);
     return () => window.clearTimeout(timer);
   }, [queryInput]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedMaxUsd(maxUsdInput.trim()), 250);
+    const timer = window.setTimeout(() => setDebouncedMaxUsd(maxUsdInput.trim()), 220);
     return () => window.clearTimeout(timer);
   }, [maxUsdInput]);
 
@@ -120,13 +379,58 @@ export function RadarWorkspace({
       .finally(() => setMetaLoaded(true));
   }, []);
 
+  // Sync active filters to URL so views are shareable & bookmarkable
+  useEffect(() => {
+    if (!urlReadyRef.current) return;
+    const p = new URLSearchParams();
+    if (market !== "vps") p.set("market", market);
+    if (market === "vps" && vpsType !== "all") p.set("sub", vpsType);
+    if (market === "domains" && cloudSub === "infra") p.set("sub", "infra");
+    if (market === "vps" && region !== "all") p.set("region", region);
+    if (market === "vps" && minCpu !== "0") p.set("cpu", minCpu);
+    if (market === "vps" && minRam !== "0") p.set("ram", minRam);
+    if (market === "vps" && billingCycle !== "all") p.set("cycle", billingCycle);
+    if (market === "llm" && freeOnly) p.set("free", "1");
+    if (market === "gpu" && minVram !== "0") p.set("vram", minVram);
+    if (market === "esim" && minDataGb !== "0") p.set("data", minDataGb);
+    if (market === "esim" && minDays !== "0") p.set("days", minDays);
+    if (provider) p.set("provider", provider);
+    if (debouncedQuery) p.set("q", debouncedQuery);
+    if (debouncedMaxUsd) p.set("max_usd", debouncedMaxUsd);
+    if (!inStockOnly) p.set("stock", "all");
+    if (sort !== defaultSortFor(market, cloudSub)) p.set("sort", sort);
+
+    const qs = p.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (nextUrl !== window.location.pathname + window.location.search) {
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, [market, vpsType, cloudSub, region, minCpu, minRam, billingCycle, freeOnly, minVram, minDataGb, minDays, provider, debouncedQuery, debouncedMaxUsd, inStockOnly, sort]);
+
   const loadOffers = useCallback(
     async (nextOffset: number, append: boolean) => {
+      const seq = ++reqSeqRef.current;
+      const key = `${market}:${market === "domains" ? cloudSub : "main"}`;
       setLoading(true);
+      if (!append && loadedKey !== key) setItems([]);
       const p = new URLSearchParams();
-      p.set("category", category);
-      if (inStockOnly) p.set("stock", "in_stock");
-      if (region !== "all") p.set("region", region);
+      const cat = marketToCategory(market);
+      p.set("category", cat);
+
+      if (market === "vps" && vpsType !== "all") p.set("sub_category", vpsType);
+      else if (market === "llm") p.set("sub_category", "llm-api");
+      else if (market === "gpu") p.set("sub_category", "gpu-cloud");
+      else if (market === "domains") p.set("sub_category", cloudSub === "infra" ? "infra" : "domain");
+
+      if (inStockOnly && (market === "vps" || market === "gpu")) p.set("stock", "in_stock");
+      if (market === "vps" && region !== "all") p.set("region", region);
+      if (market === "vps" && minCpu !== "0") p.set("min_cpu", minCpu);
+      if (market === "vps" && minRam !== "0") p.set("min_ram_gb", minRam);
+      if (market === "vps" && billingCycle !== "all") p.set("billing_cycle", billingCycle);
+      if (market === "llm" && freeOnly) p.set("free_only", "1");
+      if (market === "gpu" && minVram !== "0") p.set("min_vram_gb", minVram);
+      if (market === "esim" && minDataGb !== "0") p.set("min_data_gb", minDataGb);
+      if (market === "esim" && minDays !== "0") p.set("min_days", minDays);
       if (provider) p.set("provider", provider);
       if (debouncedQuery) p.set("q", debouncedQuery);
       if (debouncedMaxUsd) p.set("max_usd", debouncedMaxUsd);
@@ -136,17 +440,19 @@ export function RadarWorkspace({
 
       try {
         const res = await fetch(`/api/v1/offers?${p.toString()}`);
-        if (!res.ok) return;
+        if (!res.ok || seq !== reqSeqRef.current) return;
         const data = (await res.json()) as { total?: number; items?: OfferDTO[] };
+        if (seq !== reqSeqRef.current) return;
+        setLoadedKey(key);
         setTotal(data.total ?? 0);
         setOffset(nextOffset);
         setItems((prev) => (append ? [...prev, ...(data.items || [])] : data.items || []));
       } catch {
       } finally {
-        setLoading(false);
+        if (seq === reqSeqRef.current) setLoading(false);
       }
     },
-    [category, inStockOnly, region, provider, debouncedQuery, debouncedMaxUsd, sort],
+    [market, vpsType, cloudSub, inStockOnly, region, minCpu, minRam, billingCycle, freeOnly, minVram, minDataGb, minDays, provider, debouncedQuery, debouncedMaxUsd, sort],
   );
 
   useEffect(() => {
@@ -181,44 +487,151 @@ export function RadarWorkspace({
     }
   };
 
-  const stockLabel = (status: string) => {
-    if (status === "in_stock") return t.table.inStock;
-    if (status === "low_stock") return t.table.lowStock;
-    if (status === "out_of_stock") return t.table.outOfStock;
-    return t.table.unknown;
+  const switchMarket = (next: MarketKey) => {
+    setItems([]);
+    setLoading(true);
+    setMarket(next);
+    setProvider("");
+    setQueryInput("");
+    setDebouncedQuery("");
+    setMaxUsdInput("");
+    setDebouncedMaxUsd("");
+    setFreeOnly(false);
+    setSort(defaultSortFor(next, next === "domains" ? cloudSub : "domain"));
   };
 
-  const stockClass = (status: string) => {
-    if (status === "in_stock") return "stock-in";
-    if (status === "low_stock") return "stock-low";
-    return "stock-out";
+  const handleToggleCny = () => {
+    setShowCny((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(CNY_STORAGE_KEY, next ? "1" : "0");
+      } catch {}
+      return next;
+    });
   };
-
-  const catCounts: Record<string, number> = {};
-  for (const c of meta.categories || []) {
-    catCounts[c.category] = c.total_offers;
-  }
-
-  const catProviders = providers.filter((p) => p.category === category);
 
   const handleReset = () => {
+    setVpsType("all");
     setRegion("all");
+    setMinCpu("0");
+    setMinRam("0");
+    setBillingCycle("all");
+    setFreeOnly(false);
+    setMinVram("0");
+    setMinDataGb("0");
+    setMinDays("0");
     setProvider("");
     setQueryInput("");
     setDebouncedQuery("");
     setMaxUsdInput("");
     setDebouncedMaxUsd("");
     setInStockOnly(true);
-    setSort("price_asc");
+    setSort(defaultSortFor(market, cloudSub));
   };
+
+  const stockLabel = (status: string) => {
+    if (status === "in_stock") return t.table.inStock;
+    if (status === "low_stock") return t.table.lowStock;
+    if (status === "out_of_stock") return t.table.outOfStock;
+    return t.table.unknown;
+  };
+  const stockClass = (status: string) =>
+    status === "in_stock" ? "stock-in" : status === "low_stock" ? "stock-low" : "stock-out";
+
+  const visibleProviders = useMemo(() => {
+    if (market === "vps") return providers.filter((p) => p.category === "vps");
+    if (market === "llm") return providers.filter((p) => ["openrouter", "deepinfra"].includes(p.slug));
+    if (market === "gpu") return providers.filter((p) => ["runpod", "shadeform"].includes(p.slug));
+    if (market === "esim") return providers.filter((p) => p.category === "esim");
+    if (cloudSub === "domain") return providers.filter((p) => ["porkbun", "cloudflare_registrar"].includes(p.slug));
+    return providers.filter((p) => ["linode_infra", "cloudflare_infra"].includes(p.slug));
+  }, [providers, market, cloudSub]);
+
+  const sortOptions = useMemo(() => {
+    if (market === "vps") {
+      return [
+        { value: "price_asc", label: mStr.sorts.price_asc },
+        { value: "unit_asc", label: mStr.sorts.unit_asc },
+        { value: "ram_desc", label: mStr.sorts.ram_desc },
+        { value: "price_desc", label: mStr.sorts.price_desc },
+        { value: "updated_desc", label: mStr.sorts.updated_desc },
+      ];
+    }
+    if (market === "llm") {
+      return [
+        { value: "output_asc", label: mStr.sorts.output_asc },
+        { value: "input_asc", label: mStr.sorts.input_asc },
+        { value: "ctx_desc", label: mStr.sorts.ctx_desc },
+        { value: "price_asc", label: mStr.sorts.price_asc },
+      ];
+    }
+    if (market === "gpu") {
+      return [
+        { value: "price_asc", label: mStr.sorts.price_asc },
+        { value: "unit_asc", label: mStr.sorts.unit_asc },
+        { value: "vram_desc", label: mStr.sorts.vram_desc },
+        { value: "price_desc", label: mStr.sorts.price_desc },
+      ];
+    }
+    if (market === "esim") {
+      return [
+        { value: "unit_asc", label: mStr.sorts.unit_asc },
+        { value: "price_asc", label: mStr.sorts.price_asc },
+        { value: "price_desc", label: mStr.sorts.price_desc },
+      ];
+    }
+    if (cloudSub === "domain") {
+      return [
+        { value: "renewal_asc", label: mStr.sorts.renewal_asc },
+        { value: "tco3_asc", label: mStr.sorts.tco3_asc },
+        { value: "price_asc", label: mStr.sorts.price_asc },
+        { value: "price_desc", label: mStr.sorts.price_desc },
+      ];
+    }
+    return [
+      { value: "price_asc", label: mStr.sorts.price_asc },
+      { value: "unit_asc", label: mStr.sorts.unit_asc },
+      { value: "price_desc", label: mStr.sorts.price_desc },
+    ];
+  }, [market, cloudSub, mStr]);
+
+  const renderApproxCny = (amount: number, currency: string, suffix: string) => {
+    if (!showCny || amount <= 0) return null;
+    const cny = toApproxCNY(amount, currency, meta.fx_rates);
+    if (cny == null) return null;
+    return <span className="price-sub">≈ {formatCNY(cny)}{suffix}</span>;
+  };
+
+  const renderRowActions = (o: OfferDTO) => (
+    <td>
+      <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+        <button
+          type="button"
+          className={compareIds.has(o.id) ? "compare-mini-btn active" : "compare-mini-btn"}
+          disabled={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS}
+          title={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS ? t.compare.maxTip : t.compare.addBtn}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleCompareOffer(o);
+          }}
+        >
+          {compareIds.has(o.id) ? <Check size={11.5} aria-hidden="true" /> : <Plus size={11.5} aria-hidden="true" />}
+          <span>{compareIds.has(o.id) ? t.compare.addedBtn : t.compare.addBtn}</span>
+        </button>
+        <span className="inspect-link">
+          {t.table.inspect}
+          <ArrowRight size={12} aria-hidden="true" />
+        </span>
+      </div>
+    </td>
+  );
+
+  const colCount = market === "vps" ? 8 : market === "gpu" || market === "esim" ? 7 : market === "domains" && cloudSub === "infra" ? 5 : 6;
 
   const renderSparkline = () => {
     if (!detail) return null;
     const { offer, history } = detail;
-    const pts = (history || [])
-      .slice()
-      .reverse()
-      .map((h) => Number(h.new_price));
+    const pts = (history || []).slice().reverse().map((h) => Number(h.new_price));
     if (!pts.length) pts.push(Number(offer.price_amount));
     if (pts.length === 1) pts.push(pts[0]!);
     const min = Math.min(...pts);
@@ -228,31 +641,17 @@ export function RadarWorkspace({
     const h = 84;
     const pad = 10;
     const coords = pts
-      .map((v, i) => {
-        const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
-        const y = h - pad - ((v - min) / span) * (h - pad * 2);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
+      .map((v, i) => `${(pad + (i / (pts.length - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1)}`)
       .join(" ");
-    const lastX = w - pad;
     const lastY = h - pad - ((pts[pts.length - 1]! - min) / span) * (h - pad * 2);
     return (
       <>
         <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="84" aria-label={t.drawer.historyTitle}>
           <line x1={pad} y1={h / 2} x2={w - pad} y2={h / 2} stroke="var(--border-hair)" strokeDasharray="3 3" />
           <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={coords} />
-          <circle cx={lastX} cy={Number(lastY.toFixed(1))} r="3.5" fill="var(--accent)" />
+          <circle cx={w - pad} cy={Number(lastY.toFixed(1))} r="3.5" fill="var(--accent)" />
         </svg>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            fontSize: "11.5px",
-            color: "var(--ink-muted)",
-            marginTop: "6px",
-            gap: "8px",
-          }}
-        >
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "var(--ink-muted)", marginTop: "6px", gap: "8px" }}>
           <span>{history.length ? `${history.length} ${t.table.eventsUnit}` : t.drawer.noHistory}</span>
           <strong className="mono" style={{ color: "var(--ink)", whiteSpace: "nowrap" }}>
             {formatCurrency(offer.price_amount, offer.currency)}
@@ -267,27 +666,36 @@ export function RadarWorkspace({
     <>
       <section className="channel-strip" aria-label="Market channels">
         <div className="channel-tabs" role="tablist">
-          {(["vps", "ai", "esim", "cloud"] as const).map((cat) => (
+          {(["vps", "llm", "gpu", "esim", "domains"] as const).map((mk) => (
             <button
-              key={cat}
-              className={category === cat ? "channel-tab active" : "channel-tab"}
+              key={mk}
+              className={market === mk ? "channel-tab active" : "channel-tab"}
               role="tab"
-              aria-selected={category === cat}
+              aria-selected={market === mk}
               type="button"
-              onClick={() => {
-                setCategory(cat);
-                setProvider("");
-              }}
+              onClick={() => switchMarket(mk)}
             >
-              <span>{t.cats[cat]}</span>
-              <span className="channel-count">{catCounts[cat] != null ? catCounts[cat].toLocaleString() : "—"}</span>
+              <span>{mStr.tabs[mk]}</span>
             </button>
           ))}
         </div>
-        <p className="geo-summary">{t.pages.geoSummaryPrefix}</p>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className={showCny ? "chip-btn active" : "chip-btn"}
+            aria-pressed={showCny}
+            onClick={handleToggleCny}
+          >
+            {showCny ? mStr.cnyHint : mStr.cnyBtn}
+          </button>
+          <span className="tag-badge tag-blue mono">
+            {metaLoaded ? `${total.toLocaleString()} / ${meta.in_stock_offers.toLocaleString()}` : <span className="sk sk-pill" style={{ width: "68px", height: "13px" }} />}
+          </span>
+        </div>
       </section>
 
-      <section className="radar-shell" aria-label="Exchange radar workspace">
+      <section className="radar-shell" aria-label="Market comparison workspace">
         <aside className="filter-sidebar">
           <div className="filter-group">
             <label className="filter-label" htmlFor="ct-q">{t.filters.search}</label>
@@ -299,80 +707,246 @@ export function RadarWorkspace({
                 type="search"
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                placeholder={t.filters.searchPlaceholder}
+                placeholder={mStr.searchPh[market]}
                 autoComplete="off"
               />
             </div>
           </div>
 
-          <div className="filter-group">
-            <span className="filter-label">{t.filters.stock}</span>
-            <div className="toggle-row">
-              <span>{t.filters.inStockOnly}</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={inStockOnly}
-                aria-label={t.filters.inStockOnly}
-                className="ct-switch"
-                onClick={() => setInStockOnly((v) => !v)}
-              >
-                <span className="ct-switch-thumb" />
-              </button>
-            </div>
-          </div>
+          {market === "vps" && (
+            <>
+              <div className="filter-group">
+                <span className="filter-label">{mStr.vpsType}</span>
+                <div className="chip-grid">
+                  {(["all", "vps_only", "dedicated"] as const).map((vt) => (
+                    <button
+                      key={vt}
+                      type="button"
+                      className={vpsType === vt ? "chip-btn active" : "chip-btn"}
+                      onClick={() => setVpsType(vt)}
+                    >
+                      {mStr.vpsTypes[vt]}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <div className="filter-group">
-            <span className="filter-label">{t.filters.region}</span>
-            <div className="chip-grid">
-              <button
-                type="button"
-                className={region === "all" ? "chip-btn active" : "chip-btn"}
-                onClick={() => setRegion("all")}
-              >
-                {t.filters.all}
-              </button>
-              {CANONICAL_REGIONS.map((reg) => (
+              <div className="filter-group">
+                <span className="filter-label">{t.filters.stock}</span>
+                <div className="toggle-row">
+                  <span>{t.filters.inStockOnly}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={inStockOnly}
+                    aria-label={t.filters.inStockOnly}
+                    className="ct-switch"
+                    onClick={() => setInStockOnly((v) => !v)}
+                  >
+                    <span className="ct-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="filter-group">
+                <span className="filter-label">{t.filters.region}</span>
+                <div className="chip-grid">
+                  <button type="button" className={region === "all" ? "chip-btn active" : "chip-btn"} onClick={() => setRegion("all")}>
+                    {t.filters.all}
+                  </button>
+                  {CANONICAL_REGIONS.map((reg) => (
+                    <button key={reg} type="button" className={region === reg ? "chip-btn active" : "chip-btn"} onClick={() => setRegion(reg)}>
+                      {t.regions[reg] || reg.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="filter-group" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <label className="filter-label" htmlFor="ct-cpu">{mStr.minCpu}</label>
+                  <UiSelect
+                    id="ct-cpu"
+                    ariaLabel={mStr.minCpu}
+                    value={minCpu}
+                    onValueChange={setMinCpu}
+                    options={[
+                      { value: "0", label: mStr.any },
+                      { value: "1", label: "1+ vCPU" },
+                      { value: "2", label: "2+ vCPU" },
+                      { value: "4", label: "4+ vCPU" },
+                      { value: "8", label: "8+ vCPU" },
+                    ]}
+                  />
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                  <label className="filter-label" htmlFor="ct-ram">{mStr.minRam}</label>
+                  <UiSelect
+                    id="ct-ram"
+                    ariaLabel={mStr.minRam}
+                    value={minRam}
+                    onValueChange={setMinRam}
+                    options={[
+                      { value: "0", label: mStr.any },
+                      { value: "1", label: "1 GB+" },
+                      { value: "2", label: "2 GB+" },
+                      { value: "4", label: "4 GB+" },
+                      { value: "8", label: "8 GB+" },
+                      { value: "16", label: "16 GB+" },
+                      { value: "32", label: "32 GB+" },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="filter-group">
+                <label className="filter-label" htmlFor="ct-cycle">{mStr.billingCycle}</label>
+                <UiSelect
+                  id="ct-cycle"
+                  ariaLabel={mStr.billingCycle}
+                  value={billingCycle}
+                  onValueChange={setBillingCycle}
+                  options={(["all", "monthly", "quarterly", "semiannual", "annual"] as const).map((c) => ({
+                    value: c,
+                    label: mStr.cycles[c],
+                  }))}
+                />
+              </div>
+            </>
+          )}
+
+          {market === "llm" && (
+            <div className="filter-group">
+              <span className="filter-label">{mStr.freeOnly}</span>
+              <div className="toggle-row">
+                <span>{mStr.freeOnly}</span>
                 <button
-                  key={reg}
                   type="button"
-                  className={region === reg ? "chip-btn active" : "chip-btn"}
-                  onClick={() => setRegion(reg)}
+                  role="switch"
+                  aria-checked={freeOnly}
+                  aria-label={mStr.freeOnly}
+                  className="ct-switch"
+                  onClick={() => setFreeOnly((v) => !v)}
                 >
-                  {t.regions[reg] || reg.toUpperCase()}
+                  <span className="ct-switch-thumb" />
                 </button>
-              ))}
+              </div>
             </div>
-          </div>
+          )}
+
+          {market === "gpu" && (
+            <>
+              <div className="filter-group">
+                <span className="filter-label">{t.filters.stock}</span>
+                <div className="toggle-row">
+                  <span>{t.filters.inStockOnly}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={inStockOnly}
+                    aria-label={t.filters.inStockOnly}
+                    className="ct-switch"
+                    onClick={() => setInStockOnly((v) => !v)}
+                  >
+                    <span className="ct-switch-thumb" />
+                  </button>
+                </div>
+              </div>
+              <div className="filter-group">
+                <label className="filter-label" htmlFor="ct-vram">{mStr.minVram}</label>
+                <UiSelect
+                  id="ct-vram"
+                  ariaLabel={mStr.minVram}
+                  value={minVram}
+                  onValueChange={setMinVram}
+                  options={[
+                    { value: "0", label: mStr.any },
+                    { value: "16", label: "16 GB+" },
+                    { value: "24", label: "24 GB+" },
+                    { value: "48", label: "48 GB+" },
+                    { value: "80", label: "80 GB+" },
+                  ]}
+                />
+              </div>
+            </>
+          )}
+
+          {market === "esim" && (
+            <div className="filter-group" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <label className="filter-label" htmlFor="ct-data">{mStr.minData}</label>
+                <UiSelect
+                  id="ct-data"
+                  ariaLabel={mStr.minData}
+                  value={minDataGb}
+                  onValueChange={setMinDataGb}
+                  options={[
+                    { value: "0", label: mStr.any },
+                    { value: "1", label: "1 GB+" },
+                    { value: "3", label: "3 GB+" },
+                    { value: "5", label: "5 GB+" },
+                    { value: "10", label: "10 GB+" },
+                    { value: "20", label: "20 GB+" },
+                  ]}
+                />
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <label className="filter-label" htmlFor="ct-days">{mStr.minDays}</label>
+                <UiSelect
+                  id="ct-days"
+                  ariaLabel={mStr.minDays}
+                  value={minDays}
+                  onValueChange={setMinDays}
+                  options={[
+                    { value: "0", label: mStr.any },
+                    { value: "7", label: `7 ${mStr.daysUnit}+` },
+                    { value: "15", label: `15 ${mStr.daysUnit}+` },
+                    { value: "30", label: `30 ${mStr.daysUnit}+` },
+                  ]}
+                />
+              </div>
+            </div>
+          )}
+
+          {market === "domains" && (
+            <div className="filter-group">
+              <span className="filter-label">{mStr.cloudSub}</span>
+              <div className="chip-grid">
+                {(["domain", "infra"] as const).map((cs) => (
+                  <button
+                    key={cs}
+                    type="button"
+                    className={cloudSub === cs ? "chip-btn active" : "chip-btn"}
+                    onClick={() => {
+                      setCloudSub(cs);
+                      setProvider("");
+                      setSort(defaultSortFor("domains", cs));
+                    }}
+                  >
+                    {mStr.cloudSubs[cs]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="filter-group">
-            <label className="filter-label" htmlFor="ct-max-usd">{t.filters.maxPrice}</label>
+            <label className="filter-label" htmlFor="ct-max-usd">{mStr.maxLbl[market]}</label>
             <input
               id="ct-max-usd"
               className="text-input mono"
               type="number"
               min="0"
-              step="1"
+              step="any"
               value={maxUsdInput}
               onChange={(e) => setMaxUsdInput(e.target.value)}
-              placeholder="50"
+              placeholder={market === "gpu" ? "2" : market === "llm" ? "5" : "50"}
             />
           </div>
 
           <div className="filter-group">
             <label className="filter-label" htmlFor="ct-sort">{t.filters.sort}</label>
-            <UiSelect
-              id="ct-sort"
-              ariaLabel={t.filters.sort}
-              value={sort}
-              onValueChange={setSort}
-              options={[
-                { value: "price_asc", label: t.filters.sortPriceAsc },
-                { value: "unit_asc", label: t.filters.sortUnitAsc },
-                { value: "price_desc", label: t.filters.sortPriceDesc },
-                { value: "updated_desc", label: t.filters.sortUpdated },
-              ]}
-            />
+            <UiSelect id="ct-sort" ariaLabel={t.filters.sort} value={sort} onValueChange={setSort} options={sortOptions} />
           </div>
 
           <div className="filter-group">
@@ -386,7 +960,7 @@ export function RadarWorkspace({
                 <span>{t.filters.all}</span>
                 {provider === "" && <Check size={13} aria-hidden="true" />}
               </button>
-              {catProviders.map((p) => {
+              {visibleProviders.map((p) => {
                 const active = provider === p.slug;
                 return (
                   <button
@@ -403,131 +977,357 @@ export function RadarWorkspace({
             </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <button type="button" className="btn-ghost" onClick={handleReset}>
-              <RotateCcw size={13} aria-hidden="true" />
-              <span>{t.filters.reset}</span>
-            </button>
-          </div>
+          <button type="button" className="btn-ghost" onClick={handleReset}>
+            <RotateCcw size={13} aria-hidden="true" />
+            <span>{t.filters.reset}</span>
+          </button>
         </aside>
 
         <div className="radar-main">
-          <div className="kpi-strip">
-            <div className="kpi-cell">
-              <span className="kpi-val">{metaLoaded ? meta.total_offers.toLocaleString() : <span className="sk sk-val" />}</span>
-              <span className="kpi-lbl">{t.kpi.tracked}</span>
+          {market === "llm" && (
+            <div className="quick-preset-bar">
+              <div className="quick-preset-chips">
+                <span className="filter-label" style={{ marginRight: "4px" }}>{mStr.quickLabel}:</span>
+                <button type="button" className={queryInput === "" ? "chip-btn active" : "chip-btn"} onClick={() => { setQueryInput(""); setDebouncedQuery(""); }}>
+                  {t.filters.all}
+                </button>
+                {LLM_PRESETS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={queryInput.toLowerCase() === m.toLowerCase() ? "chip-btn active" : "chip-btn"}
+                    onClick={() => { setQueryInput(m); setDebouncedQuery(m); }}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="kpi-cell">
-              <span className="kpi-val">{metaLoaded ? meta.in_stock_offers.toLocaleString() : <span className="sk sk-val" />}</span>
-              <span className="kpi-lbl">{t.kpi.inStock}</span>
+          )}
+
+          {market === "gpu" && (
+            <div className="quick-preset-bar">
+              <div className="quick-preset-chips">
+                <span className="filter-label" style={{ marginRight: "4px" }}>{mStr.quickLabel}:</span>
+                <button type="button" className={queryInput === "" ? "chip-btn active" : "chip-btn"} onClick={() => { setQueryInput(""); setDebouncedQuery(""); }}>
+                  {t.filters.all}
+                </button>
+                {GPU_PRESETS.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    className={queryInput.toLowerCase() === g.toLowerCase() ? "chip-btn active" : "chip-btn"}
+                    onClick={() => { setQueryInput(g); setDebouncedQuery(g); }}
+                  >
+                    {g}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="kpi-cell">
-              <span className="kpi-val">{metaLoaded ? meta.recent_changes_24h.toLocaleString() : <span className="sk sk-val" />}</span>
-              <span className="kpi-lbl">{t.kpi.changes24h}</span>
+          )}
+
+          {market === "esim" && (
+            <div className="quick-preset-bar">
+              <div className="quick-preset-chips">
+                <span className="filter-label" style={{ marginRight: "4px" }}>{mStr.quickLabel}:</span>
+                <button type="button" className={queryInput === "" ? "chip-btn active" : "chip-btn"} onClick={() => { setQueryInput(""); setDebouncedQuery(""); }}>
+                  {t.filters.all}
+                </button>
+                {ESIM_PRESETS.map((ep) => (
+                  <button
+                    key={ep.q}
+                    type="button"
+                    className={queryInput.toLowerCase() === ep.q.toLowerCase() ? "chip-btn active" : "chip-btn"}
+                    onClick={() => { setQueryInput(ep.q); setDebouncedQuery(ep.q); }}
+                  >
+                    {isZh ? ep.zh : ep.en}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="kpi-cell">
-              <span className="kpi-val">{metaLoaded ? meta.live_auctions.toLocaleString() : <span className="sk sk-val" />}</span>
-              <span className="kpi-lbl">{t.kpi.auctionsLive}</span>
+          )}
+
+          {market === "domains" && cloudSub === "domain" && (
+            <div className="quick-preset-bar">
+              <div className="quick-preset-chips">
+                <span className="filter-label" style={{ marginRight: "4px" }}>{mStr.quickLabel}:</span>
+                <button type="button" className={queryInput === "" ? "chip-btn active" : "chip-btn"} onClick={() => { setQueryInput(""); setDebouncedQuery(""); }}>
+                  {t.filters.all}
+                </button>
+                {DOMAIN_PRESETS.map((tld) => (
+                  <button
+                    key={tld}
+                    type="button"
+                    className={queryInput.toLowerCase() === tld ? "chip-btn active" : "chip-btn"}
+                    onClick={() => { setQueryInput(tld); setDebouncedQuery(tld); }}
+                  >
+                    {tld}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="table-wrap">
             <table className={`spec-table${loading && items.length > 0 ? " table-refreshing" : ""}`}>
               <thead>
-                <tr>
-                  <th>{t.table.planProvider}</th>
-                  <th>{t.table.specs}</th>
-                  <th className="col-hide-sm">{t.table.region}</th>
-                  <th className="col-hide-sm">{t.table.unitMetric}</th>
-                  <th>{t.table.stock}</th>
-                  <th>{t.table.price}</th>
-                  <th></th>
-                </tr>
+                {market === "vps" && (
+                  <tr>
+                    <th>{t.table.planProvider}</th>
+                    <th>{mStr.cols.vcpu}</th>
+                    <th>{mStr.cols.ram}</th>
+                    <th className="col-hide-sm">{mStr.cols.disk}</th>
+                    <th className="col-hide-sm">{t.table.region}</th>
+                    <th>{t.table.stock}</th>
+                    <th>{t.table.price}</th>
+                    <th></th>
+                  </tr>
+                )}
+                {market === "llm" && (
+                  <tr>
+                    <th>{t.table.planProvider}</th>
+                    <th>{mStr.cols.ctx}</th>
+                    <th>{mStr.cols.in1m}</th>
+                    <th>{mStr.cols.out1m}</th>
+                    <th className="col-hide-sm">{mStr.cols.extra}</th>
+                    <th></th>
+                  </tr>
+                )}
+                {market === "gpu" && (
+                  <tr>
+                    <th>{t.table.planProvider}</th>
+                    <th>{mStr.cols.vram}</th>
+                    <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
+                    <th className="col-hide-sm">{mStr.cols.nodes}</th>
+                    <th>{t.table.stock}</th>
+                    <th>{mStr.cols.hourly}</th>
+                    <th></th>
+                  </tr>
+                )}
+                {market === "esim" && (
+                  <tr>
+                    <th>{t.table.planProvider}</th>
+                    <th>{mStr.cols.data}</th>
+                    <th>{mStr.cols.days}</th>
+                    <th>{mStr.cols.perGb}</th>
+                    <th className="col-hide-sm">{mStr.cols.ipSms}</th>
+                    <th>{mStr.cols.totalPrice}</th>
+                    <th></th>
+                  </tr>
+                )}
+                {market === "domains" && cloudSub === "domain" && (
+                  <tr>
+                    <th>{t.table.planProvider}</th>
+                    <th>{mStr.cols.reg}</th>
+                    <th>{mStr.cols.renew}</th>
+                    <th className="col-hide-sm">{mStr.cols.transfer}</th>
+                    <th>{mStr.cols.tco3}</th>
+                    <th></th>
+                  </tr>
+                )}
+                {market === "domains" && cloudSub === "infra" && (
+                  <tr>
+                    <th>{t.table.planProvider}</th>
+                    <th>{mStr.cols.engine}</th>
+                    <th className="col-hide-sm">{mStr.cols.freeTier}</th>
+                    <th>{t.table.price}</th>
+                    <th></th>
+                  </tr>
+                )}
               </thead>
+
               <tbody>
-                {items.length > 0 ? (
+                {items.length > 0 && loadedKey === currentKey ? (
                   items.map((o) => {
-                    const barW =
-                      o.unit_metric_usd != null
-                        ? Math.max(8, Math.min(100, Math.round((1 / Math.max(0.15, o.unit_metric_usd)) * 32)))
-                        : 0;
+                    const s = o.specs || {};
+
+                    if (market === "vps") {
+                      const cpuLabel = s.vcpu ? `${s.vcpu} vCPU` : s.cpu ? String(s.cpu).slice(0, 22) : "—";
+                      const ramVal = s.ram_gb ? `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB` : "—";
+                      const diskLabel = s.disk_summary ? String(s.disk_summary).slice(0, 28) : s.disk_gb ? `${s.disk_gb} GB` : "—";
+                      const firstYrMonthly = o.setup_fee > 0 && o.billing_cycle === "monthly" ? o.price_amount + o.setup_fee / 12 : null;
+                      return (
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                          <td>
+                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-sub">{o.provider_name}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{cpuLabel}</td>
+                          <td className="mono" style={{ fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap" }}>
+                            {ramVal}
+                            {s.ecc ? <span className="tag-badge" style={{ marginLeft: "5px" }}>ECC</span> : null}
+                          </td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{diskLabel}</td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
+                            {o.datacenter || t.regions[o.region] || o.region.toUpperCase()}
+                          </td>
+                          <td>
+                            <span className={`stock-pill ${stockClass(o.stock_status)}`}>
+                              <span className="stock-dot" />
+                              {stockLabel(o.stock_status)}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="price-main">
+                              {formatCurrency(o.price_amount, o.currency)}
+                              {formatCycle(o.price_basis, o.billing_cycle)}
+                            </span>
+                            {o.setup_fee > 0 && firstYrMonthly != null && (
+                              <span className="price-sub">
+                                + {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYr} {formatCurrency(firstYrMonthly, o.currency)})
+                              </span>
+                            )}
+                            {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
+                              <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}/mo</span>
+                            )}
+                            {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, mStr.perMo)}
+                          </td>
+                          {renderRowActions(o)}
+                        </tr>
+                      );
+                    }
+
+                    if (market === "llm") {
+                      const inP = typeof s.input_per_1m === "number" ? s.input_per_1m : null;
+                      const outP = typeof s.output_per_1m === "number" ? s.output_per_1m : o.price_amount;
+                      const isFree = (inP === 0 || inP === null) && outP === 0;
+                      const ctxLabel = typeof s.context_length === "number" && s.context_length > 0 ? `${Math.round(s.context_length / 1000)}K` : "—";
+                      const extra = [
+                        typeof s.cache_read_1m === "number" && s.cache_read_1m > 0 ? `Cache $${s.cache_read_1m.toFixed(2)}` : "",
+                        s.quantization ? String(s.quantization) : "",
+                        s.is_open_weight ? "Open" : "",
+                      ].filter(Boolean).join(" · ") || "—";
+                      return (
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                          <td>
+                            <span className="plan-title">
+                              {o.title}
+                              {isFree && <span className="tag-badge tag-restock" style={{ marginLeft: "6px" }}>{mStr.freeBadge}</span>}
+                            </span>
+                            <span className="plan-sub">{o.provider_name}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{ctxLabel}</td>
+                          <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>
+                            {inP != null ? (inP === 0 ? "$0" : `$${inP < 0.01 ? inP.toFixed(4) : inP.toFixed(2)}`) : "—"}
+                            {inP != null && inP > 0 && renderApproxCny(inP, "USD", "/1M")}
+                          </td>
+                          <td className="mono" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
+                            {outP === 0 ? "$0" : `$${outP < 0.01 ? outP.toFixed(4) : outP.toFixed(2)}`}
+                            {outP > 0 && renderApproxCny(outP, "USD", "/1M")}
+                          </td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>{extra}</td>
+                          {renderRowActions(o)}
+                        </tr>
+                      );
+                    }
+
+                    if (market === "gpu") {
+                      const vram = s.vram_gb ? `${s.vram_gb} GB` : "—";
+                      const hostSpec = [s.vcpu ? `${s.vcpu} vCPU` : "", s.ram_gb ? `${s.ram_gb} GB RAM` : ""].filter(Boolean).join(" · ") || "—";
+                      return (
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                          <td>
+                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-sub">{o.provider_name}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{vram}</td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{hostSpec}</td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{o.datacenter || "—"}</td>
+                          <td>
+                            <span className={`stock-pill ${stockClass(o.stock_status)}`}>
+                              <span className="stock-dot" />
+                              {stockLabel(o.stock_status)}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="price-main">{formatCurrency(o.price_amount, o.currency)}/hr</span>
+                            {renderApproxCny(o.price_amount, o.currency, mStr.perHr)}
+                          </td>
+                          {renderRowActions(o)}
+                        </tr>
+                      );
+                    }
+
+                    if (market === "esim") {
+                      const dataLbl = s.data_label || (s.data_gb ? `${s.data_gb} GB` : "—");
+                      const daysLbl = s.days ? `${s.days} ${mStr.daysUnit}` : o.billing_cycle || "—";
+                      const perGb = o.unit_metric_usd != null ? `$${o.unit_metric_usd.toFixed(2)}/GB` : "—";
+                      const ipSms = [s.ip_route ? `IP: ${s.ip_route}` : "", s.sms === "Yes" ? "SMS" : ""].filter(Boolean).join(" · ") || "—";
+                      return (
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                          <td>
+                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-sub">{o.provider_name} · {o.datacenter || t.regions[o.region] || o.region}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{dataLbl}</td>
+                          <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{daysLbl}</td>
+                          <td className="mono" style={{ fontSize: "12px", fontWeight: 700, color: "var(--accent)", whiteSpace: "nowrap" }}>{perGb}</td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>{ipSms}</td>
+                          <td>
+                            <span className="price-main">{formatCurrency(o.price_amount, o.currency)}</span>
+                            {renderApproxCny(o.price_amount, o.currency, "")}
+                          </td>
+                          {renderRowActions(o)}
+                        </tr>
+                      );
+                    }
+
+                    if (market === "domains" && cloudSub === "domain") {
+                      const tld = s.tld || o.title.split(" ")[0];
+                      const reg = typeof s.registration === "number" ? s.registration : o.price_amount;
+                      const ren = typeof s.renewal === "number" ? s.renewal : null;
+                      const trn = typeof s.transfer === "number" ? s.transfer : null;
+                      const tco3 = typeof s.tco_3yr === "number" ? s.tco_3yr : ren != null ? reg + ren * 2 : null;
+                      return (
+                        <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                          <td>
+                            <span className="plan-title mono">{tld}</span>
+                            <span className="plan-sub">{o.provider_name}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>${reg.toFixed(2)}</td>
+                          <td className="mono" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
+                            {ren != null ? `$${ren.toFixed(2)}/yr` : "—"}
+                            {ren != null && renderApproxCny(ren, "USD", mStr.perYr)}
+                          </td>
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
+                            {trn != null ? `$${trn.toFixed(2)}` : "—"}
+                          </td>
+                          <td className="mono" style={{ fontSize: "13px", fontWeight: 800, color: "var(--accent)", whiteSpace: "nowrap" }}>
+                            {tco3 != null ? `$${tco3.toFixed(2)}` : "—"}
+                            {tco3 != null && renderApproxCny(tco3, "USD", "")}
+                          </td>
+                          {renderRowActions(o)}
+                        </tr>
+                      );
+                    }
+
+                    // Cloud Infra (DB / Object Storage)
+                    const eng = s.engine || o.sub_category;
+                    const notes = [s.free_tier, s.egress_fee ? `Egress ${s.egress_fee}` : "", s.ram_gb ? `${s.ram_gb} GB RAM` : ""].filter(Boolean).join(" · ") || "—";
                     return (
-                      <tr
-                        key={o.id}
-                        className={`clickable${selectedId === o.id ? " selected" : ""}`}
-                        onClick={() => void openInspector(o)}
-                      >
+                      <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                         <td>
                           <span className="plan-title">{o.title}</span>
                           <span className="plan-sub">{o.provider_name}</span>
                         </td>
-                        <td className="mono" style={{ fontSize: "12px" }}>{summarizeSpecs(o)}</td>
-                        <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
-                          {o.datacenter || t.regions[o.region] || o.region.toUpperCase()}
-                        </td>
-                        <td className="col-hide-sm">
-                          {o.unit_metric_usd != null ? (
-                            <div className="unit-cell">
-                              <span className="unit-bar-track">
-                                <span className="unit-bar-fill" style={{ width: `${barW}%` }} />
-                              </span>
-                              <span className="mono" style={{ fontSize: "12px" }}>
-                                ${o.unit_metric_usd < 0.1 ? o.unit_metric_usd.toFixed(3) : o.unit_metric_usd.toFixed(2)}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="mono" style={{ color: "var(--ink-muted)" }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          <span className={`stock-pill ${stockClass(o.stock_status)}`}>
-                            <span className="stock-dot" />
-                            {stockLabel(o.stock_status)}
-                          </span>
-                        </td>
+                        <td className="mono" style={{ fontSize: "12px" }}>{eng}</td>
+                        <td className="mono col-hide-sm" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>{notes}</td>
                         <td>
                           <span className="price-main">
                             {formatCurrency(o.price_amount, o.currency)}
                             {formatCycle(o.price_basis, o.billing_cycle)}
                           </span>
-                          {o.setup_fee > 0 && (
-                            <span className="price-sub">
-                              + {formatCurrency(o.setup_fee, o.currency)} {t.table.setup}
-                            </span>
-                          )}
-                          {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && o.category === "vps" && (
-                            <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}/mo</span>
-                          )}
+                          {renderApproxCny(o.price_amount, o.currency, "")}
                         </td>
-                        <td>
-                          <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-                            <button
-                              type="button"
-                              className={compareIds.has(o.id) ? "compare-mini-btn active" : "compare-mini-btn"}
-                              disabled={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS}
-                              title={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS ? t.compare.maxTip : t.compare.addBtn}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleCompareOffer(o);
-                              }}
-                            >
-                              {compareIds.has(o.id) ? <Check size={11.5} aria-hidden="true" /> : <Plus size={11.5} aria-hidden="true" />}
-                              <span>{compareIds.has(o.id) ? t.compare.addedBtn : t.compare.addBtn}</span>
-                            </button>
-                            <span className="inspect-link">
-                              {t.table.inspect}
-                              <ArrowRight size={12} aria-hidden="true" />
-                            </span>
-                          </div>
-                        </td>
+                        {renderRowActions(o)}
                       </tr>
                     );
                   })
                 ) : loading ? (
-                  <TableSkeletonRows rows={8} cols={7} hideCols={[2, 3]} />
+                  <TableSkeletonRows rows={8} cols={colCount} hideCols={market === "vps" ? [3, 4] : [2]} />
                 ) : (
                   <tr>
-                    <td colSpan={7} style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
+                    <td colSpan={colCount} style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
                       {t.table.empty}
                     </td>
                   </tr>
@@ -624,8 +1424,8 @@ export function RadarWorkspace({
                     .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
                     .map(([k, v]) => (
                       <div className="kv-row" key={k}>
-                        <span className="kv-k">{k}</span>
-                        <span className="kv-v">{Array.isArray(v) ? v.join(", ") : String(v)}</span>
+                        <span className="kv-k">{formatSpecKey(k, locale)}</span>
+                        <span className="kv-v">{formatSpecValue(k, v, locale)}</span>
                       </div>
                     ))}
                 </div>
@@ -636,13 +1436,7 @@ export function RadarWorkspace({
 
         {detail && (
           <div className="drawer-foot">
-            <a
-              className="btn-primary"
-              style={{ height: "38px" }}
-              href={detail.offer.source_url}
-              target="_blank"
-              rel="noopener"
-            >
+            <a className="btn-primary" style={{ height: "38px" }} href={detail.offer.source_url} target="_blank" rel="noopener">
               <span>{t.drawer.verifyCta}</span>
               <ExternalLink size={13} aria-hidden="true" />
             </a>

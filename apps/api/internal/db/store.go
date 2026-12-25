@@ -32,17 +32,23 @@ type ReconcileSummary struct {
 }
 
 type OfferFilter struct {
-	Category string
-	Provider string
-	Region   string
-	Stock    string // in_stock | all
-	Query    string
-	MaxUSD   *float64
-	MinCPU   *int
-	MinRAMGB *float64
-	Sort     string // price_asc | price_desc | unit_asc | updated_desc
-	Limit    int
-	Offset   int
+	Category     string
+	SubCategory  string
+	Provider     string
+	Region       string
+	Stock        string // in_stock | all
+	BillingCycle string
+	Query        string
+	MaxUSD       *float64
+	MinCPU       *int
+	MinRAMGB     *float64
+	MinVRAMGB    *float64
+	MinDataGB    *float64
+	MinDays      *int
+	FreeOnly     bool
+	Sort         string // price_asc | price_desc | unit_asc | updated_desc | ram_desc | vram_desc | renewal_asc | tco3_asc | input_asc | output_asc | ctx_desc
+	Limit        int
+	Offset       int
 }
 
 func Connect(ctx context.Context, databaseURL string, maxConns int32) (*Store, error) {
@@ -560,6 +566,19 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		args = append(args, f.Category)
 		idx++
 	}
+	switch strings.ToLower(strings.TrimSpace(f.SubCategory)) {
+	case "", "all":
+	case "vps_only":
+		where = append(where, "o.sub_category NOT IN ('auction', 'dedicated', 'dedicated-eco')")
+	case "dedicated":
+		where = append(where, "o.sub_category IN ('auction', 'dedicated', 'dedicated-eco')")
+	case "infra":
+		where = append(where, "o.sub_category IN ('database', 'object-storage')")
+	default:
+		where = append(where, fmt.Sprintf("LOWER(o.sub_category) = LOWER($%d)", idx))
+		args = append(args, strings.TrimSpace(f.SubCategory))
+		idx++
+	}
 	if f.Provider != "" {
 		where = append(where, fmt.Sprintf("o.provider_slug = $%d", idx))
 		args = append(args, f.Provider)
@@ -573,8 +592,13 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	if f.Stock == "in_stock" {
 		where = append(where, "o.stock_status IN ('in_stock', 'low_stock')")
 	}
+	if f.BillingCycle != "" && f.BillingCycle != "all" {
+		where = append(where, fmt.Sprintf("LOWER(o.billing_cycle) = LOWER($%d)", idx))
+		args = append(args, f.BillingCycle)
+		idx++
+	}
 	if f.Query != "" {
-		where = append(where, fmt.Sprintf("(o.title ILIKE $%d OR p.name ILIKE $%d OR o.datacenter ILIKE $%d OR o.region ILIKE $%d)", idx, idx, idx, idx))
+		where = append(where, fmt.Sprintf("(o.title ILIKE $%d OR p.name ILIKE $%d OR o.datacenter ILIKE $%d OR o.region ILIKE $%d OR o.offer_key ILIKE $%d OR COALESCE(o.specs->>'gpu_type','') ILIKE $%d OR COALESCE(o.specs->>'tld','') ILIKE $%d OR COALESCE(o.specs->>'location','') ILIKE $%d)", idx, idx, idx, idx, idx, idx, idx, idx))
 		args = append(args, "%"+f.Query+"%")
 		idx++
 	}
@@ -583,14 +607,35 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		args = append(args, *f.MaxUSD)
 		idx++
 	}
+	numSpec := func(key string) string {
+		return fmt.Sprintf("CASE WHEN (o.specs->>'%s') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (o.specs->>'%s')::numeric ELSE 0 END", key, key)
+	}
+	if f.FreeOnly {
+		where = append(where, fmt.Sprintf("o.price_amount = 0 AND %s = 0", numSpec("input_per_1m")))
+	}
 	if f.MinCPU != nil && *f.MinCPU > 0 {
-		where = append(where, fmt.Sprintf("COALESCE((o.specs->>'vcpu')::numeric, 0) >= $%d", idx))
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("vcpu"), idx))
 		args = append(args, *f.MinCPU)
 		idx++
 	}
 	if f.MinRAMGB != nil && *f.MinRAMGB > 0 {
-		where = append(where, fmt.Sprintf("COALESCE((o.specs->>'ram_gb')::numeric, 0) >= $%d", idx))
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("ram_gb"), idx))
 		args = append(args, *f.MinRAMGB)
+		idx++
+	}
+	if f.MinVRAMGB != nil && *f.MinVRAMGB > 0 {
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("vram_gb"), idx))
+		args = append(args, *f.MinVRAMGB)
+		idx++
+	}
+	if f.MinDataGB != nil && *f.MinDataGB > 0 {
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("data_gb"), idx))
+		args = append(args, *f.MinDataGB)
+		idx++
+	}
+	if f.MinDays != nil && *f.MinDays > 0 {
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("days"), idx))
+		args = append(args, *f.MinDays)
 		idx++
 	}
 
@@ -610,6 +655,26 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		orderSQL = "CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, o.unit_metric_usd ASC NULLS LAST, o.normalized_monthly_usd ASC NULLS LAST"
 	case "updated_desc":
 		orderSQL = "o.last_seen_at DESC, o.id DESC"
+	case "ram_desc":
+		orderSQL = fmt.Sprintf("CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, %s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("ram_gb"))
+	case "vram_desc":
+		orderSQL = fmt.Sprintf("CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, %s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("vram_gb"))
+	case "renewal_asc":
+		orderSQL = fmt.Sprintf("CASE WHEN %s > 0 THEN 0 ELSE 1 END, %s ASC, o.price_amount ASC", numSpec("renewal"), numSpec("renewal"))
+	case "tco3_asc":
+		orderSQL = fmt.Sprintf("CASE WHEN %s > 0 THEN 0 ELSE 1 END, %s ASC, o.price_amount ASC", numSpec("tco_3yr"), numSpec("tco_3yr"))
+	case "input_asc":
+		orderSQL = fmt.Sprintf("%s ASC, o.price_amount ASC", numSpec("input_per_1m"))
+	case "output_asc":
+		orderSQL = fmt.Sprintf("%s ASC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("output_per_1m"))
+	case "ctx_desc":
+		orderSQL = fmt.Sprintf("%s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("context_length"))
+	}
+
+	if strings.HasPrefix(strings.TrimSpace(f.Query), ".") {
+		orderSQL = fmt.Sprintf("CASE WHEN lower(COALESCE(o.specs->>'tld','')) = lower($%d) THEN 0 ELSE 1 END, %s", idx, orderSQL)
+		args = append(args, strings.TrimSpace(f.Query))
+		idx++
 	}
 
 	listSQL := fmt.Sprintf(`

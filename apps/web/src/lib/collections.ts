@@ -195,20 +195,20 @@ export const CURATED_COLLECTIONS: readonly CollectionDef[] = [
   {
     slug: "cheap-domain-renewals",
     category: "cloud",
-    endpoint: "/api/v1/offers?category=cloud&provider=porkbun&stock=in_stock&sort=price_asc&limit=120",
-    radarQuery: "category=cloud&provider=porkbun",
+    endpoint: "/api/v1/offers?category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=120",
+    radarQuery: "market=domains",
     filterKey: "cheap_domains",
     copy: {
       zh: {
         title: "主流域名注册与续费底价排行",
-        seoTitle: "域名续费比价：Porkbun .com / .net / .org / .dev / .ai 注册续费底价",
-        subtitle: "避开首年低价次年暴涨陷阱，直接看 Porkbun 公开标准 ICANN 后缀的注册价、续费价和转入价。",
+        seoTitle: "域名续费比价：Porkbun vs Cloudflare Registrar .com / .dev / .ai 底价",
+        subtitle: "横向对比 Porkbun 与 Cloudflare Registrar 标准后缀的首年注册价、续费价和 3 年总成本，防续费暴涨。",
         badge: "域名续费",
       },
       en: {
         title: "Cheapest Domain Registration & Renewal Rates",
-        seoTitle: "Domain Renewal Price Comparison — Lowest ICANN TLD Rates at Porkbun",
-        subtitle: "Compare transparent ICANN domain registration, renewal, and transfer prices without promo traps.",
+        seoTitle: "Domain Renewal Price Comparison — Porkbun vs Cloudflare Registrar",
+        subtitle: "Compare transparent ICANN domain registration, renewal, and 3-year total cost across Porkbun and Cloudflare Registrar.",
         badge: "Domains",
       },
       ja: { title: "ドメイン登録・更新の最安価格一覧", subtitle: "Porkbun の標準 ICANN ドメイン登録・更新・移管価格を透明に比較。", badge: "ドメイン" },

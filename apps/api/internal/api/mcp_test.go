@@ -23,6 +23,7 @@ type fakeStore struct {
 	offers    []model.Offer
 	alerts    []model.OfferHistory
 	providers []model.ProviderStatus
+	lastFlt   db.OfferFilter
 }
 
 func (f *fakeStore) Ping(context.Context) error { return nil }
@@ -44,9 +45,13 @@ func (f *fakeStore) GetMeta(_ context.Context, mode string) (*model.MetaResponse
 }
 
 func (f *fakeStore) QueryOffers(_ context.Context, flt db.OfferFilter) ([]model.Offer, int, error) {
+	f.lastFlt = flt
 	out := []model.Offer{}
 	for _, o := range f.offers {
 		if flt.Category != "" && o.Category != flt.Category {
+			continue
+		}
+		if flt.SubCategory != "" && o.SubCategory != flt.SubCategory {
 			continue
 		}
 		if flt.Region != "" && o.Region != flt.Region {
@@ -300,5 +305,26 @@ func TestRSSAtomLLMsAndSitemap(t *testing.T) {
 		strings.Contains(zhBody, "/status") ||
 		strings.Contains(zhBody, "/mcp</loc>") {
 		t.Fatalf("unexpected /sitemap-zh.xml response: %d %s", rec.Code, zhBody)
+	}
+}
+
+func TestOfferMarketFilterQueryParams(t *testing.T) {
+	srv := newTestServer()
+	fs := srv.store.(*fakeStore)
+
+	rec := httptest.NewRecorder()
+	url := "/api/v1/offers?category=cloud&sub_category=domain&billing_cycle=yearly&min_vram_gb=24&min_data_gb=5&min_days=7&free_only=1&sort=renewal_asc"
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if fs.lastFlt.Category != "cloud" || fs.lastFlt.SubCategory != "domain" || fs.lastFlt.BillingCycle != "yearly" {
+		t.Fatalf("unexpected string filters: %+v", fs.lastFlt)
+	}
+	if fs.lastFlt.MinVRAMGB == nil || *fs.lastFlt.MinVRAMGB != 24 ||
+		fs.lastFlt.MinDataGB == nil || *fs.lastFlt.MinDataGB != 5 ||
+		fs.lastFlt.MinDays == nil || *fs.lastFlt.MinDays != 7 ||
+		!fs.lastFlt.FreeOnly || fs.lastFlt.Sort != "renewal_asc" {
+		t.Fatalf("unexpected numeric/sort filters: %+v", fs.lastFlt)
 	}
 }

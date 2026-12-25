@@ -12,6 +12,7 @@ import {
   toggleCompareOffer,
   writeCompareList,
 } from "@/lib/compareStore";
+import { formatSpecKey, formatSpecValue } from "@/lib/specLabels";
 import { TableSkeletonRows } from "./SkeletonRows";
 
 interface CompareWorkspaceProps {
@@ -176,12 +177,8 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
     for (const k of Array.from(specKeys).sort()) {
       base.push({
         key: `spec_${k}`,
-        label: k,
-        values: offers.map((o) => {
-          const val = o.specs?.[k];
-          if (val === undefined || val === null || val === "") return "—";
-          return Array.isArray(val) ? val.join(", ") : String(val);
-        }),
+        label: formatSpecKey(k, locale),
+        values: offers.map((o) => formatSpecValue(k, o.specs?.[k], locale)),
       });
     }
     return base;

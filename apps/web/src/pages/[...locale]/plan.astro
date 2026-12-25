@@ -100,9 +100,32 @@ const t = DICT[locale];
             [t.drawer.lastSeen, new Date(offer.last_seen_at).toISOString().replace("T", " ").slice(0, 19) + " UTC"],
           ].map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v">${esc(v)}</span></div>`).join("");
 
+          const zhSpecLabels = {
+            vcpu: "CPU 核数", cpu: "处理器型号", ram_gb: "内存 (GB)", ram_raw: "内存规格", ecc: "ECC 内存",
+            disk_gb: "硬盘 (GB)", disk_summary: "硬盘配置", has_nvme: "NVMe 固态", bandwidth_gb: "月流量 (GB)",
+            bandwidth_mbps: "带宽 (Mbps)", port_speed_mbps: "端口速率 (Mbps)", traffic: "流量说明",
+            transfer_raw: "流量额度", hourly_usd: "小时单价 ($)", price_usd: "美元折算价",
+            gpu_type: "显卡型号", num_gpus: "显卡数量", vram_gb: "显存 (GB)", interconnect: "互联总线",
+            cloud: "底层算力云", avail_regions: "有货机房", community_price: "社区云 ($/hr)", secure_price: "安全云 ($/hr)",
+            model_id: "模型 ID", context_length: "上下文窗口", input_per_1m: "输入单价 ($/1M)", output_per_1m: "输出单价 ($/1M)",
+            cache_read_1m: "缓存读取 ($/1M)", blended_per_1m: "综合单价 ($/1M)", is_open_weight: "开源权重", quantization: "量化精度",
+            location: "目的地", data_gb: "流量 (GB)", data_label: "流量规格", days: "有效天数", cost_per_gb: "每 GB 单价 ($)",
+            sms: "支持短信", ip_route: "IP 落地", speed: "速率说明", operators: "合作运营商",
+            tld: "域名后缀", registration: "首年注册 ($)", renewal: "次年续费 ($)", transfer: "转入价 ($)", tco_3yr: "3 年总价 ($)",
+            engine: "引擎", nodes: "节点数", free_tier: "免费额度", egress_fee: "出网流量费",
+          };
+          const isZh = document.documentElement.getAttribute("data-locale") === "zh";
+          const fmtK = (k) => (isZh && zhSpecLabels[k]) ? zhSpecLabels[k] : k.replace(/_/g, " ");
+          const fmtV = (k, v) => {
+            if (typeof v === "boolean") return isZh ? (v ? "是" : "否") : (v ? "Yes" : "No");
+            if (Array.isArray(v)) return v.join(", ");
+            if (k === "context_length" && typeof v === "number" && v >= 1000) return `${Math.round(v / 1000)}K tokens`;
+            return String(v);
+          };
+
           document.getElementById("pl-specs").innerHTML = Object.entries(offer.specs || {})
             .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
-            .map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(k)}</span><span class="kv-v">${esc(Array.isArray(v) ? v.join(", ") : v)}</span></div>`)
+            .map(([k, v]) => `<div class="kv-row"><span class="kv-k">${esc(fmtK(k))}</span><span class="kv-v">${esc(fmtV(k, v))}</span></div>`)
             .join("");
         })
         .catch(() => {});

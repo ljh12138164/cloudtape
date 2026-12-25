@@ -176,6 +176,19 @@ sources:
     enabled: true
     notes: "Standard ICANN TLD registration/renewal/transfer prices; isolates Handshake TLDs."
 
+  - slug: cloudflare_registrar
+    name: Cloudflare Registrar
+    category: cloud
+    connector: cloudflare_registrar
+    website_url: https://www.cloudflare.com/products/registrar/
+    source_url: https://cfdomainpricing.com/prices.json
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 182
+    ephemeral: false
+    enabled: true
+    notes: "At-cost ICANN domain registration and renewal prices via Cloudflare Registrar (no markup)."
+
   - slug: linode_infra
     name: Akamai Linode Infra
     category: cloud

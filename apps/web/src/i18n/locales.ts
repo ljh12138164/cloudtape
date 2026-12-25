@@ -84,6 +84,7 @@ export const ALL_PROVIDER_SLUGS = [
   "esimaccess",
   "airalo",
   "porkbun",
+  "cloudflare_registrar",
   "linode_infra",
   "cloudflare_infra",
 ] as const;

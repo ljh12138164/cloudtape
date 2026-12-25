@@ -582,6 +582,7 @@ a { color: inherit; text-decoration: none; }
   margin-top: 20px;
   border-top: 1px solid var(--border);
 }
+.home-hero > * { min-width: 0; }
 
 .home-hero-left {
   padding: 36px 34px;
@@ -1698,6 +1699,40 @@ a { color: inherit; text-decoration: none; }
 .rss-details[open] summary { border-bottom: 1px solid var(--border-hair); color: var(--ink); }
 .rss-details-body { padding: 16px; }
 
+/* ==================== Market Quick Bar & Preset Strip ==================== */
+.quick-preset-bar {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-hair);
+  background: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.quick-preset-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.home-quick-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-canvas);
+}
+.home-quick-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.home-quick-form .text-input,
+.home-quick-form .ct-input-wrap { flex: 1; min-width: 0; width: 100%; }
+
 /* ==================== Footer ==================== */
 .site-footer {
   border-top: 1px solid var(--border);
@@ -1731,7 +1766,7 @@ a { color: inherit; text-decoration: none; }
 
 /* ==================== Responsive Breakpoints ==================== */
 @media (max-width: 1120px) {
-  .home-hero { grid-template-columns: 1fr; }
+  .home-hero { grid-template-columns: minmax(0, 1fr); }
   .home-hero-left { border-right: none; border-bottom: 1px solid var(--border); padding: 26px 22px; }
   .home-hero-right { padding: 20px 22px; }
   .channel-matrix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1782,6 +1817,10 @@ a { color: inherit; text-decoration: none; }
   }
   .btn-text-hide-sm { display: none; }
   .main-wrap { padding: 0 10px 36px; }
+  .home-hero-left { padding: 20px 14px; }
+  .home-hero-right { padding: 14px; }
+  .home-quick-form { flex-wrap: wrap; }
+  .home-quick-form .text-input { flex: 1 1 180px; }
   .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-stat-cell:nth-child(2) { border-right: none; }
   .hero-stat-cell:nth-child(1),
