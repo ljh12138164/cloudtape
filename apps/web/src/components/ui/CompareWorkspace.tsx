@@ -14,6 +14,7 @@ import {
   writeCompareList,
 } from "@/lib/compareStore";
 import { formatSpecKey, formatSpecValue } from "@/lib/specLabels";
+import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
 
 interface CompareWorkspaceProps {
@@ -313,10 +314,13 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
                       className="compare-suggest-item"
                       onClick={() => handleAddOffer(s)}
                     >
-                      <span style={{ minWidth: 0, textAlign: "left" }}>
-                        <span className="plan-title" style={{ fontSize: "12.5px" }}>{s.title}</span>
-                        <span className="plan-sub mono" style={{ fontSize: "11px" }}>
-                          {s.provider_name} · {s.datacenter || s.region.toUpperCase()}
+                      <span className="plan-cell" style={{ textAlign: "left" }}>
+                        <ProviderMark slug={s.provider_slug} name={s.provider_name} size="sm" />
+                        <span className="plan-cell-body">
+                          <span className="plan-title" style={{ fontSize: "12.5px" }}>{s.title}</span>
+                          <span className="plan-sub mono" style={{ fontSize: "11px" }}>
+                            {s.provider_name} · {s.datacenter || s.region.toUpperCase()}
+                          </span>
                         </span>
                       </span>
                       <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0, fontWeight: 700, fontSize: "12px" }}>
@@ -420,12 +424,15 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
                   {offers.map((o) => (
                     <th key={o.id} style={{ minWidth: "210px", verticalAlign: "top" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: "13.5px", fontWeight: 800, color: "var(--ink)", whiteSpace: "normal" }}>
-                            {o.title}
-                          </div>
-                          <div className="mono" style={{ fontSize: "11px", color: "var(--ink-muted)", marginTop: "2px" }}>
-                            {o.provider_name}
+                        <div className="plan-cell">
+                          <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                          <div className="plan-cell-body">
+                            <div style={{ fontSize: "13.5px", fontWeight: 800, color: "var(--ink)", whiteSpace: "normal" }}>
+                              {o.title}
+                            </div>
+                            <div className="mono" style={{ fontSize: "11px", color: "var(--ink-muted)", marginTop: "2px" }}>
+                              {o.provider_name}
+                            </div>
                           </div>
                         </div>
                         <button

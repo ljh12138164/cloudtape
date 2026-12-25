@@ -4,7 +4,6 @@ import { HomeShowcase } from "@/components/ui/HomeShowcase";
 import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import {
-  CANONICAL_REGIONS,
   localeStaticPaths,
   localizePath,
   type SupportedLocale,
@@ -16,7 +15,7 @@ import {
   type MetaDTO,
   type OfferDTO,
 } from "@/lib/api";
-import { CURATED_COLLECTIONS } from "@/lib/collections";
+import { getProviderBrand } from "@/lib/providerBrands";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -24,6 +23,8 @@ export function getStaticPaths() {
 
 const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
+const mStr = MARKET_STRINGS[locale];
+const radarPath = localizePath("/radar", locale);
 
 const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await Promise.all([
   fetchBuildJSON<MetaDTO>("/api/v1/meta", {
@@ -37,12 +38,12 @@ const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await P
     categories: [],
     scheduler_mode: "serial (max=1)",
   }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=vps&stock=in_stock&exclude_ipv6=1&group_sku=1&sort=price_asc&limit=5", { items: [] }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&sub_category=llm-api&hide_free=1&stock=in_stock&sort=output_asc&limit=5", { items: [] }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=esim&stock=in_stock&min_data_gb=1&sort=unit_asc&limit=5", { items: [] }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=8", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&sub_category=llm-api&hide_free=1&stock=in_stock&sort=output_asc&limit=8", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=esim&stock=in_stock&min_data_gb=1&sort=unit_asc&limit=8", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=8", { items: [] }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/auctions?limit=5", { items: [] }),
-  fetchBuildJSON<{ items: any[] }>("/api/v1/alerts?limit=6", { items: [] }),
+  fetchBuildJSON<{ items: any[] }>("/api/v1/alerts?limit=5", { items: [] }),
 ]);
 
 const samples = {
@@ -52,25 +53,36 @@ const samples = {
   cloud: cloudRes.items || [],
 };
 
-const catMap: Record<string, { total: number; inStock: number; providers: number }> = {};
-for (const c of meta.categories || []) {
-  catMap[c.category] = { total: c.total_offers, inStock: c.in_stock_count, providers: c.providers };
-}
+const cheapestIpv4 = (samples.vps || []).find(
+  (o) => !(o.specs?.ipv6_only || (o.tags || []).includes("ipv6-only") || String(o.offer_key || "").toLowerCase().includes("-v6:")),
+);
 const totalProviders = (meta.categories || []).reduce((acc, c) => acc + (c.providers || 0), 0) || 16;
+const catMap: Record<string, { inStock: number; providers: number }> = {};
+for (const c of meta.categories || []) {
+  catMap[c.category] = { inStock: c.in_stock_count, providers: c.providers };
+}
 const liveAuctions = auctionsRes.items || [];
 const recentAlerts = alertsRes.items || [];
-const mStr = MARKET_STRINGS[locale];
-const radarPath = localizePath("/radar", locale);
+
 const quickPresets = [
   { label: mStr.homePresets.vps5, href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
-  { label: mStr.homePresets.jpVps, href: `${radarPath}?market=vps&region=jp` },
+  { label: mStr.excludeIpv6, href: `${radarPath}?market=vps&no_ipv6=1` },
+  { label: mStr.homePresets.jpVps, href: `${radarPath}?market=vps&region=jp&no_ipv6=1` },
+  { label: locale === "zh" ? "新加坡" : "Singapore", href: `${radarPath}?market=vps&region=sg` },
   { label: mStr.homePresets.bwh, href: `${radarPath}?market=vps&provider=bandwagonhost` },
   { label: mStr.homePresets.auctions, href: localizePath("/auctions", locale) },
-  { label: mStr.homePresets.deepseek, href: `${radarPath}?market=llm&q=DeepSeek` },
-  { label: mStr.homePresets.rtx4090, href: `${radarPath}?market=gpu&q=4090` },
-  { label: mStr.homePresets.jpEsim, href: `${radarPath}?market=esim&q=Japan` },
   { label: mStr.homePresets.comRenew, href: `${radarPath}?market=domains&q=.com` },
 ];
+
+const evMap: Record<string, string> = {
+  price_drop: t.events.price_drop,
+  price_up: t.events.price_up,
+  price_rise: t.events.price_up,
+  restock: t.events.restock,
+  new: t.events.new,
+  out_of_stock: t.events.out_of_stock,
+  removed: t.events.out_of_stock,
+};
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const homeUrl = `${siteOrigin}${localizePath("/", locale)}`;
@@ -84,7 +96,7 @@ const jsonLd = [
     description: t.pages.homeDesc,
     potentialAction: {
       "@type": "SearchAction",
-      target: `${siteOrigin}${localizePath("/radar", locale)}?q={search_term_string}`,
+      target: `${siteOrigin}${radarPath}?q={search_term_string}`,
       "query-input": "required name=search_term_string",
     },
   },
@@ -96,34 +108,17 @@ const jsonLd = [
     url: siteOrigin + "/",
     logo: `${siteOrigin}/favicon.svg`,
   },
-  {
-    "@context": "https://schema.org",
-    "@type": "WebApplication",
-    name: locale === "zh" ? "云价带 CloudTape 实时比价雷达" : "CloudTape Live Infrastructure Price Radar",
-    url: homeUrl,
-    applicationCategory: "UtilitiesApplication",
-    operatingSystem: "Any",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-    description: t.pages.homeDesc,
-  },
 ];
 
-const evMap: Record<string, string> = {
-  price_drop: t.events.price_drop,
-  price_up: t.events.price_up,
-  price_rise: t.events.price_up,
-  restock: t.events.restock,
-  new: t.events.new,
-  out_of_stock: t.events.out_of_stock,
-  removed: t.events.out_of_stock,
-};
-
-const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string; code: string }> = [
-  { key: "vps", market: "vps", code: "01" },
-  { key: "ai", market: "llm", code: "02" },
-  { key: "esim", market: "esim", code: "03" },
-  { key: "cloud", market: "domains", code: "04" },
+const lblInStockV4 = locale === "zh" ? "含 IPv4 低价" : "Lowest w/ IPv4";
+const lblSynced = locale === "zh" ? "最近更新" : "Updated";
+const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string }> = [
+  { key: "vps", market: "vps" },
+  { key: "ai", market: "llm" },
+  { key: "esim", market: "esim" },
+  { key: "cloud", market: "domains" },
 ];
+const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
 ---
 
 <BaseLayout
@@ -134,158 +129,152 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
   description={t.pages.homeDesc}
   jsonLd={jsonLd}
 >
-  <!-- BAND 1: Editorial Split Hero + Live 4-Channel Market Board -->
-  <section class="home-hero">
-    <div class="home-hero-left">
-      <div class="hero-eyebrow">
-        <span class="stock-dot" style="background:var(--stock-in-dot);"></span>
-        <span>{t.home.eyebrow}</span>
-      </div>
-
-      <h1 class="hero-headline">
-        {t.home.heroTitleBefore}
-        <br />
-        <span class="hero-headline-accent">{t.home.heroTitleAccent}</span>
+  <section class="wb-header">
+    <div>
+      <h1 class="wb-title">
+        {t.home.heroTitleBefore}{t.home.heroTitleAccent ? ` ${t.home.heroTitleAccent}` : ""}
       </h1>
-
-      <p class="hero-desc">{t.home.heroDesc}</p>
-
-      <div class="home-quick-box">
-        <form class="home-quick-form" action={radarPath} method="get">
-          <input
-            class="text-input"
-            type="search"
-            name="q"
-            placeholder={mStr.homeSearchPh}
-            aria-label={t.filters.search}
-          />
-          <button class="btn-primary" type="submit" style="white-space:nowrap;">
-            {t.home.ctaRadar} →
-          </button>
-        </form>
-        <div class="quick-preset-chips">
-          {quickPresets.map((p) => (
-            <a class="chip-btn" href={p.href}>{p.label}</a>
-          ))}
-        </div>
-      </div>
-
-      <div class="hero-stats">
-        <div class="hero-stat-cell">
-          <span class="hero-stat-val" id="home-kpi-total">
-            {meta.total_offers > 0 ? meta.total_offers.toLocaleString() : <span class="sk sk-val"></span>}
-          </span>
-          <span class="hero-stat-lbl">{t.home.statOffers}</span>
-        </div>
-        <div class="hero-stat-cell">
-          <span class="hero-stat-val" id="home-kpi-instock">
-            {meta.in_stock_offers > 0 ? meta.in_stock_offers.toLocaleString() : <span class="sk sk-val"></span>}
-          </span>
-          <span class="hero-stat-lbl">{t.home.statInStock}</span>
-        </div>
-        <div class="hero-stat-cell">
-          <span class="hero-stat-val" id="home-kpi-sources">
-            {meta.categories?.length ? totalProviders : <span class="sk sk-val" style="width:42px;"></span>}
-          </span>
-          <span class="hero-stat-lbl">{t.home.statSources}</span>
-        </div>
-        <div class="hero-stat-cell">
-          <span class="hero-stat-val" id="home-kpi-auctions">
-            {meta.live_auctions > 0 ? meta.live_auctions.toLocaleString() : <span class="sk sk-val" style="width:52px;"></span>}
-          </span>
-          <span class="hero-stat-lbl">{t.home.statAuctions}</span>
-        </div>
-      </div>
+      <p class="wb-desc">{t.home.heroDesc}</p>
     </div>
+    <form class="wb-search-form" action={radarPath} method="get">
+      <div class="ct-input-wrap" style="flex:1;">
+        <svg class="ct-input-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input class="text-input" type="search" name="q" placeholder={mStr.homeSearchPh} aria-label={t.filters.search} />
+      </div>
+      <button class="btn-primary" type="submit">{t.home.ctaRadar}</button>
+    </form>
+  </section>
 
-    <div class="home-hero-right">
-      <HomeShowcase
-        client:load
-        locale={locale}
-        samples={samples}
-        radarBase={localizePath("/radar", locale)}
-        planBase={localizePath("/plan", locale)}
-        labels={{
-          heading: t.home.boardHeading,
-          openChannel: t.home.boardOpenChannel,
-          paused: t.home.boardPaused,
-          live: t.home.boardLive,
-          inStock: t.table.inStock,
-          cats: t.cats,
-        }}
-      />
+  <section class="summary-strip" aria-label="Live summary">
+    <div class="summary-cell">
+      <span class="summary-lbl">{t.home.statInStock}</span>
+      <span class="summary-val" id="home-kpi-instock">{meta.in_stock_offers > 0 ? meta.in_stock_offers.toLocaleString() : "—"}</span>
+      <span class="summary-sub" id="home-kpi-sources">{totalProviders} {t.home.statSources} · {meta.total_offers > 0 ? meta.total_offers.toLocaleString() : "—"} {t.home.statOffers}</span>
+    </div>
+    <div class="summary-cell">
+      <span class="summary-lbl">{lblInStockV4}</span>
+      <span class="summary-val" id="home-kpi-v4">{cheapestIpv4 ? `${formatCurrency(cheapestIpv4.price_amount, cheapestIpv4.currency)}${mStr.perMo}` : "—"}</span>
+      <span class="summary-sub" id="home-kpi-v4-sub">{cheapestIpv4 ? cheapestIpv4.title : "Vultr / Linode"}</span>
+    </div>
+    <div class="summary-cell">
+      <span class="summary-lbl">{t.home.statAuctions}</span>
+      <span class="summary-val" id="home-kpi-auctions">{meta.live_auctions > 0 ? meta.live_auctions.toLocaleString() : "—"}</span>
+      <span class="summary-sub">Hetzner Server Auction</span>
+    </div>
+    <div class="summary-cell">
+      <span class="summary-lbl">{lblSynced}</span>
+      <span class="summary-val" id="home-kpi-sync">—</span>
+      <span class="summary-sub">{t.home.eyebrow}</span>
     </div>
   </section>
 
-  <!-- BAND 2: 4-Market Matrix -->
+  <HomeShowcase
+    client:load
+    locale={locale}
+    samples={samples}
+    radarBase={radarPath}
+    planBase={localizePath("/plan", locale)}
+    labels={{
+      heading: t.home.boardHeading,
+      openChannel: t.home.boardOpenChannel,
+      inStock: t.table.inStock,
+      planProvider: t.table.planProvider,
+      region: t.table.region,
+      stock: t.table.stock,
+      price: t.table.price,
+      compareAdd: t.compare.addBtn,
+      compareAdded: t.compare.addedBtn,
+      maxTip: t.compare.maxTip,
+      regions: t.regions,
+      cats: t.cats,
+    }}
+  />
+
+  <div class="quick-preset-row" style="margin-top:10px;">
+    {quickPresets.map((p) => (
+      <a class="chip-btn" href={p.href}>{p.label}</a>
+    ))}
+  </div>
+
   <section class="home-section">
-    <div class="home-section-head">
-      <div>
-        <h2 class="home-section-title">{t.home.matrixTitle}</h2>
-        <p class="home-section-desc">{t.home.matrixDesc}</p>
+    <div class="split-highlights">
+      <div class="panel-box" style="margin-top:0;">
+        <div class="showcase-head">
+          <strong style="font-size:13px;">{t.home.liveAuctionsTitle}</strong>
+          <a class="inspect-link" href={localizePath("/auctions", locale)}>{t.home.liveAuctionsAll} →</a>
+        </div>
+        <div class="showcase-list" id="home-live-auctions">
+          {liveAuctions.slice(0, 5).map((o) => {
+            const s = o.specs || {};
+            const secs = Number(s.reduce_next_s || 0);
+            const mins = Math.max(1, Math.round(secs / 60));
+            return (
+              <a class="showcase-row" href={o.source_url} target="_blank" rel="noopener">
+                <div class="plan-cell">
+                  <span class="prov-mark prov-mark-sm" aria-hidden="true">{hzBrand.abbr}</span>
+                  <div class="plan-cell-body">
+                    <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{o.title}</span>
+                    <span class="plan-sub mono">{o.datacenter} · {s.ram_gb} GB · {s.disk_summary}</span>
+                  </div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perMo}</span>
+                  <span class="price-sub" style="color:var(--stock-warn);">
+                    {s.fixed_price ? t.pages.fixedPrice : `${mins >= 60 ? `${Math.floor(mins / 60)}${mStr.hrUnit} ${mins % 60}${mStr.minUnit}` : `${mins}${mStr.minUnit}`}`}
+                  </span>
+                </div>
+              </a>
+            );
+          })}
+        </div>
       </div>
-      <div class="chip-grid">
-        {CANONICAL_REGIONS.map((r) => (
-          <a class="chip-btn" href={localizePath(`/regions/${r}`, locale)}>
-            {t.regions[r] || r.toUpperCase()}
-          </a>
-        ))}
+
+      <div class="panel-box" style="margin-top:0;">
+        <div class="showcase-head">
+          <strong style="font-size:13px;">{t.home.recentAlertsTitle}</strong>
+          <a class="inspect-link" href={localizePath("/alerts", locale)}>{t.home.recentAlertsAll} →</a>
+        </div>
+        <div class="showcase-list" id="home-recent-alerts">
+          {recentAlerts.slice(0, 5).map((ev) => {
+            const badgeCls = ev.event_type === "price_drop" ? "tag-drop" : (ev.event_type === "restock" || ev.event_type === "new") ? "tag-restock" : "";
+            const evLabel = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
+            const b = getProviderBrand(ev.provider_slug, ev.provider_name);
+            return (
+              <a class="showcase-row" href={ev.source_url} target="_blank" rel="noopener">
+                <div class="plan-cell">
+                  <span class="prov-mark prov-mark-sm" aria-hidden="true">{b.abbr}</span>
+                  <div class="plan-cell-body">
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span class:list={["tag-badge", badgeCls]}>{evLabel}</span>
+                      <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{ev.offer_title}</span>
+                    </div>
+                    <span class="plan-sub mono">{ev.provider_name} · {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)}</span>
+                  </div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                  <span class="price-main">{formatCurrency(ev.new_price, ev.currency)}</span>
+                </div>
+              </a>
+            );
+          })}
+        </div>
       </div>
     </div>
+  </section>
 
-    <div class="channel-matrix">
-      {marketCards.map(({ key, market, code }) => {
-        const stat = catMap[key] || { total: 0, inStock: 0, providers: 0 };
+  <section class="home-section">
+    <div class="channel-strip-grid">
+      {marketCards.map(({ key, market }) => {
+        const stat = catMap[key] || { inStock: 0, providers: 0 };
         const cheapest = samples[key][0];
         return (
-          <a class="matrix-card" href={`${radarPath}?market=${market}`}>
-            <div class="matrix-card-top">
-              <span class="tag-badge tag-blue mono">CH {code}</span>
-              <span class="mono" id={`home-mat-prov-${key}`} style="font-size:11.5px;color:var(--ink-muted);">
-                {stat.providers > 0 ? `${stat.providers} ${t.home.matrixProviders}` : <span class="sk sk-pill" style="width:58px;height:13px;"></span>}
-              </span>
-            </div>
-            <h3 class="matrix-card-title">{t.cats[key]}</h3>
-            <p class="matrix-card-desc">{t.catDesc[key]}</p>
-            <div class="matrix-card-foot">
-              <span id={`home-mat-foot-${key}`} style="color:var(--ink-muted);">
-                {cheapest
-                  ? `${t.home.matrixEntryFrom} ${formatCurrency(cheapest.price_amount, cheapest.currency)}${formatCycle(cheapest.price_basis, cheapest.billing_cycle, locale)}`
-                  : stat.inStock > 0
-                  ? `${stat.inStock.toLocaleString()} ${t.kpi.inStock}`
-                  : <span class="sk sk-pill" style="width:74px;height:13px;"></span>}
-              </span>
-              <span style="color:var(--accent);font-weight:700;">{t.home.matrixOpen} →</span>
-            </div>
-          </a>
-        );
-      })}
-    </div>
-  </section>
-
-  <!-- BAND 2.5: Curated Collections Shortlist -->
-  <section class="home-section">
-    <div class="home-section-head">
-      <div>
-        <h2 class="home-section-title">{t.home.collectionsTitle}</h2>
-        <p class="home-section-desc">{t.home.collectionsDesc}</p>
-      </div>
-      <a class="inspect-link" href={localizePath("/collections", locale)}>{t.home.collectionsAll} →</a>
-    </div>
-
-    <div class="provider-grid" style="margin-top:0;">
-      {CURATED_COLLECTIONS.slice(0, 3).map((col) => {
-        const c = col.copy[locale];
-        return (
-          <a class="provider-tile" href={localizePath(`/collections/${col.slug}`, locale)}>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-              <span class="tag-badge tag-blue">{c.badge}</span>
-              <span class="tag-badge">{t.cats[col.category]}</span>
-            </div>
-            <strong style="font-size:15px;">{c.title}</strong>
-            <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">{c.subtitle}</p>
-            <span style="margin-top:auto;padding-top:8px;color:var(--accent);font-weight:700;font-size:12px;">
-              {t.collections.openCollection} →
+          <a class="mini-cat-card" href={`${radarPath}?market=${market}`}>
+            <strong>{t.cats[key]}</strong>
+            <span class="mono" id={`home-mat-foot-${key}`}>
+              {stat.providers > 0 ? `${stat.providers} ${t.home.matrixProviders} · ${stat.inStock.toLocaleString()} ${t.kpi.inStock}` : cheapest ? `${formatCurrency(cheapest.price_amount, cheapest.currency)}${formatCycle(cheapest.price_basis, cheapest.billing_cycle, locale)}` : "—"}
             </span>
           </a>
         );
@@ -293,110 +282,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
     </div>
   </section>
 
-  <!-- BAND 3: Live Alerts & Hetzner Auctions Split Preview -->
-  <section class="home-section">
-    <div class="split-highlights">
-      <div class="panel-box" style="margin-top:0;">
-        <div class="showcase-head">
-          <strong style="font-size:14px;">{t.home.liveAuctionsTitle}</strong>
-          <a class="inspect-link" href={localizePath("/auctions", locale)}>{t.home.liveAuctionsAll} →</a>
-        </div>
-        <div class="showcase-list" id="home-live-auctions">
-          {liveAuctions.length > 0 ? liveAuctions.slice(0, 5).map((o) => {
-            const s = o.specs || {};
-            const secs = Number(s.reduce_next_s || 0);
-            const mins = Math.max(1, Math.round(secs / 60));
-            return (
-              <a class="showcase-row" href={o.source_url} target="_blank" rel="noopener">
-                <div style="min-width:0;">
-                  <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{o.title}</span>
-                  <span class="plan-sub mono">{o.datacenter} · {s.ram_gb} GB RAM · {s.disk_summary}</span>
-                </div>
-                <div style="text-align:right;flex-shrink:0;">
-                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perMo}</span>
-                  <span class="price-sub" style="color:var(--stock-warn);">
-                    {s.fixed_price ? t.pages.fixedPrice : `${t.pages.nextDrop} ${mins >= 60 ? `${Math.floor(mins / 60)}${mStr.hrUnit} ${mins % 60}${mStr.minUnit}` : `${mins}${mStr.minUnit}`}`}
-                  </span>
-                </div>
-              </a>
-            );
-          }) : [0, 1, 2, 3, 4].map((i) => (
-            <div class="showcase-row" aria-hidden="true">
-              <div style="min-width:0;flex:1;">
-                <span class="sk sk-line" style={`width:${64 + (i % 3) * 10}%;`}></span>
-                <span class="sk sk-line-sm" style="width:52%;"></span>
-              </div>
-              <div style="width:74px;flex-shrink:0;">
-                <span class="sk sk-line"></span>
-                <span class="sk sk-line-sm" style="width:70%;margin-left:auto;"></span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div class="panel-box" style="margin-top:0;">
-        <div class="showcase-head">
-          <strong style="font-size:14px;">{t.home.recentAlertsTitle}</strong>
-          <a class="inspect-link" href={localizePath("/alerts", locale)}>{t.home.recentAlertsAll} →</a>
-        </div>
-        <div class="showcase-list" id="home-recent-alerts">
-          {recentAlerts.length > 0 ? (
-            recentAlerts.slice(0, 5).map((ev) => {
-              const badgeCls =
-                ev.event_type === "price_drop"
-                  ? "tag-drop"
-                  : ev.event_type === "restock" || ev.event_type === "new"
-                  ? "tag-restock"
-                  : "";
-              const evLabel = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
-              return (
-                <a class="showcase-row" href={ev.source_url} target="_blank" rel="noopener">
-                  <div style="min-width:0;">
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <span class:list={["tag-badge", badgeCls]}>{evLabel}</span>
-                      <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{ev.offer_title}</span>
-                    </div>
-                    <span class="plan-sub mono">{ev.provider_name} · {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)} UTC</span>
-                  </div>
-                  <div style="text-align:right;flex-shrink:0;">
-                    <span class="price-main">{formatCurrency(ev.new_price, ev.currency)}</span>
-                  </div>
-                </a>
-              );
-            })
-          ) : [0, 1, 2, 3, 4].map((i) => (
-            <div class="showcase-row" aria-hidden="true">
-              <div style="min-width:0;flex:1;">
-                <span class="sk sk-line" style={`width:${58 + (i % 3) * 12}%;`}></span>
-                <span class="sk sk-line-sm" style="width:46%;"></span>
-              </div>
-              <div style="width:64px;flex-shrink:0;">
-                <span class="sk sk-line"></span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- BAND 4: Compact Methodology + Providers / MCP Strip -->
-  <section class="home-section">
-    <div class="connect-banner" style="margin-top:0;">
-      <div>
-        <h2 style="margin:0;font-size:16px;font-weight:800;">{t.home.connectTitle}</h2>
-        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-muted);">{t.home.connectDesc}</p>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <a class="btn-ghost" href={localizePath("/providers", locale)}>{t.nav.providers}</a>
-        <a class="btn-ghost" href={localizePath("/about", locale)}>{t.nav.about}</a>
-        <a class="btn-primary" href={localizePath("/mcp-guide", locale)}>{t.home.connectMcp} →</a>
-      </div>
-    </div>
-  </section>
-
-  <script is:inline define:vars={{ evMap, matrixProvidersLabel: t.home.matrixProviders, inStockLabel: t.kpi.inStock, fixedPriceLabel: t.pages.fixedPrice, nextDropLabel: t.pages.nextDrop, noHistoryLabel: t.drawer.noHistory, alertsHref: localizePath("/alerts", locale), connectRssLabel: t.home.recentAlertsAll, perMo: mStr.perMo, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit }}>
+  <script is:inline define:vars={{ evMap, providersLabel: t.home.statSources, offersLabel: t.home.statOffers, inStockLabel: t.kpi.inStock, matrixProvidersLabel: t.home.matrixProviders, fixedPriceLabel: t.pages.fixedPrice, perMo: mStr.perMo, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit, syncCopy: mStr.sync }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
@@ -407,22 +293,42 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
         if (n < 0.1) return sym + n.toFixed(3);
         return sym + n.toFixed(2);
       };
+      const fmtSync = (iso) => {
+        if (!iso) return syncCopy.pending;
+        const ts = Date.parse(iso);
+        if (Number.isNaN(ts)) return syncCopy.pending;
+        const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+        if (m < 1) return syncCopy.justNow;
+        if (m < 60) return syncCopy.minAgo.replace("{n}", String(m));
+        return syncCopy.hrAgo.replace("{n}", String(Math.round(m / 60)));
+      };
 
       fetch("/api/v1/meta")
         .then((r) => (r.ok ? r.json() : null))
         .then((m) => {
           if (!m || typeof m.total_offers !== "number") return;
           const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.textContent = v; };
-          set("home-kpi-total", Number(m.total_offers).toLocaleString());
           set("home-kpi-instock", Number(m.in_stock_offers).toLocaleString());
           set("home-kpi-auctions", Number(m.live_auctions).toLocaleString());
+          set("home-kpi-sync", fmtSync(m.generated_at));
           const cats = Array.isArray(m.categories) ? m.categories : [];
           const provs = cats.reduce((acc, c) => acc + (c.providers || 0), 0);
-          if (provs > 0) set("home-kpi-sources", String(provs));
+          set("home-kpi-sources", `${provs || 16} ${providersLabel} · ${Number(m.total_offers).toLocaleString()} ${offersLabel}`);
           for (const c of cats) {
-            set(`home-mat-prov-${c.category}`, `${c.providers} ${matrixProvidersLabel}`);
-            set(`home-mat-foot-${c.category}`, `${Number(c.in_stock_count || 0).toLocaleString()} ${inStockLabel}`);
+            set(`home-mat-foot-${c.category}`, `${c.providers} ${matrixProvidersLabel} · ${Number(c.in_stock_count || 0).toLocaleString()} ${inStockLabel}`);
           }
+        })
+        .catch(() => {});
+
+      fetch("/api/v1/offers?category=vps&stock=in_stock&exclude_ipv6=1&group_sku=1&sort=price_asc&limit=1")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const o = d && d.items && d.items[0];
+          if (!o) return;
+          const v = document.getElementById("home-kpi-v4");
+          const s = document.getElementById("home-kpi-v4-sub");
+          if (v) v.textContent = `${fmtCur(o.price_amount, o.currency)}${perMo}`;
+          if (s) s.textContent = o.title;
         })
         .catch(() => {});
 
@@ -430,22 +336,19 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           const box = document.getElementById("home-live-auctions");
-          if (!box || !d || !Array.isArray(d.items)) return;
-          if (!d.items.length) {
-            box.innerHTML = `<div style="padding:22px 18px;color:var(--ink-muted);font-size:13px;">${esc(noHistoryLabel)}</div>`;
-            return;
-          }
+          if (!box || !d || !Array.isArray(d.items) || !d.items.length) return;
           box.innerHTML = d.items.slice(0, 5).map((o) => {
             const s = o.specs || {};
             const secs = Number(s.reduce_next_s || 0);
             const mins = Math.max(1, Math.round(secs / 60));
-            const drop = s.fixed_price
-              ? fixedPriceLabel
-              : `${nextDropLabel} ${mins >= 60 ? `${Math.floor(mins / 60)}${hrUnit} ${mins % 60}${minUnit}` : `${mins}${minUnit}`}`;
+            const drop = s.fixed_price ? fixedPriceLabel : (mins >= 60 ? `${Math.floor(mins / 60)}${hrUnit} ${mins % 60}${minUnit}` : `${mins}${minUnit}`);
             return `<a class="showcase-row" href="${esc(o.source_url)}" target="_blank" rel="noopener">
-              <div style="min-width:0;">
-                <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.title)}</span>
-                <span class="plan-sub mono">${esc(o.datacenter || "")} · ${esc(s.ram_gb || "")} GB RAM · ${esc(s.disk_summary || "")}</span>
+              <div class="plan-cell">
+                <span class="prov-mark prov-mark-sm" aria-hidden="true">HZ</span>
+                <div class="plan-cell-body">
+                  <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.title)}</span>
+                  <span class="plan-sub mono">${esc(o.datacenter || "")} · ${esc(s.ram_gb || "")} GB · ${esc(s.disk_summary || "")}</span>
+                </div>
               </div>
               <div style="text-align:right;flex-shrink:0;">
                 <span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${esc(perMo)}</span>
@@ -460,24 +363,21 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           const box = document.getElementById("home-recent-alerts");
-          if (!box || !d || !Array.isArray(d.items)) return;
-          if (!d.items.length) {
-            box.innerHTML = `<div style="padding:22px 18px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;">
-              <p style="margin:0;color:var(--ink-muted);font-size:13px;line-height:1.6;">${esc(noHistoryLabel)}</p>
-              <a class="btn-ghost btn-compact" href="${esc(alertsHref)}">${esc(connectRssLabel)} →</a>
-            </div>`;
-            return;
-          }
+          if (!box || !d || !Array.isArray(d.items) || !d.items.length) return;
           box.innerHTML = d.items.slice(0, 5).map((ev) => {
             const cls = ev.event_type === "price_drop" ? "tag-drop" : (ev.event_type === "restock" || ev.event_type === "new") ? "tag-restock" : "";
             const label = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
+            const abbr = String(ev.provider_name || "CL").slice(0, 2).toUpperCase();
             return `<a class="showcase-row" href="${esc(ev.source_url)}" target="_blank" rel="noopener">
-              <div style="min-width:0;">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="tag-badge ${cls}">${esc(label)}</span>
-                  <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ev.offer_title)}</span>
+              <div class="plan-cell">
+                <span class="prov-mark prov-mark-sm" aria-hidden="true">${esc(abbr)}</span>
+                <div class="plan-cell-body">
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="tag-badge ${cls}">${esc(label)}</span>
+                    <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ev.offer_title)}</span>
+                  </div>
+                  <span class="plan-sub mono">${esc(ev.provider_name)} · ${esc(String(ev.recorded_at || "").replace("T", " ").slice(0, 16))}</span>
                 </div>
-                <span class="plan-sub mono">${esc(ev.provider_name)} · ${esc(String(ev.recorded_at || "").replace("T", " ").slice(0, 16))} UTC</span>
               </div>
               <div style="text-align:right;flex-shrink:0;">
                 <span class="price-main">${esc(fmtCur(ev.new_price, ev.currency))}</span>

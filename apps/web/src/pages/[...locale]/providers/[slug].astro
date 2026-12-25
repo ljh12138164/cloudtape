@@ -18,6 +18,7 @@ import {
   type ProviderDTO,
 } from "@/lib/api";
 import { buildBreadcrumbJsonLd, getProviderSeo } from "@/lib/seoMeta";
+import { getProviderBrand } from "@/lib/providerBrands";
 
 export function getStaticPaths() {
   const paths = [];
@@ -45,6 +46,7 @@ const offers = data.offers || [];
 const displayName = provider?.name || seo?.name || slug;
 const categoryKey = (provider?.category || seo?.category || "vps") as keyof typeof t.cats;
 const websiteUrl = provider?.website_url || seo?.websiteUrl || "";
+const brand = getProviderBrand(slug, displayName);
 
 const pageTitle =
   locale === "zh" && seo
@@ -115,7 +117,10 @@ const jsonLd = [
           {t.cats[categoryKey] || String(categoryKey).toUpperCase()}
         </span>
       </div>
-      <h1 id="ct-pd-title" class="page-title">{pageH1}</h1>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span class="prov-mark prov-mark-lg" aria-hidden="true">{brand.abbr}</span>
+        <h1 id="ct-pd-title" class="page-title">{pageH1}</h1>
+      </div>
       <p class="page-desc">{guideText}</p>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">

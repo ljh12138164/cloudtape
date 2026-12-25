@@ -19,7 +19,8 @@ apps/api/*.test
 apps/api/coverage.out
 *.exe
 
-# Debug / failures / OS
+# Debug / failures / OS / design scratch
+.impeccable/
 data/failed-snapshots/
 *.log
 .DS_Store

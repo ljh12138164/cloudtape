@@ -4,6 +4,7 @@ import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency } from "@/lib/api";
+import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
@@ -11,6 +12,7 @@ export interface AlertEventDTO {
   id: number;
   event_type: string;
   offer_title: string;
+  provider_slug?: string;
   provider_name: string;
   category: string;
   region: string;
@@ -211,8 +213,8 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                 <th>{t.table.event}</th>
                 <th>{t.table.planProvider}</th>
                 <th className="col-hide-sm">{t.table.region}</th>
-                <th>{t.table.price}</th>
-                <th>{t.table.timeUtc}</th>
+                <th className="col-num">{t.table.price}</th>
+                <th className="col-num">{t.table.timeUtc}</th>
               </tr>
             </thead>
             <tbody>
@@ -237,24 +239,29 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                         <span className={`tag-badge ${badgeCls}`}>{eventLabel(ev.event_type)}</span>
                       </td>
                       <td>
-                        <a
-                          className="plan-title"
-                          style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
-                          href={ev.source_url}
-                          target="_blank"
-                          rel="noopener"
-                        >
-                          <span>{ev.offer_title}</span>
-                          <ArrowUpRight size={12} style={{ color: "var(--accent)", flexShrink: 0 }} aria-hidden="true" />
-                        </a>
-                        <span className="plan-sub">
-                          {ev.provider_name} · {t.cats[ev.category as keyof Dictionary["cats"]] || ev.category}
-                        </span>
+                        <div className="plan-cell">
+                          <ProviderMark slug={ev.provider_slug} name={ev.provider_name} size="sm" />
+                          <div className="plan-cell-body">
+                            <a
+                              className="plan-title"
+                              style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
+                              href={ev.source_url}
+                              target="_blank"
+                              rel="noopener"
+                            >
+                              <span>{ev.offer_title}</span>
+                              <ArrowUpRight size={12} style={{ color: "var(--accent)", flexShrink: 0 }} aria-hidden="true" />
+                            </a>
+                            <span className="plan-sub">
+                              {ev.provider_name} · {t.cats[ev.category as keyof Dictionary["cats"]] || ev.category}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="mono col-hide-sm">
                         {t.regions[ev.region] || String(ev.region || "").toUpperCase()}
                       </td>
-                      <td className="mono" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                      <td className="mono col-num" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
                         <span>{price}</span>
                         {pctDiff !== null && pctDiff !== 0 && (
                           <span
@@ -265,7 +272,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                           </span>
                         )}
                       </td>
-                      <td className="mono" style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+                      <td className="mono col-num" style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
                         {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)}
                       </td>
                     </tr>

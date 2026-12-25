@@ -17,6 +17,7 @@ import {
   type OfferDTO,
 } from "@/lib/api";
 import { buildBreadcrumbJsonLd, getRegionSeo } from "@/lib/seoMeta";
+import { PROVIDER_BRANDS, getProviderBrand } from "@/lib/providerBrands";
 
 export function getStaticPaths() {
   const paths = [];
@@ -120,7 +121,7 @@ const jsonLd = [
             <th>{t.table.specs}</th>
             <th class="col-hide-sm">{t.table.dc}</th>
             <th>{t.table.price}</th>
-            <th></th>
+            <th class="col-num"></th>
           </tr>
         </thead>
         <tbody id="ct-reg-tbody">
@@ -129,15 +130,21 @@ const jsonLd = [
             const mStr = MARKET_STRINGS[locale];
             const isIpv6 = Boolean(s.ipv6_only) || (o.tags || []).includes("ipv6-only") || o.offer_key.toLowerCase().includes("-v6:");
             const isB2B = o.provider_slug === "esimaccess" || (o.tags || []).includes("b2b-wholesale");
+            const rb = getProviderBrand(o.provider_slug, o.provider_name);
             return (
               <tr>
                 <td>
-                  <span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    <span>{o.title}</span>
-                    {isIpv6 && <span class="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
-                    {isB2B && <span class="tag-badge tag-amber">{mStr.b2bBadge}</span>}
-                  </span>
-                  <span class="plan-sub">{o.provider_name}</span>
+                  <div class="plan-cell">
+                    <span class="prov-mark prov-mark-md" aria-hidden="true">{rb.abbr}</span>
+                    <div class="plan-cell-body">
+                      <span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span>{o.title}</span>
+                        {isIpv6 && <span class="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
+                        {isB2B && <span class="tag-badge tag-amber">{mStr.b2bBadge}</span>}
+                      </span>
+                      <span class="plan-sub">{o.provider_name}</span>
+                    </div>
+                  </div>
                 </td>
                 <td class="col-hide-sm">
                   <span class="tag-badge">{t.cats[o.category as keyof typeof t.cats] || o.category.toUpperCase()}</span>
@@ -172,7 +179,7 @@ const jsonLd = [
     </div>
   </div>
 
-  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table, mLabels: { ipv6: MARKET_STRINGS[locale].ipv6Badge, b2b: MARKET_STRINGS[locale].b2bBadge, mo: MARKET_STRINGS[locale].perMo, hr: MARKET_STRINGS[locale].perHr, yr: MARKET_STRINGS[locale].perYr, day: MARKET_STRINGS[locale].daysUnit } }}>
+  <script is:inline define:vars={{ region, planBase, cats: t.cats, tableCopy: t.table, mLabels: { ipv6: MARKET_STRINGS[locale].ipv6Badge, b2b: MARKET_STRINGS[locale].b2bBadge, mo: MARKET_STRINGS[locale].perMo, hr: MARKET_STRINGS[locale].perHr, yr: MARKET_STRINGS[locale].perYr, day: MARKET_STRINGS[locale].daysUnit }, brands: PROVIDER_BRANDS }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
@@ -210,8 +217,9 @@ const jsonLd = [
             const badges = (isIpv6 ? `<span class="tag-badge tag-warn">${esc(mLabels.ipv6)}</span>` : "") + (isB2B ? `<span class="tag-badge tag-amber">${esc(mLabels.b2b)}</span>` : "");
             const eq = o.normalized_monthly_usd != null && o.billing_cycle !== "monthly" && o.category === "vps" ? `<span class="price-sub">≈ $${Number(o.normalized_monthly_usd).toFixed(2)}${esc(mLabels.mo)}</span>` : "";
             const link = o.is_ephemeral ? `<a class="inspect-link" href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(tableCopy.inspect)} →</a>` : `<a class="inspect-link" href="${esc(planBase)}?id=${o.id}">${esc(tableCopy.inspect)} →</a>`;
+            const b = brands[o.provider_slug] || { abbr: String(o.provider_name || "CL").slice(0, 2).toUpperCase(), bg: "#334155", fg: "#ffffff" };
             return `<tr>
-              <td><span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${esc(o.title)}</span>${badges}</span><span class="plan-sub">${esc(o.provider_name)}</span></td>
+              <td><div class="plan-cell"><span class="prov-mark prov-mark-md" aria-hidden="true">${esc(b.abbr)}</span><div class="plan-cell-body"><span class="plan-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span>${esc(o.title)}</span>${badges}</span><span class="plan-sub">${esc(o.provider_name)}</span></div></div></td>
               <td class="col-hide-sm"><span class="tag-badge">${esc(cat)}</span></td>
               <td class="mono" style="font-size:12px;">${esc(sumSpecs(o))}</td>
               <td class="mono col-hide-sm" style="font-size:12px;">${esc(o.datacenter || "—")}</td>

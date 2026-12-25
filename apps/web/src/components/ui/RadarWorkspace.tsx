@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, Plus, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, type SupportedLocale } from "@/i18n/locales";
@@ -12,6 +12,7 @@ import {
   type CompareEntry,
 } from "@/lib/compareStore";
 import { formatBandwidth, formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, toApproxCNY } from "@/lib/specLabels";
+import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
@@ -95,6 +96,7 @@ export function RadarWorkspace({
   const [debouncedMaxUsd, setDebouncedMaxUsd] = useState<string>("");
   const [sort, setSort] = useState<string>("price_asc");
   const [showCny, setShowCny] = useState<boolean>(isZh);
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
 
   const [items, setItems] = useState<OfferDTO[]>(initialOffers);
   const [loadedKey, setLoadedKey] = useState<string>("vps:main");
@@ -444,6 +446,61 @@ export function RadarWorkspace({
     ];
   }, [market, cloudSub, mStr]);
 
+  const activeFilterChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; clear: () => void }> = [];
+    if (debouncedQuery) {
+      chips.push({ key: "q", label: `“${debouncedQuery}”`, clear: () => { setQueryInput(""); setDebouncedQuery(""); } });
+    }
+    if (market === "vps" && vpsType !== "all") {
+      chips.push({ key: "vt", label: mStr.vpsTypes[vpsType], clear: () => setVpsType("all") });
+    }
+    if (market === "vps" && region !== "all") {
+      chips.push({ key: "reg", label: t.regions[region] || region.toUpperCase(), clear: () => setRegion("all") });
+    }
+    if (market === "vps" && minCpu !== "0") {
+      chips.push({ key: "cpu", label: `${minCpu}+ vCPU`, clear: () => setMinCpu("0") });
+    }
+    if (market === "vps" && minRam !== "0") {
+      chips.push({ key: "ram", label: `${minRam} GB+ RAM`, clear: () => setMinRam("0") });
+    }
+    if (market === "vps" && billingCycle !== "all") {
+      chips.push({
+        key: "cyc",
+        label: mStr.cycles[billingCycle as keyof typeof mStr.cycles] || billingCycle,
+        clear: () => setBillingCycle("all"),
+      });
+    }
+    if (market === "vps" && excludeIpv6) {
+      chips.push({ key: "ipv6", label: mStr.excludeIpv6, clear: () => setExcludeIpv6(false) });
+    }
+    if (market === "llm" && freeOnly) {
+      chips.push({ key: "free", label: mStr.freeOnly, clear: () => setFreeOnly(false) });
+    }
+    if (market === "llm" && hideFree) {
+      chips.push({ key: "hfree", label: mStr.hideFree, clear: () => setHideFree(false) });
+    }
+    if (market === "gpu" && minVram !== "0") {
+      chips.push({ key: "vram", label: `${minVram} GB+ VRAM`, clear: () => setMinVram("0") });
+    }
+    if (market === "esim" && minDataGb !== "0") {
+      chips.push({ key: "data", label: `${minDataGb} GB+`, clear: () => setMinDataGb("0") });
+    }
+    if (market === "esim" && minDays !== "0") {
+      chips.push({ key: "days", label: `${minDays} ${mStr.daysUnit}+`, clear: () => setMinDays("0") });
+    }
+    if (provider) {
+      const pName = providers.find((p) => p.slug === provider)?.name || provider;
+      chips.push({ key: "prov", label: pName, clear: () => setProvider("") });
+    }
+    if (debouncedMaxUsd) {
+      chips.push({ key: "max", label: `≤ $${debouncedMaxUsd}`, clear: () => { setMaxUsdInput(""); setDebouncedMaxUsd(""); } });
+    }
+    if ((market === "vps" || market === "gpu") && !inStockOnly) {
+      chips.push({ key: "stock", label: `${t.filters.stock}: ${t.filters.all}`, clear: () => setInStockOnly(true) });
+    }
+    return chips;
+  }, [debouncedQuery, market, vpsType, region, minCpu, minRam, billingCycle, excludeIpv6, freeOnly, hideFree, minVram, minDataGb, minDays, provider, providers, debouncedMaxUsd, inStockOnly, mStr, t]);
+
   const renderApproxCny = (amount: number, currency: string, suffix: string) => {
     if (!showCny || amount <= 0) return null;
     const cny = toApproxCNY(amount, currency, meta.fx_rates);
@@ -452,8 +509,8 @@ export function RadarWorkspace({
   };
 
   const renderRowActions = (o: OfferDTO) => (
-    <td>
-      <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+    <td className="col-num col-actions" style={{ whiteSpace: "nowrap" }}>
+      <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", justifyContent: "flex-end" }}>
         <button
           type="button"
           className={compareIds.has(o.id) ? "compare-mini-btn active" : "compare-mini-btn"}
@@ -464,13 +521,10 @@ export function RadarWorkspace({
             toggleCompareOffer(o, locale);
           }}
         >
-          {compareIds.has(o.id) ? <Check size={11.5} aria-hidden="true" /> : <Plus size={11.5} aria-hidden="true" />}
+          {compareIds.has(o.id) ? <Check size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}
           <span>{compareIds.has(o.id) ? t.compare.addedBtn : t.compare.addBtn}</span>
         </button>
-        <span className="inspect-link">
-          {t.table.inspect}
-          <ArrowRight size={12} aria-hidden="true" />
-        </span>
+        <ChevronRight size={14} className="row-chevron" aria-hidden="true" />
       </div>
     </td>
   );
@@ -532,6 +586,15 @@ export function RadarWorkspace({
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           <button
             type="button"
+            className={filtersOpen ? "chip-btn active" : "chip-btn"}
+            aria-pressed={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={12.5} aria-hidden="true" />
+            <span>{mStr.filtersBtn}{activeFilterChips.length > 0 ? ` (${activeFilterChips.length})` : ""}</span>
+          </button>
+          <button
+            type="button"
             className={showCny ? "chip-btn active" : "chip-btn"}
             aria-pressed={showCny}
             onClick={handleToggleCny}
@@ -544,12 +607,11 @@ export function RadarWorkspace({
         </div>
       </section>
 
-      <section className="radar-shell" aria-label="Market comparison workspace">
-        <aside className="filter-sidebar">
-          <div className="filter-group">
-            <label className="filter-label" htmlFor="ct-q">{t.filters.search}</label>
-            <div className="ct-input-wrap">
-              <Search size={14} className="ct-input-icon" aria-hidden="true" />
+      <section className={filtersOpen ? "radar-shell" : "radar-shell filters-collapsed"} aria-label="Market comparison workspace">
+        <div className="filter-bar-card">
+          <div className="filter-bar-row">
+            <div className="ct-input-wrap" style={{ flex: "1 1 210px", maxWidth: "280px" }}>
+              <Search size={13} className="ct-input-icon" aria-hidden="true" />
               <input
                 id="ct-q"
                 className="text-input"
@@ -560,85 +622,123 @@ export function RadarWorkspace({
                 autoComplete="off"
               />
             </div>
+
+            {market === "vps" && (
+              <>
+                <button
+                  type="button"
+                  className={inStockOnly ? "chip-btn active" : "chip-btn"}
+                  aria-pressed={inStockOnly}
+                  onClick={() => setInStockOnly((v) => !v)}
+                >
+                  {t.filters.inStockOnly}
+                </button>
+                <button
+                  type="button"
+                  className={groupSku ? "chip-btn active" : "chip-btn"}
+                  aria-pressed={groupSku}
+                  onClick={() => setGroupSku((v) => !v)}
+                >
+                  {mStr.groupSku}
+                </button>
+                <button
+                  type="button"
+                  className={excludeIpv6 ? "chip-btn active" : "chip-btn"}
+                  aria-pressed={excludeIpv6}
+                  onClick={() => setExcludeIpv6((v) => !v)}
+                >
+                  {mStr.excludeIpv6}
+                </button>
+                <div style={{ minWidth: "120px" }}>
+                  <UiSelect
+                    id="ct-region-sel"
+                    ariaLabel={t.filters.region}
+                    value={region}
+                    onValueChange={setRegion}
+                    options={[
+                      { value: "all", label: `${t.filters.region}: ${t.filters.all}` },
+                      ...CANONICAL_REGIONS.map((reg) => ({ value: reg, label: t.regions[reg] || reg.toUpperCase() })),
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+
+            {market === "llm" && (
+              <>
+                <button
+                  type="button"
+                  className={freeOnly ? "chip-btn active" : "chip-btn"}
+                  aria-pressed={freeOnly}
+                  onClick={() => setFreeOnly((v) => { const n = !v; if (n) setHideFree(false); return n; })}
+                >
+                  {mStr.freeOnly}
+                </button>
+                <button
+                  type="button"
+                  className={hideFree ? "chip-btn active" : "chip-btn"}
+                  aria-pressed={hideFree}
+                  onClick={() => setHideFree((v) => { const n = !v; if (n) setFreeOnly(false); return n; })}
+                >
+                  {mStr.hideFree}
+                </button>
+              </>
+            )}
+
+            {market === "gpu" && (
+              <button
+                type="button"
+                className={inStockOnly ? "chip-btn active" : "chip-btn"}
+                aria-pressed={inStockOnly}
+                onClick={() => setInStockOnly((v) => !v)}
+              >
+                {t.filters.inStockOnly}
+              </button>
+            )}
+
+            {market === "domains" && (
+              <div style={{ display: "inline-flex", gap: "4px" }}>
+                {(["domain", "infra"] as const).map((cs) => (
+                  <button
+                    key={cs}
+                    type="button"
+                    className={cloudSub === cs ? "chip-btn active" : "chip-btn"}
+                    onClick={() => {
+                      setCloudSub(cs);
+                      setProvider("");
+                      setSort(defaultSortFor("domains", cs));
+                    }}
+                  >
+                    {mStr.cloudSubs[cs]}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div style={{ minWidth: "142px", marginLeft: "auto" }}>
+              <UiSelect id="ct-sort" ariaLabel={t.filters.sort} value={sort} onValueChange={setSort} options={sortOptions} />
+            </div>
+
+            <button type="button" className="btn-ghost btn-compact" onClick={handleReset} title={t.filters.reset}>
+              <RotateCcw size={12.5} aria-hidden="true" />
+              <span>{t.filters.reset}</span>
+            </button>
           </div>
 
-          {market === "vps" && (
-            <>
-              <div className="filter-group">
-                <span className="filter-label">{mStr.vpsType}</span>
-                <div className="chip-grid">
-                  {(["all", "vps_only", "dedicated"] as const).map((vt) => (
-                    <button
-                      key={vt}
-                      type="button"
-                      className={vpsType === vt ? "chip-btn active" : "chip-btn"}
-                      onClick={() => setVpsType(vt)}
-                    >
-                      {mStr.vpsTypes[vt]}
-                    </button>
-                  ))}
+          <div className="filter-bar-extra">
+            {market === "vps" && (
+              <>
+                <div className="filter-field">
+                  <span className="filter-label">{mStr.vpsType}</span>
+                  <div style={{ display: "flex", gap: "4px" }}>
+                    {(["all", "vps_only", "dedicated"] as const).map((vt) => (
+                      <button key={vt} type="button" className={vpsType === vt ? "chip-btn active" : "chip-btn"} onClick={() => setVpsType(vt)}>
+                        {mStr.vpsTypes[vt]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-
-              <div className="filter-group">
-                <span className="filter-label">{t.filters.stock}</span>
-                <div className="toggle-row">
-                  <span>{t.filters.inStockOnly}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={inStockOnly}
-                    aria-label={t.filters.inStockOnly}
-                    className="ct-switch"
-                    onClick={() => setInStockOnly((v) => !v)}
-                  >
-                    <span className="ct-switch-thumb" />
-                  </button>
-                </div>
-                <div className="toggle-row">
-                  <span>{mStr.groupSku}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={groupSku}
-                    aria-label={mStr.groupSku}
-                    className="ct-switch"
-                    onClick={() => setGroupSku((v) => !v)}
-                  >
-                    <span className="ct-switch-thumb" />
-                  </button>
-                </div>
-                <div className="toggle-row">
-                  <span>{mStr.excludeIpv6}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={excludeIpv6}
-                    aria-label={mStr.excludeIpv6}
-                    className="ct-switch"
-                    onClick={() => setExcludeIpv6((v) => !v)}
-                  >
-                    <span className="ct-switch-thumb" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="filter-group">
-                <span className="filter-label">{t.filters.region}</span>
-                <div className="chip-grid">
-                  <button type="button" className={region === "all" ? "chip-btn active" : "chip-btn"} onClick={() => setRegion("all")}>
-                    {t.filters.all}
-                  </button>
-                  {CANONICAL_REGIONS.map((reg) => (
-                    <button key={reg} type="button" className={region === reg ? "chip-btn active" : "chip-btn"} onClick={() => setRegion(reg)}>
-                      {t.regions[reg] || reg.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="filter-group" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <div className="filter-field">
                   <label className="filter-label" htmlFor="ct-cpu">{mStr.minCpu}</label>
                   <UiSelect
                     id="ct-cpu"
@@ -654,7 +754,7 @@ export function RadarWorkspace({
                     ]}
                   />
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <div className="filter-field">
                   <label className="filter-label" htmlFor="ct-ram">{mStr.minRam}</label>
                   <UiSelect
                     id="ct-ram"
@@ -672,87 +772,24 @@ export function RadarWorkspace({
                     ]}
                   />
                 </div>
-              </div>
-
-              <div className="filter-group">
-                <label className="filter-label" htmlFor="ct-cycle">{mStr.billingCycle}</label>
-                <UiSelect
-                  id="ct-cycle"
-                  ariaLabel={mStr.billingCycle}
-                  value={billingCycle}
-                  onValueChange={setBillingCycle}
-                  options={(["all", "monthly", "quarterly", "semiannual", "annual"] as const).map((c) => ({
-                    value: c,
-                    label: mStr.cycles[c],
-                  }))}
-                />
-              </div>
-            </>
-          )}
-
-          {market === "llm" && (
-            <div className="filter-group">
-              <span className="filter-label">{mStr.freeOnly}</span>
-              <div className="toggle-row">
-                <span>{mStr.freeOnly}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={freeOnly}
-                  aria-label={mStr.freeOnly}
-                  className="ct-switch"
-                  onClick={() => {
-                    setFreeOnly((v) => {
-                      const next = !v;
-                      if (next) setHideFree(false);
-                      return next;
-                    });
-                  }}
-                >
-                  <span className="ct-switch-thumb" />
-                </button>
-              </div>
-              <div className="toggle-row">
-                <span>{mStr.hideFree}</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={hideFree}
-                  aria-label={mStr.hideFree}
-                  className="ct-switch"
-                  onClick={() => {
-                    setHideFree((v) => {
-                      const next = !v;
-                      if (next) setFreeOnly(false);
-                      return next;
-                    });
-                  }}
-                >
-                  <span className="ct-switch-thumb" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {market === "gpu" && (
-            <>
-              <div className="filter-group">
-                <span className="filter-label">{t.filters.stock}</span>
-                <div className="toggle-row">
-                  <span>{t.filters.inStockOnly}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={inStockOnly}
-                    aria-label={t.filters.inStockOnly}
-                    className="ct-switch"
-                    onClick={() => setInStockOnly((v) => !v)}
-                  >
-                    <span className="ct-switch-thumb" />
-                  </button>
+                <div className="filter-field">
+                  <label className="filter-label" htmlFor="ct-cycle">{mStr.billingCycle}</label>
+                  <UiSelect
+                    id="ct-cycle"
+                    ariaLabel={mStr.billingCycle}
+                    value={billingCycle}
+                    onValueChange={setBillingCycle}
+                    options={(["all", "monthly", "quarterly", "semiannual", "annual"] as const).map((c) => ({
+                      value: c,
+                      label: mStr.cycles[c],
+                    }))}
+                  />
                 </div>
-              </div>
-              <div className="filter-group">
+              </>
+            )}
+
+            {market === "gpu" && (
+              <div className="filter-field">
                 <label className="filter-label" htmlFor="ct-vram">{mStr.minVram}</label>
                 <UiSelect
                   id="ct-vram"
@@ -768,122 +805,95 @@ export function RadarWorkspace({
                   ]}
                 />
               </div>
-            </>
-          )}
+            )}
 
-          {market === "esim" && (
-            <div className="filter-group" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label className="filter-label" htmlFor="ct-data">{mStr.minData}</label>
-                <UiSelect
-                  id="ct-data"
-                  ariaLabel={mStr.minData}
-                  value={minDataGb}
-                  onValueChange={setMinDataGb}
-                  options={[
-                    { value: "0", label: mStr.any },
-                    { value: "1", label: "1 GB+" },
-                    { value: "3", label: "3 GB+" },
-                    { value: "5", label: "5 GB+" },
-                    { value: "10", label: "10 GB+" },
-                    { value: "20", label: "20 GB+" },
-                  ]}
-                />
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label className="filter-label" htmlFor="ct-days">{mStr.minDays}</label>
-                <UiSelect
-                  id="ct-days"
-                  ariaLabel={mStr.minDays}
-                  value={minDays}
-                  onValueChange={setMinDays}
-                  options={[
-                    { value: "0", label: mStr.any },
-                    { value: "7", label: `7 ${mStr.daysUnit}+` },
-                    { value: "15", label: `15 ${mStr.daysUnit}+` },
-                    { value: "30", label: `30 ${mStr.daysUnit}+` },
-                  ]}
-                />
-              </div>
+            {market === "esim" && (
+              <>
+                <div className="filter-field">
+                  <label className="filter-label" htmlFor="ct-data">{mStr.minData}</label>
+                  <UiSelect
+                    id="ct-data"
+                    ariaLabel={mStr.minData}
+                    value={minDataGb}
+                    onValueChange={setMinDataGb}
+                    options={[
+                      { value: "0", label: mStr.any },
+                      { value: "1", label: "1 GB+" },
+                      { value: "3", label: "3 GB+" },
+                      { value: "5", label: "5 GB+" },
+                      { value: "10", label: "10 GB+" },
+                      { value: "20", label: "20 GB+" },
+                    ]}
+                  />
+                </div>
+                <div className="filter-field">
+                  <label className="filter-label" htmlFor="ct-days">{mStr.minDays}</label>
+                  <UiSelect
+                    id="ct-days"
+                    ariaLabel={mStr.minDays}
+                    value={minDays}
+                    onValueChange={setMinDays}
+                    options={[
+                      { value: "0", label: mStr.any },
+                      { value: "7", label: `7 ${mStr.daysUnit}+` },
+                      { value: "15", label: `15 ${mStr.daysUnit}+` },
+                      { value: "30", label: `30 ${mStr.daysUnit}+` },
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="filter-field" style={{ minWidth: "130px", maxWidth: "150px" }}>
+              <label className="filter-label" htmlFor="ct-max-usd">{mStr.maxLbl[market]}</label>
+              <input
+                id="ct-max-usd"
+                className="text-input mono"
+                type="number"
+                min="0"
+                step="any"
+                value={maxUsdInput}
+                onChange={(e) => setMaxUsdInput(e.target.value)}
+                placeholder={market === "gpu" ? "2" : market === "llm" ? "5" : "50"}
+              />
             </div>
-          )}
 
-          {market === "domains" && (
-            <div className="filter-group">
-              <span className="filter-label">{mStr.cloudSub}</span>
-              <div className="chip-grid">
-                {(["domain", "infra"] as const).map((cs) => (
-                  <button
-                    key={cs}
-                    type="button"
-                    className={cloudSub === cs ? "chip-btn active" : "chip-btn"}
-                    onClick={() => {
-                      setCloudSub(cs);
-                      setProvider("");
-                      setSort(defaultSortFor("domains", cs));
-                    }}
-                  >
-                    {mStr.cloudSubs[cs]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="filter-group">
-            <label className="filter-label" htmlFor="ct-max-usd">{mStr.maxLbl[market]}</label>
-            <input
-              id="ct-max-usd"
-              className="text-input mono"
-              type="number"
-              min="0"
-              step="any"
-              value={maxUsdInput}
-              onChange={(e) => setMaxUsdInput(e.target.value)}
-              placeholder={market === "gpu" ? "2" : market === "llm" ? "5" : "50"}
-            />
-          </div>
-
-          <div className="filter-group">
-            <label className="filter-label" htmlFor="ct-sort">{t.filters.sort}</label>
-            <UiSelect id="ct-sort" ariaLabel={t.filters.sort} value={sort} onValueChange={setSort} options={sortOptions} />
-          </div>
-
-          <div className="filter-group">
-            <span className="filter-label">{t.filters.providers}</span>
-            <div className="provider-pill-list">
-              <button
-                type="button"
-                className={provider === "" ? "provider-pill-btn active" : "provider-pill-btn"}
-                onClick={() => setProvider("")}
-              >
-                <span>{t.filters.all}</span>
-                {provider === "" && <Check size={13} aria-hidden="true" />}
-              </button>
-              {visibleProviders.map((p) => {
-                const active = provider === p.slug;
-                return (
-                  <button
-                    key={p.slug}
-                    type="button"
-                    className={active ? "provider-pill-btn active" : "provider-pill-btn"}
-                    onClick={() => setProvider(p.slug)}
-                  >
-                    <span>{p.name}</span>
-                    {active && <Check size={13} aria-hidden="true" />}
-                  </button>
-                );
-              })}
+            <div className="filter-field" style={{ minWidth: "156px" }}>
+              <label className="filter-label" htmlFor="ct-prov-sel">{t.filters.providers}</label>
+              <UiSelect
+                id="ct-prov-sel"
+                ariaLabel={t.filters.providers}
+                value={provider || "all"}
+                onValueChange={(v) => setProvider(v === "all" ? "" : v)}
+                options={[
+                  { value: "all", label: t.filters.all },
+                  ...visibleProviders.map((p) => ({ value: p.slug, label: p.name })),
+                ]}
+              />
             </div>
           </div>
-
-          <button type="button" className="btn-ghost" onClick={handleReset}>
-            <RotateCcw size={13} aria-hidden="true" />
-            <span>{t.filters.reset}</span>
-          </button>
-        </aside>
+        </div>
 
         <div className="radar-main">
+          {activeFilterChips.length > 0 && (
+            <div className="active-filter-bar">
+              {activeFilterChips.map((chip) => (
+                <button key={chip.key} type="button" className="active-pill" onClick={chip.clear}>
+                  <span>{chip.label}</span>
+                  <X size={11.5} aria-hidden="true" />
+                </button>
+              ))}
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ height: "25px", padding: "0 9px", fontSize: "11.5px", marginLeft: "auto" }}
+                onClick={handleReset}
+              >
+                {mStr.clearFilters}
+              </button>
+            </div>
+          )}
+
           {market === "llm" && (
             <div className="quick-preset-bar">
               <div className="quick-preset-chips">
@@ -980,18 +990,18 @@ export function RadarWorkspace({
                     <th className="col-hide-sm">{mStr.cols.disk}</th>
                     <th className="col-hide-sm">{t.table.region}</th>
                     <th>{t.table.stock}</th>
-                    <th>{t.table.price}</th>
-                    <th></th>
+                    <th className="col-num">{t.table.price}</th>
+                    <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "llm" && (
                   <tr>
                     <th>{t.table.planProvider}</th>
                     <th>{mStr.cols.ctx}</th>
-                    <th>{mStr.cols.in1m}</th>
-                    <th>{mStr.cols.out1m}</th>
+                    <th className="col-num">{mStr.cols.in1m}</th>
+                    <th className="col-num">{mStr.cols.out1m}</th>
                     <th className="col-hide-sm">{mStr.cols.extra}</th>
-                    <th></th>
+                    <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "gpu" && (
@@ -1001,8 +1011,8 @@ export function RadarWorkspace({
                     <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
                     <th className="col-hide-sm">{mStr.cols.nodes}</th>
                     <th>{t.table.stock}</th>
-                    <th>{mStr.cols.hourly}</th>
-                    <th></th>
+                    <th className="col-num">{mStr.cols.hourly}</th>
+                    <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "esim" && (
@@ -1010,20 +1020,20 @@ export function RadarWorkspace({
                     <th>{t.table.planProvider}</th>
                     <th>{mStr.cols.data}</th>
                     <th>{mStr.cols.days}</th>
-                    <th>{mStr.cols.perGb}</th>
+                    <th className="col-num">{mStr.cols.perGb}</th>
                     <th className="col-hide-sm">{mStr.cols.ipSms}</th>
-                    <th>{mStr.cols.totalPrice}</th>
-                    <th></th>
+                    <th className="col-num">{mStr.cols.totalPrice}</th>
+                    <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "domains" && cloudSub === "domain" && (
                   <tr>
                     <th>{t.table.planProvider}</th>
-                    <th>{mStr.cols.reg}</th>
-                    <th>{mStr.cols.renew}</th>
-                    <th className="col-hide-sm">{mStr.cols.transfer}</th>
-                    <th>{mStr.cols.tco3}</th>
-                    <th></th>
+                    <th className="col-num">{mStr.cols.reg}</th>
+                    <th className="col-num">{mStr.cols.renew}</th>
+                    <th className="col-hide-sm col-num">{mStr.cols.transfer}</th>
+                    <th className="col-num">{mStr.cols.tco3}</th>
+                    <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "domains" && cloudSub === "infra" && (
@@ -1031,8 +1041,8 @@ export function RadarWorkspace({
                     <th>{t.table.planProvider}</th>
                     <th>{mStr.cols.engine}</th>
                     <th className="col-hide-sm">{mStr.cols.freeTier}</th>
-                    <th>{t.table.price}</th>
-                    <th></th>
+                    <th className="col-num">{t.table.price}</th>
+                    <th className="col-num"></th>
                   </tr>
                 )}
               </thead>
@@ -1065,13 +1075,18 @@ export function RadarWorkspace({
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                              <span>{o.title}</span>
-                              {isIpv6Only && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
-                              {routeTag && <span className="tag-badge tag-blue">{routeTag}</span>}
-                              {cycleLockLabel && <span className="tag-badge tag-amber">{cycleLockLabel}</span>}
-                            </span>
-                            <span className="plan-sub">{o.provider_name}</span>
+                            <div className="plan-cell">
+                              <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                              <div className="plan-cell-body">
+                                <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                  <span>{o.title}</span>
+                                  {isIpv6Only && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
+                                  {routeTag && <span className="tag-badge tag-blue">{routeTag}</span>}
+                                  {cycleLockLabel && <span className="tag-badge tag-amber">{cycleLockLabel}</span>}
+                                </span>
+                                <span className="plan-sub">{o.provider_name}</span>
+                              </div>
+                            </div>
                           </td>
                           <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{cpuLabel}</td>
                           <td className="mono" style={{ fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap" }}>
@@ -1080,15 +1095,17 @@ export function RadarWorkspace({
                           </td>
                           <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
                             <div>{diskLabel}</div>
-                            {bwLabel && <span className="price-sub">{bwLabel}</span>}
+                            {bwLabel && <span className="price-sub">{mStr.trafficPrefix}{bwLabel}</span>}
                           </td>
-                          <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
-                            <span>{dcPrimary}</span>
-                            {extraDcCount > 0 && (
-                              <span className="tag-badge tag-blue" style={{ marginLeft: "6px" }} title={skuDcs.join(", ")}>
-                                +{extraDcCount} {mStr.moreDcs}
-                              </span>
-                            )}
+                          <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
+                            <div className="dc-cell">
+                              <span className="dc-main" title={dcPrimary}>{dcPrimary}</span>
+                              {extraDcCount > 0 && (
+                                <span className="tag-badge tag-blue" title={skuDcs.join(", ")}>
+                                  +{extraDcCount} {mStr.moreDcs}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td>
                             <span className={`stock-pill ${stockClass(o.stock_status)}`}>
@@ -1096,14 +1113,14 @@ export function RadarWorkspace({
                               {stockLabel(o.stock_status)}
                             </span>
                           </td>
-                          <td>
+                          <td className="col-num">
                             <span className="price-main">
                               {formatCurrency(o.price_amount, o.currency)}
                               {formatCycle(o.price_basis, o.billing_cycle, locale)}
                             </span>
                             {o.setup_fee > 0 && firstYrMonthly != null && (
                               <span className="price-sub">
-                                + {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYr} {formatCurrency(firstYrMonthly, o.currency)})
+                                + {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYrShort} {formatCurrency(firstYrMonthly, o.currency)})
                               </span>
                             )}
                             {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
@@ -1129,18 +1146,23 @@ export function RadarWorkspace({
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title">
-                              {o.title}
-                              {isFree && <span className="tag-badge tag-restock" style={{ marginLeft: "6px" }}>{mStr.freeBadge}</span>}
-                            </span>
-                            <span className="plan-sub">{o.provider_name}</span>
+                            <div className="plan-cell">
+                              <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                              <div className="plan-cell-body">
+                                <span className="plan-title">
+                                  {o.title}
+                                  {isFree && <span className="tag-badge tag-restock" style={{ marginLeft: "6px" }}>{mStr.freeBadge}</span>}
+                                </span>
+                                <span className="plan-sub">{o.provider_name}</span>
+                              </div>
+                            </div>
                           </td>
                           <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{ctxLabel}</td>
-                          <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>
+                          <td className="mono col-num" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>
                             {inP != null ? (inP === 0 ? "$0" : `$${inP < 0.01 ? inP.toFixed(4) : inP.toFixed(2)}`) : "—"}
                             {inP != null && inP > 0 && renderApproxCny(inP, "USD", "/1M")}
                           </td>
-                          <td className="mono" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
+                          <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
                             {outP === 0 ? "$0" : `$${outP < 0.01 ? outP.toFixed(4) : outP.toFixed(2)}`}
                             {outP > 0 && renderApproxCny(outP, "USD", "/1M")}
                           </td>
@@ -1157,11 +1179,16 @@ export function RadarWorkspace({
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                              <span>{o.title}</span>
-                              {isRunpodOverlap && <span className="tag-badge">{mStr.runpodOverlap}</span>}
-                            </span>
-                            <span className="plan-sub">{o.provider_name}</span>
+                            <div className="plan-cell">
+                              <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                              <div className="plan-cell-body">
+                                <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                  <span>{o.title}</span>
+                                  {isRunpodOverlap && <span className="tag-badge">{mStr.runpodOverlap}</span>}
+                                </span>
+                                <span className="plan-sub">{o.provider_name}</span>
+                              </div>
+                            </div>
                           </td>
                           <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{vram}</td>
                           <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{hostSpec}</td>
@@ -1172,7 +1199,7 @@ export function RadarWorkspace({
                               {stockLabel(o.stock_status)}
                             </span>
                           </td>
-                          <td>
+                          <td className="col-num">
                             <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perHr}</span>
                             {renderApproxCny(o.price_amount, o.currency, mStr.perHr)}
                           </td>
@@ -1190,19 +1217,24 @@ export function RadarWorkspace({
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                              <span>{o.title}</span>
-                              <span className={`tag-badge ${isB2B ? "tag-amber" : "tag-restock"}`}>
-                                {isB2B ? mStr.b2bBadge : mStr.b2cBadge}
-                              </span>
-                            </span>
-                            <span className="plan-sub">{o.provider_name} · {o.datacenter || t.regions[o.region] || o.region}</span>
+                            <div className="plan-cell">
+                              <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                              <div className="plan-cell-body">
+                                <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                  <span>{o.title}</span>
+                                  <span className={`tag-badge ${isB2B ? "tag-amber" : "tag-restock"}`}>
+                                    {isB2B ? mStr.b2bBadge : mStr.b2cBadge}
+                                  </span>
+                                </span>
+                                <span className="plan-sub">{o.provider_name} · {o.datacenter || t.regions[o.region] || o.region}</span>
+                              </div>
+                            </div>
                           </td>
                           <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{dataLbl}</td>
                           <td className="mono" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{daysLbl}</td>
-                          <td className="mono" style={{ fontSize: "12px", fontWeight: 700, color: "var(--accent)", whiteSpace: "nowrap" }}>{perGb}</td>
+                          <td className="mono col-num" style={{ fontSize: "12px", fontWeight: 700, color: "var(--accent)", whiteSpace: "nowrap" }}>{perGb}</td>
                           <td className="mono col-hide-sm" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>{ipSms}</td>
-                          <td>
+                          <td className="col-num">
                             <span className="price-main">{formatCurrency(o.price_amount, o.currency)}</span>
                             {renderApproxCny(o.price_amount, o.currency, "")}
                           </td>
@@ -1220,21 +1252,26 @@ export function RadarWorkspace({
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                           <td>
-                            <span className="plan-title mono">{tld}</span>
-                            <span className="plan-sub">
-                              {o.provider_name}
-                              {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
-                            </span>
+                            <div className="plan-cell">
+                              <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                              <div className="plan-cell-body">
+                                <span className="plan-title mono">{tld}</span>
+                                <span className="plan-sub">
+                                  {o.provider_name}
+                                  {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
+                                </span>
+                              </div>
+                            </div>
                           </td>
-                          <td className="mono" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>${reg.toFixed(2)}</td>
-                          <td className="mono" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
+                          <td className="mono col-num" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>${reg.toFixed(2)}</td>
+                          <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 800, whiteSpace: "nowrap" }}>
                             {ren != null ? `$${ren.toFixed(2)}${mStr.perYr}` : "—"}
                             {ren != null && renderApproxCny(ren, "USD", mStr.perYr)}
                           </td>
-                          <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
+                          <td className="mono col-hide-sm col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
                             {trn != null ? `$${trn.toFixed(2)}` : "—"}
                           </td>
-                          <td className="mono" style={{ fontSize: "13px", fontWeight: 800, color: "var(--accent)", whiteSpace: "nowrap" }}>
+                          <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 800, color: "var(--accent)", whiteSpace: "nowrap" }}>
                             {tco3 != null ? `$${tco3.toFixed(2)}` : "—"}
                             {tco3 != null && renderApproxCny(tco3, "USD", "")}
                           </td>
@@ -1249,12 +1286,17 @@ export function RadarWorkspace({
                     return (
                       <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
                         <td>
-                          <span className="plan-title">{o.title}</span>
-                          <span className="plan-sub">{o.provider_name}</span>
+                          <div className="plan-cell">
+                            <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                            <div className="plan-cell-body">
+                              <span className="plan-title">{o.title}</span>
+                              <span className="plan-sub">{o.provider_name}</span>
+                            </div>
+                          </div>
                         </td>
                         <td className="mono" style={{ fontSize: "12px" }}>{eng}</td>
                         <td className="mono col-hide-sm" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>{notes}</td>
-                        <td>
+                        <td className="col-num">
                           <span className="price-main">
                             {formatCurrency(o.price_amount, o.currency)}
                             {formatCycle(o.price_basis, o.billing_cycle, locale)}
@@ -1303,14 +1345,17 @@ export function RadarWorkspace({
       />
       <aside className={drawerOpen ? "drawer-panel open" : "drawer-panel"} aria-hidden={!drawerOpen} aria-label={t.drawer.planInspectorTitle}>
         <div className="drawer-head">
-          <div style={{ minWidth: 0 }}>
-            <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 800 }}>
-              {detail?.offer.title || "—"}
-            </h2>
-            <div className="mono" style={{ fontSize: "12px", color: "var(--ink-muted)", marginTop: "4px" }}>
-              {detail
-                ? `${detail.offer.provider_name} · ${detail.offer.datacenter || detail.offer.region.toUpperCase()} · ${summarizeSpecs(detail.offer)}`
-                : "—"}
+          <div className="plan-cell">
+            {detail && <ProviderMark slug={detail.offer.provider_slug} name={detail.offer.provider_name} size="lg" />}
+            <div className="plan-cell-body">
+              <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 800 }}>
+                {detail?.offer.title || "—"}
+              </h2>
+              <div className="mono" style={{ fontSize: "12px", color: "var(--ink-muted)", marginTop: "4px" }}>
+                {detail
+                  ? `${detail.offer.provider_name} · ${detail.offer.datacenter || detail.offer.region.toUpperCase()} · ${summarizeSpecs(detail.offer)}`
+                  : "—"}
+              </div>
             </div>
           </div>
           <button

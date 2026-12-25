@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CornerDownLeft, Flame, Globe, Layers, Scale, Search, Server, X } from "lucide-react";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+import { ProviderMark } from "./ProviderMark";
 
 export interface CommandSearchLabels {
   dialogAria: string;
@@ -204,12 +205,15 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => openEntry(idx)}
                 >
-                  <span style={{ minWidth: 0, textAlign: "left" }}>
-                    <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {o.title}
-                    </span>
-                    <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                  <span className="plan-cell" style={{ textAlign: "left" }}>
+                    <ProviderMark slug={o.provider_slug} name={o.provider_name} size="sm" />
+                    <span className="plan-cell-body">
+                      <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {o.title}
+                      </span>
+                      <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                      </span>
                     </span>
                   </span>
                   <span className="mono" style={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>

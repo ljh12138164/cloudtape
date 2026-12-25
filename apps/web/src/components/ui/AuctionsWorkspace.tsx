@@ -5,6 +5,7 @@ import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, type OfferDTO } from "@/lib/api";
 import { formatDatacenter } from "@/lib/specLabels";
+import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
 
 interface AuctionsWorkspaceProps {
@@ -98,8 +99,8 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                 <th>{t.table.specs}</th>
                 <th className="col-hide-sm">{t.table.dc}</th>
                 <th>{t.pages.nextDrop}</th>
-                <th>{t.table.price}</th>
-                <th></th>
+                <th className="col-num">{t.table.price}</th>
+                <th className="col-num"></th>
               </tr>
             </thead>
             <tbody>
@@ -116,10 +117,15 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                   return (
                     <tr key={o.id}>
                       <td>
-                        <span className="plan-title">{o.title}</span>
-                        <span className="plan-sub mono">
-                          {s.has_nvme ? "NVMe" : "HDD/SATA"} · {s.ecc ? "ECC" : "Non-ECC"}
-                        </span>
+                        <div className="plan-cell">
+                          <ProviderMark slug={o.provider_slug || "hetzner_auction"} name={o.provider_name || "Hetzner"} size="md" />
+                          <div className="plan-cell-body">
+                            <span className="plan-title">{o.title}</span>
+                            <span className="plan-sub mono">
+                              {s.has_nvme ? "NVMe" : "HDD/SATA"} · {s.ecc ? "ECC" : "Non-ECC"}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="mono" style={{ fontSize: "12px" }}>
                         {s.ram_gb} GB RAM · {s.disk_summary}
@@ -143,13 +149,13 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                           </div>
                         )}
                       </td>
-                      <td>
+                      <td className="col-num">
                         <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perMo}</span>
                         {s.price_usd && (
                           <span className="price-sub">≈ ${Number(s.price_usd).toFixed(2)}{mStr.perMo}</span>
                         )}
                       </td>
-                      <td>
+                      <td className="col-num">
                         <a className="inspect-link" href={o.source_url} target="_blank" rel="noopener">
                           <span>{t.table.inspect}</span>
                           <ArrowUpRight size={13} aria-hidden="true" />

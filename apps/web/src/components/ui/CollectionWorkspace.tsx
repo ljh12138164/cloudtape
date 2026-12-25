@@ -15,6 +15,7 @@ import {
   type CompareEntry,
 } from "@/lib/compareStore";
 import { TableSkeletonRows } from "./SkeletonRows";
+import { ProviderMark } from "./ProviderMark";
 
 interface CollectionWorkspaceProps {
   slug: string;
@@ -112,7 +113,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
               <th>{t.table.specs}</th>
               <th className="col-hide-sm">{t.table.region}</th>
               <th>{t.table.price}</th>
-              <th></th>
+              <th className="col-num"></th>
             </tr>
           </thead>
           <tbody>
@@ -134,18 +135,23 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                 return (
                   <tr key={o.id}>
                     <td>
-                      <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                        <span>{o.title}</span>
-                        {isIpv6Only && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
-                        {cycleTag && <span className="tag-badge tag-amber">{cycleTag}</span>}
-                        {isB2B && <span className="tag-badge tag-amber">{mStr.b2bBadge}</span>}
-                        {isB2C && <span className="tag-badge tag-restock">{mStr.b2cBadge}</span>}
-                        {isRunpodOverlap && <span className="tag-badge">{mStr.runpodOverlap}</span>}
-                      </span>
-                      <span className="plan-sub">
-                        {o.provider_name}
-                        {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
-                      </span>
+                      <div className="plan-cell">
+                        <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
+                        <div className="plan-cell-body">
+                          <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                            <span>{o.title}</span>
+                            {isIpv6Only && <span className="tag-badge tag-warn">{mStr.ipv6Badge}</span>}
+                            {cycleTag && <span className="tag-badge tag-amber">{cycleTag}</span>}
+                            {isB2B && <span className="tag-badge tag-amber">{mStr.b2bBadge}</span>}
+                            {isB2C && <span className="tag-badge tag-restock">{mStr.b2cBadge}</span>}
+                            {isRunpodOverlap && <span className="tag-badge">{mStr.runpodOverlap}</span>}
+                          </span>
+                          <span className="plan-sub">
+                            {o.provider_name}
+                            {o.provider_slug === "cloudflare_registrar" ? ` · ${mStr.cfDnsHint}` : ""}
+                          </span>
+                        </div>
+                      </div>
                     </td>
                     <td className="mono" style={{ fontSize: "12px" }}>{summarizeSpecs(o)}</td>
                     <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>
@@ -156,7 +162,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td className="col-num">
                       <span className="price-main">
                         {formatCurrency(o.price_amount, o.currency)}
                         {formatCycle(o.price_basis, o.billing_cycle, locale)}
