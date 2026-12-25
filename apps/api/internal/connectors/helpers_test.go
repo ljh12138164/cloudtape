@@ -9,6 +9,11 @@ func TestNormalizeRegion(t *testing.T) {
 		"LAX DC6":             "us-west",
 		"Los Angeles":         "us-west",
 		"Tokyo NRT":           "jp",
+		"Osaka JPOS_1 JP":     "jp",
+		"JPTY_1":              "jp",
+		"CABC_1 Vancouver":    "us-west",
+		"Ukraine":             "global",
+		"United Kingdom":      "eu",
 		"sgp":                 "sg",
 		"Hong Kong HK":        "hk",
 		"BHS":                 "us-east",
@@ -25,6 +30,34 @@ func TestNormalizeRegion(t *testing.T) {
 func TestSlugify(t *testing.T) {
 	if got := slugify("BandwagonHost 20G KVM / CN2-GIA!"); got != "bandwagonhost-20g-kvm-cn2-gia" {
 		t.Fatalf("unexpected slug: %q", got)
+	}
+}
+
+func TestParseTotalDiskGBAndCPUCores(t *testing.T) {
+	diskCases := map[string]int{
+		"2 x 512 GB NVMe SSD":                 1024,
+		"2x 1.92 TB NVMe SSD Datacenter":      3840,
+		"4 x 16 TB SATA Enterprise HDD":       64000,
+		"2 x 480GB SSD + 2 x 4TB HDD":         8960,
+		"SoftRaid 2x960GB NVMe":               1920,
+		"No storage listed":                   0,
+	}
+	for in, want := range diskCases {
+		if got := parseTotalDiskGB(in); got != want {
+			t.Errorf("parseTotalDiskGB(%q) = %d, want %d", in, got, want)
+		}
+	}
+
+	cpuCases := map[string]int{
+		"AMD Ryzen 5 3600 (6-Core)": 6,
+		"Intel Xeon 16 cores":       16,
+		"AMD EPYC 12c/24t":          12,
+		"Intel Core i5-13500":       0,
+	}
+	for in, want := range cpuCases {
+		if got := parseCPUCores(in); got != want {
+			t.Errorf("parseCPUCores(%q) = %d, want %d", in, got, want)
+		}
 	}
 }
 

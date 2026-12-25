@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { CURATED_COLLECTIONS } from "@/lib/collections";
 import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
@@ -62,7 +63,7 @@ const jsonLd = [
       <h1 class="page-title">{t.collections.title}</h1>
       <p class="page-desc">{t.collections.desc}</p>
     </div>
-    <span class="tag-badge tag-blue mono">{CURATED_COLLECTIONS.length} LISTS</span>
+    <span class="tag-badge tag-blue mono">{CURATED_COLLECTIONS.length} {MARKET_STRINGS[locale].listsUnit}</span>
   </div>
 
   <div class="provider-grid">

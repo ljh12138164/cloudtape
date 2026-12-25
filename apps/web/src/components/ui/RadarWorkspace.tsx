@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Check, ChevronRight, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, ExternalLink, Plus, RotateCcw, Rss, Search, Star, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
-import { CANONICAL_REGIONS, type SupportedLocale } from "@/i18n/locales";
+import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type MetaDTO, type OfferDTO } from "@/lib/api";
+import { useCnyPreference } from "@/lib/cnyStore";
 import {
   COMPARE_EVENT,
   MAX_COMPARE_ITEMS,
@@ -12,6 +13,8 @@ import {
   type CompareEntry,
 } from "@/lib/compareStore";
 import { formatBandwidth, formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, formatUpdatedAt, toApproxCNY } from "@/lib/specLabels";
+import { WATCHLIST_EVENT, readWatchlistIds, toggleWatchlistId } from "@/lib/watchlistStore";
+import { OfferVariantsList, PriceHistoryChart, SetupTcoStrip, type OfferHistoryItem } from "./PriceHistoryChart";
 import { ProviderMark } from "./ProviderMark";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
@@ -36,10 +39,9 @@ interface RadarWorkspaceProps {
 
 interface OfferDetailPayload {
   offer: OfferDTO;
-  history: Array<{ id: number; new_price: number; event_type: string; recorded_at: string }>;
+  history: OfferHistoryItem[];
+  variants?: OfferDTO[];
 }
-
-const CNY_STORAGE_KEY = "cloudtape-cny";
 
 const LLM_PRESETS = ["DeepSeek", "Claude", "GPT", "Gemini", "Qwen", "Llama"];
 const GPU_PRESETS = ["4090", "L40S", "A100", "H100", "H200"];
@@ -105,7 +107,11 @@ export function RadarWorkspace({
   const [maxUsdInput, setMaxUsdInput] = useState<string>("");
   const [debouncedMaxUsd, setDebouncedMaxUsd] = useState<string>("");
   const [sort, setSort] = useState<string>("price_asc");
-  const [showCny, setShowCny] = useState<boolean>(isZh);
+  const { showCny, toggleCny, fxRates, setFxRates } = useCnyPreference(isZh, initialMeta.fx_rates);
+  const [savedOnly, setSavedOnly] = useState<boolean>(false);
+  const [watchIds, setWatchIds] = useState<number[]>([]);
+  const [rssCopied, setRssCopied] = useState<boolean>(false);
+  const [crossMarkets, setCrossMarkets] = useState<Array<{ market: MarketKey; count: number }>>([]);
 
   const [items, setItems] = useState<OfferDTO[]>(initialOffers);
   const [loadedKey, setLoadedKey] = useState<string>("vps:main");
@@ -120,6 +126,10 @@ export function RadarWorkspace({
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
   const [updatedLabel, setUpdatedLabel] = useState<string>("");
 
+  const drawerRef = useRef<HTMLElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     setUpdatedLabel(formatUpdatedAt(meta.last_updated_at || meta.generated_at, locale));
   }, [meta.last_updated_at, meta.generated_at, locale]);
@@ -131,21 +141,22 @@ export function RadarWorkspace({
   const limit = 40;
 
   useEffect(() => {
-    const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
-    sync();
-    const onCustom = (e: Event) => sync((e as CustomEvent<CompareEntry[]>).detail);
-    window.addEventListener(COMPARE_EVENT, onCustom);
-    return () => window.removeEventListener(COMPARE_EVENT, onCustom);
+    const syncCmp = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
+    const syncWatch = (ids?: number[]) => setWatchIds(ids ?? readWatchlistIds());
+    syncCmp();
+    syncWatch();
+    const onCmp = (e: Event) => syncCmp((e as CustomEvent<CompareEntry[]>).detail);
+    const onWatch = (e: Event) => syncWatch((e as CustomEvent<number[]>).detail);
+    window.addEventListener(COMPARE_EVENT, onCmp);
+    window.addEventListener(WATCHLIST_EVENT, onWatch);
+    return () => {
+      window.removeEventListener(COMPARE_EVENT, onCmp);
+      window.removeEventListener(WATCHLIST_EVENT, onWatch);
+    };
   }, []);
 
-  // Hydrate initial filters & CNY toggle from URL + localStorage
+  // Hydrate initial filters from URL
   useEffect(() => {
-    try {
-      const savedCny = localStorage.getItem(CNY_STORAGE_KEY);
-      if (savedCny === "1") setShowCny(true);
-      else if (savedCny === "0") setShowCny(false);
-    } catch {}
-
     const params = new URLSearchParams(window.location.search);
     const mParam = params.get("market");
     const catParam = params.get("category");
@@ -248,11 +259,14 @@ export function RadarWorkspace({
     fetch("/api/v1/meta")
       .then((r) => (r.ok ? r.json() : null))
       .then((m: MetaDTO | null) => {
-        if (m && typeof m.total_offers === "number") setMeta(m);
+        if (m && typeof m.total_offers === "number") {
+          setMeta(m);
+          if (m.fx_rates) setFxRates(m.fx_rates);
+        }
       })
       .catch(() => {})
       .finally(() => setMetaLoaded(true));
-  }, []);
+  }, [setFxRates]);
 
   // Sync active filters to URL & left sidebar rail highlight
   useEffect(() => {
@@ -336,6 +350,17 @@ export function RadarWorkspace({
       if (provider) p.set("provider", provider);
       if (debouncedQuery) p.set("q", debouncedQuery);
       if (debouncedMaxUsd) p.set("max_usd", debouncedMaxUsd);
+      if (savedOnly) {
+        if (!watchIds.length) {
+          setLoadedKey(key);
+          setTotal(0);
+          setOffset(0);
+          setItems([]);
+          setLoading(false);
+          return;
+        }
+        p.set("ids", watchIds.join(","));
+      }
       p.set("sort", sort);
       p.set("limit", String(limit));
       p.set("offset", String(nextOffset));
@@ -354,29 +379,95 @@ export function RadarWorkspace({
         if (seq === reqSeqRef.current) setLoading(false);
       }
     },
-    [market, vpsType, cloudSub, inStockOnly, region, minCpu, minRam, minDisk, billingCycle, groupSku, excludeIpv6, nvmeOnly, routeOnly, noSetup, minCtx, openWeight, hasCache, freeOnly, hideFree, minVram, gpuCount, minDataGb, minDays, esimChannel, smsOnly, provider, debouncedQuery, debouncedMaxUsd, sort],
+    [market, vpsType, cloudSub, inStockOnly, region, minCpu, minRam, minDisk, billingCycle, groupSku, excludeIpv6, nvmeOnly, routeOnly, noSetup, minCtx, openWeight, hasCache, freeOnly, hideFree, minVram, gpuCount, minDataGb, minDays, esimChannel, smsOnly, provider, debouncedQuery, debouncedMaxUsd, savedOnly, watchIds, sort],
   );
 
   useEffect(() => {
     void loadOffers(0, false);
   }, [loadOffers]);
 
+  // Cross-market suggestion when current market yields 0 matches for a search query
+  useEffect(() => {
+    if (loading || items.length > 0 || !debouncedQuery) {
+      setCrossMarkets([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    fetch(`/api/v1/offers?q=${encodeURIComponent(debouncedQuery)}&stock=in_stock&group_sku=1&sort=relevance&limit=24`, {
+      signal: ctrl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { items?: OfferDTO[] } | null) => {
+        if (ctrl.signal.aborted || !d || !Array.isArray(d.items)) return;
+        const buckets = new Map<MarketKey, number>();
+        for (const o of d.items) {
+          const mk: MarketKey =
+            o.category === "ai"
+              ? o.sub_category === "gpu-cloud"
+                ? "gpu"
+                : "llm"
+              : o.category === "esim"
+              ? "esim"
+              : o.category === "cloud"
+              ? "domains"
+              : "vps";
+          if (mk !== market) buckets.set(mk, (buckets.get(mk) || 0) + 1);
+        }
+        setCrossMarkets(Array.from(buckets.entries()).map(([mk, count]) => ({ market: mk, count })));
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [loading, items.length, debouncedQuery, market]);
+
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    setSelectedId(null);
+    const prev = prevFocusRef.current;
+    prevFocusRef.current = null;
+    if (prev && typeof prev.focus === "function") prev.focus();
+  }, []);
+
   useEffect(() => {
     if (!drawerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const raf = window.requestAnimationFrame(() => drawerCloseRef.current?.focus());
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setDrawerOpen(false);
-        setSelectedId(null);
+        closeDrawer();
+        return;
+      }
+      if (e.key === "Tab" && drawerRef.current) {
+        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (!focusables.length) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawerOpen]);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [drawerOpen, closeDrawer]);
 
   const openInspector = async (offer: OfferDTO) => {
+    if (!drawerOpen && document.activeElement instanceof HTMLElement) {
+      prevFocusRef.current = document.activeElement;
+    }
     setSelectedId(offer.id);
     setDrawerOpen(true);
-    setDetail({ offer, history: [] });
+    setDetail({ offer, history: [], variants: [] });
     setDetailLoading(true);
     try {
       const r = await fetch(`/api/v1/offers/${offer.id}`);
@@ -389,7 +480,11 @@ export function RadarWorkspace({
           ...(offer.specs?.sku_cycles ? { sku_cycles: offer.specs.sku_cycles } : {}),
           ...(payload.offer.specs || {}),
         };
-        setDetail({ offer: { ...payload.offer, specs: mergedSpecs }, history: payload.history || [] });
+        setDetail({
+          offer: { ...payload.offer, specs: mergedSpecs },
+          history: payload.history || [],
+          variants: payload.variants || [],
+        });
       }
     } catch {
     } finally {
@@ -422,14 +517,21 @@ export function RadarWorkspace({
     return () => window.removeEventListener("cloudtape:select-market", onSelectMarket);
   }, [switchMarket]);
 
-  const handleToggleCny = () => {
-    setShowCny((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(CNY_STORAGE_KEY, next ? "1" : "0");
-      } catch {}
-      return next;
-    });
+  const handleCopyFilteredRss = async () => {
+    const p = new URLSearchParams();
+    if (locale !== DEFAULT_LOCALE) p.set("lang", locale);
+    p.set("category", marketToCategory(market));
+    if (provider) p.set("provider", provider);
+    if (market === "vps" && region !== "all") p.set("region", region);
+    if (debouncedMaxUsd) p.set("max_usd", debouncedMaxUsd);
+    const url = `${window.location.origin}/rss.xml?${p.toString()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setRssCopied(true);
+      window.setTimeout(() => setRssCopied(false), 1600);
+    } catch {
+      window.open(url, "_blank");
+    }
   };
 
   const handleReset = () => {
@@ -460,6 +562,7 @@ export function RadarWorkspace({
     setDebouncedQuery("");
     setMaxUsdInput("");
     setDebouncedMaxUsd("");
+    setSavedOnly(false);
     setInStockOnly(true);
     setSort(defaultSortFor(market, cloudSub));
   };
@@ -615,8 +718,11 @@ export function RadarWorkspace({
     if ((market === "vps" || market === "gpu") && !inStockOnly) {
       chips.push({ key: "stock", label: `${t.filters.stock}: ${t.filters.all}`, clear: () => setInStockOnly(true) });
     }
+    if (savedOnly) {
+      chips.push({ key: "saved", label: mStr.savedOnly, clear: () => setSavedOnly(false) });
+    }
     return chips;
-  }, [debouncedQuery, market, vpsType, region, minCpu, minRam, minDisk, billingCycle, excludeIpv6, nvmeOnly, routeOnly, noSetup, minCtx, openWeight, hasCache, freeOnly, hideFree, minVram, gpuCount, minDataGb, minDays, esimChannel, smsOnly, provider, providers, debouncedMaxUsd, inStockOnly, mStr, t]);
+  }, [debouncedQuery, market, vpsType, region, minCpu, minRam, minDisk, billingCycle, excludeIpv6, nvmeOnly, routeOnly, noSetup, minCtx, openWeight, hasCache, freeOnly, hideFree, minVram, gpuCount, minDataGb, minDays, esimChannel, smsOnly, provider, providers, debouncedMaxUsd, inStockOnly, savedOnly, mStr, t]);
 
   const onRowKeyDown = (e: ReactKeyboardEvent<HTMLTableRowElement>, o: OfferDTO) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -627,9 +733,26 @@ export function RadarWorkspace({
 
   const renderApproxCny = (amount: number, currency: string, suffix: string) => {
     if (!showCny || amount <= 0) return null;
-    const cny = toApproxCNY(amount, currency, meta.fx_rates);
+    const cny = toApproxCNY(amount, currency, fxRates);
     if (cny == null) return null;
     return <span className="price-sub">≈ {formatCNY(cny)}{suffix}</span>;
+  };
+
+  const renderSortTh = (label: string, primary: string, toggleAlt?: string) => {
+    const isPrimary = sort === primary;
+    const isAlt = Boolean(toggleAlt && sort === toggleAlt);
+    const active = isPrimary || isAlt;
+    const isDesc = (isPrimary && primary.endsWith("_desc")) || (isAlt && Boolean(toggleAlt?.endsWith("_desc")));
+    return (
+      <button
+        type="button"
+        className={active ? "th-sort-btn active" : "th-sort-btn"}
+        onClick={() => setSort(isPrimary && toggleAlt ? toggleAlt : primary)}
+      >
+        <span>{label}</span>
+        {active && (isDesc ? <ArrowDown size={11} aria-hidden="true" /> : <ArrowUp size={11} aria-hidden="true" />)}
+      </button>
+    );
   };
 
   const renderRowActions = (o: OfferDTO) => (
@@ -660,43 +783,9 @@ export function RadarWorkspace({
       ? 6
       : 7;
 
-  const renderSparkline = () => {
-    if (!detail) return null;
-    const { offer, history } = detail;
-    const pts = (history || []).slice().reverse().map((h) => Number(h.new_price));
-    if (!pts.length) pts.push(Number(offer.price_amount));
-    if (pts.length === 1) pts.push(pts[0]!);
-    const min = Math.min(...pts);
-    const max = Math.max(...pts);
-    const span = max - min || 1;
-    const w = 360;
-    const h = 84;
-    const pad = 10;
-    const coords = pts
-      .map((v, i) => `${(pad + (i / (pts.length - 1)) * (w - pad * 2)).toFixed(1)},${(h - pad - ((v - min) / span) * (h - pad * 2)).toFixed(1)}`)
-      .join(" ");
-    const lastY = h - pad - ((pts[pts.length - 1]! - min) / span) * (h - pad * 2);
-    return (
-      <>
-        <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="84" aria-label={t.drawer.historyTitle}>
-          <line x1={pad} y1={h / 2} x2={w - pad} y2={h / 2} stroke="var(--border-hair)" strokeDasharray="3 3" />
-          <polyline fill="none" stroke="var(--accent)" strokeWidth="2" points={coords} />
-          <circle cx={w - pad} cy={Number(lastY.toFixed(1))} r="3.5" fill="var(--accent)" />
-        </svg>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "var(--ink-muted)", marginTop: "6px", gap: "8px" }}>
-          <span>{history.length ? `${history.length} ${t.table.eventsUnit}` : t.drawer.noHistory}</span>
-          <strong className="mono" style={{ color: "var(--ink)", whiteSpace: "nowrap" }}>
-            {formatCurrency(offer.price_amount, offer.currency)}
-            {formatCycle(offer.price_basis, offer.billing_cycle, locale)}
-          </strong>
-        </div>
-      </>
-    );
-  };
-
   return (
     <>
-      <section className="sticky-filter-bar" aria-label="Market channels and filters">
+      <section className="sticky-filter-bar" aria-label={t.pages.radarTitle}>
         <div className="filter-bar-row" style={{ justifyContent: "space-between" }}>
           <div className="channel-tabs" role="tablist">
             {(["vps", "llm", "gpu", "esim", "domains"] as const).map((mk) => (
@@ -720,11 +809,31 @@ export function RadarWorkspace({
                 <span>{updatedLabel}</span>
               </span>
             )}
+            {watchIds.length > 0 && (
+              <button
+                type="button"
+                className={savedOnly ? "chip-btn active" : "chip-btn"}
+                aria-pressed={savedOnly}
+                onClick={() => setSavedOnly((v) => !v)}
+              >
+                <Star size={11.5} fill={savedOnly ? "currentColor" : "none"} aria-hidden="true" />
+                <span>{mStr.savedOnly} ({watchIds.length})</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="chip-btn"
+              onClick={handleCopyFilteredRss}
+              title={mStr.rssCurrent}
+            >
+              {rssCopied ? <Check size={11.5} aria-hidden="true" /> : <Rss size={11.5} aria-hidden="true" />}
+              <span>{rssCopied ? t.filters.copied : mStr.rssCurrent}</span>
+            </button>
             <button
               type="button"
               className={showCny ? "chip-btn active" : "chip-btn"}
               aria-pressed={showCny}
-              onClick={handleToggleCny}
+              onClick={toggleCny}
             >
               {showCny ? mStr.cnyHint : mStr.cnyBtn}
             </button>
@@ -1156,20 +1265,20 @@ export function RadarWorkspace({
                   <tr>
                     <th>{t.table.planProvider}</th>
                     <th>{mStr.cols.vcpu}</th>
-                    <th>{mStr.cols.ram}</th>
-                    <th className="col-hide-sm">{mStr.cols.disk}</th>
+                    <th>{renderSortTh(mStr.cols.ram, "ram_desc")}</th>
+                    <th className="col-hide-sm">{renderSortTh(mStr.cols.disk, "disk_desc")}</th>
                     <th className="col-hide-sm">{t.table.region}</th>
                     <th>{t.table.stock}</th>
-                    <th className="col-num">{t.table.price}</th>
+                    <th className="col-num">{renderSortTh(t.table.price, "price_asc", "price_desc")}</th>
                     <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "llm" && (
                   <tr>
                     <th>{t.table.planProvider}</th>
-                    <th>{mStr.cols.ctx}</th>
-                    <th className="col-num">{mStr.cols.in1m}</th>
-                    <th className="col-num">{mStr.cols.out1m}</th>
+                    <th>{renderSortTh(mStr.cols.ctx, "ctx_desc")}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.in1m, "input_asc")}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.out1m, "output_asc")}</th>
                     <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
                     <th className="col-hide-sm">{mStr.cols.extra}</th>
                     <th className="col-num"></th>
@@ -1178,12 +1287,12 @@ export function RadarWorkspace({
                 {market === "gpu" && (
                   <tr>
                     <th>{t.table.planProvider}</th>
-                    <th>{mStr.cols.vram}</th>
+                    <th>{renderSortTh(mStr.cols.vram, "vram_desc")}</th>
                     <th className="col-hide-sm">{mStr.cols.interconnect}</th>
                     <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
                     <th className="col-hide-sm">{mStr.cols.nodes}</th>
                     <th>{t.table.stock}</th>
-                    <th className="col-num">{mStr.cols.hourly}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.hourly, "price_asc", "price_desc")}</th>
                     <th className="col-num"></th>
                   </tr>
                 )}
@@ -1192,21 +1301,21 @@ export function RadarWorkspace({
                     <th>{t.table.planProvider}</th>
                     <th>{mStr.cols.data}</th>
                     <th>{mStr.cols.days}</th>
-                    <th className="col-num">{mStr.cols.perGb}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.perGb, "unit_asc")}</th>
                     <th className="col-hide-sm">{mStr.cols.operators}</th>
                     <th className="col-hide-sm">{mStr.cols.ipSms}</th>
-                    <th className="col-num">{mStr.cols.totalPrice}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.totalPrice, "price_asc", "price_desc")}</th>
                     <th className="col-num"></th>
                   </tr>
                 )}
                 {market === "domains" && cloudSub === "domain" && (
                   <tr>
                     <th>{t.table.planProvider}</th>
-                    <th className="col-num">{mStr.cols.reg}</th>
-                    <th className="col-num">{mStr.cols.renew}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.reg, "price_asc", "price_desc")}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.renew, "renewal_asc")}</th>
                     <th className="col-hide-sm col-num">{mStr.cols.renewRatio}</th>
                     <th className="col-hide-sm col-num">{mStr.cols.transfer}</th>
-                    <th className="col-num">{mStr.cols.tco3}</th>
+                    <th className="col-num">{renderSortTh(mStr.cols.tco3, "tco3_asc")}</th>
                     <th className="col-num"></th>
                   </tr>
                 )}
@@ -1216,7 +1325,7 @@ export function RadarWorkspace({
                     <th>{mStr.cols.engine}</th>
                     <th className="col-hide-sm">{mStr.cols.egress}</th>
                     <th className="col-hide-sm">{mStr.cols.freeTier}</th>
-                    <th className="col-num">{t.table.price}</th>
+                    <th className="col-num">{renderSortTh(t.table.price, "price_asc", "price_desc")}</th>
                     <th className="col-num"></th>
                   </tr>
                 )}
@@ -1500,7 +1609,7 @@ export function RadarWorkspace({
                     const eng = [s.engine || o.sub_category, s.nodes ? `${s.nodes}-node` : ""].filter(Boolean).join(" · ") || "—";
                     const notes = [s.free_tier, s.vcpu ? `${s.vcpu} vCPU` : "", s.ram_gb ? `${s.ram_gb} GB RAM` : "", s.disk_gb ? `${s.disk_gb} GB` : ""].filter(Boolean).join(" · ") || "—";
                     return (
-                      <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} onClick={() => void openInspector(o)}>
+                      <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                         <td>
                           <div className="plan-cell">
                             <ProviderMark slug={o.provider_slug} name={o.provider_name} size="md" />
@@ -1529,7 +1638,31 @@ export function RadarWorkspace({
                 ) : (
                   <tr>
                     <td colSpan={colCount} style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
-                      {t.table.empty}
+                      <div>{t.table.empty}</div>
+                      {crossMarkets.length > 0 && (
+                        <div style={{ marginTop: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "12px" }}>{mStr.crossMarketHint}:</span>
+                          {crossMarkets.map(({ market: mk, count }) => (
+                            <button
+                              key={mk}
+                              type="button"
+                              className="chip-btn active"
+                              onClick={() => {
+                                const keepQ = debouncedQuery;
+                                setItems([]);
+                                setLoading(true);
+                                setMarket(mk);
+                                setProvider("");
+                                setQueryInput(keepQ);
+                                setDebouncedQuery(keepQ);
+                                setSort("relevance");
+                              }}
+                            >
+                              {mStr.tabs[mk]} ({count}+) →
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -1555,12 +1688,16 @@ export function RadarWorkspace({
 
       <div
         className={drawerOpen ? "drawer-backdrop open" : "drawer-backdrop"}
-        onClick={() => {
-          setDrawerOpen(false);
-          setSelectedId(null);
-        }}
+        onClick={closeDrawer}
       />
-      <aside className={drawerOpen ? "drawer-panel open" : "drawer-panel"} aria-hidden={!drawerOpen} aria-label={t.drawer.planInspectorTitle}>
+      <aside
+        ref={drawerRef}
+        className={drawerOpen ? "drawer-panel open" : "drawer-panel"}
+        role="dialog"
+        aria-modal={drawerOpen}
+        aria-hidden={!drawerOpen}
+        aria-label={t.drawer.planInspectorTitle}
+      >
         <div className="drawer-head">
           <div className="plan-cell">
             {detail && <ProviderMark slug={detail.offer.provider_slug} name={detail.offer.provider_name} size="lg" />}
@@ -1570,19 +1707,17 @@ export function RadarWorkspace({
               </h2>
               <div className="mono" style={{ fontSize: "12px", color: "var(--ink-muted)", marginTop: "4px" }}>
                 {detail
-                  ? `${detail.offer.provider_name} · ${detail.offer.datacenter || detail.offer.region.toUpperCase()} · ${summarizeSpecs(detail.offer)}`
+                  ? `${detail.offer.provider_name} · ${formatDatacenter(detail.offer.datacenter, t.regions[detail.offer.region] || detail.offer.region.toUpperCase(), locale)} · ${summarizeSpecs(detail.offer)}`
                   : "—"}
               </div>
             </div>
           </div>
           <button
+            ref={drawerCloseRef}
             type="button"
             className="btn-ghost btn-compact"
             aria-label={t.drawer.close}
-            onClick={() => {
-              setDrawerOpen(false);
-              setSelectedId(null);
-            }}
+            onClick={closeDrawer}
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -1592,12 +1727,18 @@ export function RadarWorkspace({
           <div>
             <div className="filter-label" style={{ marginBottom: "8px" }}>{t.drawer.historyTitle}</div>
             <div className="spark-box">
-              {detailLoading ? <span className="sk sk-spark" /> : renderSparkline()}
+              {detailLoading || !detail ? (
+                <span className="sk sk-spark" />
+              ) : (
+                <PriceHistoryChart offer={detail.offer} history={detail.history} locale={locale} t={t} maxLogRows={6} />
+              )}
             </div>
           </div>
 
           {detail && (
             <>
+              <SetupTcoStrip offer={detail.offer} locale={locale} showCny={showCny} fxRates={fxRates} />
+
               <div className="kv-list">
                 <div className="kv-row">
                   <span className="kv-k">{t.drawer.provider}</span>
@@ -1606,7 +1747,7 @@ export function RadarWorkspace({
                 <div className="kv-row">
                   <span className="kv-k">{t.drawer.region}</span>
                   <span className="kv-v">
-                    {t.regions[detail.offer.region] || detail.offer.region.toUpperCase()} / {detail.offer.datacenter || "—"}
+                    {formatDatacenter(detail.offer.datacenter, t.regions[detail.offer.region] || detail.offer.region.toUpperCase(), locale)}
                   </span>
                 </div>
                 <div className="kv-row">
@@ -1620,6 +1761,15 @@ export function RadarWorkspace({
                   </span>
                 </div>
               </div>
+
+              <OfferVariantsList
+                variants={detail.variants || []}
+                currentId={detail.offer.id}
+                locale={locale}
+                t={t}
+                planBase={planBase}
+                onSelectVariant={(v) => void openInspector(v)}
+              />
 
               <div>
                 <div className="filter-label" style={{ marginBottom: "8px" }}>{t.drawer.specsTitle}</div>
@@ -1644,6 +1794,28 @@ export function RadarWorkspace({
               <span>{t.drawer.verifyCta}</span>
               <ExternalLink size={13} aria-hidden="true" />
             </a>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button
+                type="button"
+                className={compareIds.has(detail.offer.id) ? "btn-primary btn-compact" : "btn-ghost btn-compact"}
+                style={{ flex: 1 }}
+                disabled={!compareIds.has(detail.offer.id) && compareIds.size >= MAX_COMPARE_ITEMS}
+                onClick={() => toggleCompareOffer(detail.offer, locale)}
+              >
+                {compareIds.has(detail.offer.id) ? <Check size={12.5} aria-hidden="true" /> : <Plus size={12.5} aria-hidden="true" />}
+                <span>{compareIds.has(detail.offer.id) ? t.compare.addedBtn : t.compare.addBtn}</span>
+              </button>
+              <button
+                type="button"
+                className={watchIds.includes(detail.offer.id) ? "btn-ghost btn-compact active" : "btn-ghost btn-compact"}
+                style={{ flex: 1 }}
+                aria-pressed={watchIds.includes(detail.offer.id)}
+                onClick={() => toggleWatchlistId(detail.offer.id)}
+              >
+                <Star size={12.5} fill={watchIds.includes(detail.offer.id) ? "currentColor" : "none"} aria-hidden="true" />
+                <span>{watchIds.includes(detail.offer.id) ? mStr.watchSaved : mStr.watchAdd}</span>
+              </button>
+            </div>
             {!detail.offer.is_ephemeral && (
               <a className="btn-ghost" href={`${planBase}?id=${detail.offer.id}`}>
                 {t.drawer.fullPageCta}

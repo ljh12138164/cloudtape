@@ -33,6 +33,7 @@ type ReconcileSummary struct {
 }
 
 type OfferFilter struct {
+	IDs             []int64
 	Category        string
 	SubCategory     string
 	Provider        string
@@ -288,6 +289,15 @@ func (s *Store) ReconcileSnapshot(
 			}
 		}
 
+		// Compute $/GB RAM using live FX-normalized USD when connector left UnitMetricUSD unset (e.g., OVH Eco EUR)
+		unitUSD := o.UnitMetricUSD
+		if unitUSD == nil && normUSD != nil && *normUSD > 0 && o.UnitMetricLabel == "$/GB RAM" {
+			if ramVal := specFloat(o.Specs["ram_gb"]); ramVal > 0 {
+				v := math.Round((*normUSD/ramVal)*1000000) / 1000000
+				unitUSD = &v
+			}
+		}
+
 		specsJSON, err := json.Marshal(o.Specs)
 		if err != nil || len(specsJSON) == 0 {
 			specsJSON = []byte("{}")
@@ -321,7 +331,7 @@ func (s *Store) ReconcileSnapshot(
 				) RETURNING id
 			`, src.Slug, o.Category, o.SubCategory, o.OfferKey, o.Slug, o.Title,
 				o.Region, o.Datacenter, o.Currency, o.PriceAmount, o.SetupFee, o.PriceBasis, o.BillingCycle,
-				normUSD, o.UnitMetricUSD, o.UnitMetricLabel,
+				normUSD, unitUSD, o.UnitMetricLabel,
 				o.StockStatus, o.IsEphemeral,
 				o.SourceURL, specsJSON, tags, now, lastInStock).Scan(&newID)
 			if err != nil {
@@ -409,7 +419,7 @@ func (s *Store) ReconcileSnapshot(
 			WHERE id = $1
 		`, prev.id, o.SubCategory, o.Slug, o.Title, o.Region, o.Datacenter,
 			o.Currency, o.PriceAmount, o.SetupFee, o.PriceBasis, o.BillingCycle,
-			normUSD, o.UnitMetricUSD, o.UnitMetricLabel,
+			normUSD, unitUSD, o.UnitMetricLabel,
 			effectiveStock, nextPending, o.SourceURL, specsJSON, tags, now, lastInStock, changeAt)
 		if err != nil {
 			return nil, fmt.Errorf("update offer %d: %w", prev.id, err)
@@ -505,8 +515,10 @@ func (s *Store) RecordScanRun(ctx context.Context, run model.ScanRun, nextRunAt 
 		return prevFailures, newFailures, err
 	}
 
-	// Keep scan_runs compact on 2C2G: retain 7 days
+	// Keep scan_runs and ephemeral auction history compact on 2C2G
 	_, _ = s.pool.Exec(ctx, `DELETE FROM scan_runs WHERE started_at < NOW() - INTERVAL '7 days'`)
+	_, _ = s.pool.Exec(ctx, `DELETE FROM offers WHERE is_ephemeral = TRUE AND is_active = FALSE AND updated_at < NOW() - INTERVAL '14 days'`)
+	_, _ = s.pool.Exec(ctx, `DELETE FROM offer_history WHERE provider_slug = 'hetzner_auction' AND recorded_at < NOW() - INTERVAL '14 days'`)
 	return prevFailures, newFailures, nil
 }
 
@@ -574,7 +586,7 @@ func (s *Store) GetMeta(ctx context.Context, schedulerMode string) (*model.MetaR
 }
 
 func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, int, error) {
-	if f.Limit <= 0 || f.Limit > 200 {
+	if f.Limit <= 0 || f.Limit > 250 {
 		f.Limit = 50
 	}
 	if f.Offset < 0 {
@@ -584,6 +596,12 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	where := []string{"o.is_active = TRUE"}
 	args := []any{}
 	idx := 1
+
+	if len(f.IDs) > 0 {
+		where = append(where, fmt.Sprintf("o.id = ANY($%d)", idx))
+		args = append(args, f.IDs)
+		idx++
+	}
 
 	if f.Category != "" && f.Category != "all" {
 		where = append(where, fmt.Sprintf("o.category = $%d", idx))
@@ -725,6 +743,8 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	if f.MaxUSD != nil {
 		if strings.EqualFold(strings.TrimSpace(f.SubCategory), "domain") {
 			where = append(where, fmt.Sprintf("COALESCE(NULLIF(%s, 0), o.price_amount) <= $%d", numSpec("renewal"), idx))
+		} else if strings.EqualFold(strings.TrimSpace(f.SubCategory), "llm-api") {
+			where = append(where, fmt.Sprintf("o.price_amount <= $%d", idx))
 		} else {
 			where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
 		}
@@ -807,13 +827,7 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 
 	whereSQL := strings.Join(where, " AND ")
 
-	skuExpr := `CASE o.provider_slug
-		WHEN 'bandwagonhost' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'product_id',''), o.title)
-		WHEN 'vultr' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
-		WHEN 'linode' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
-		WHEN 'ovh_eco' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title) || ':' || COALESCE(o.specs->>'ram_raw','') || ':' || COALESCE(o.specs->>'disk_summary','')
-		ELSE o.provider_slug || ':' || o.offer_key
-	END`
+	skuExpr := skuExprSQL
 
 	var total int
 	countSQL := `SELECT count(*) FROM offers o JOIN providers p ON p.slug = o.provider_slug WHERE ` + whereSQL
@@ -1170,9 +1184,74 @@ func (s *Store) GetOfferByProviderSlug(ctx context.Context, providerSlug, offerS
 	return s.GetOfferByID(ctx, id)
 }
 
-func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int, includeAuctions bool) ([]model.OfferHistory, error) {
+const skuExprSQL = `CASE o.provider_slug
+		WHEN 'bandwagonhost' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'product_id',''), o.title)
+		WHEN 'vultr' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'linode' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'ovh_eco' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title) || ':' || COALESCE(o.specs->>'ram_raw','') || ':' || COALESCE(o.specs->>'disk_summary','')
+		ELSE o.provider_slug || ':' || o.offer_key
+	END`
+
+func specFloat(v any) float64 {
+	switch x := v.(type) {
+	case float64:
+		return x
+	case int:
+		return float64(x)
+	case int64:
+		return float64(x)
+	default:
+		return 0
+	}
+}
+
+func (s *Store) GetOfferVariants(ctx context.Context, offer *model.Offer) ([]model.Offer, error) {
+	if offer == nil || offer.IsEphemeral || offer.Category != model.CategoryVPS {
+		return []model.Offer{}, nil
+	}
+	q := fmt.Sprintf(`
+		WITH target AS (
+			SELECT (%s) AS sku_key
+			FROM offers o
+			WHERE o.id = $1
+		)
+		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+		       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+		       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+		       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+		       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+		FROM offers o
+		JOIN providers p ON p.slug = o.provider_slug
+		JOIN target t ON (%s) = t.sku_key
+		WHERE o.is_active = TRUE AND o.provider_slug = $2
+		ORDER BY CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END,
+		         o.normalized_monthly_usd ASC NULLS LAST,
+		         o.datacenter ASC,
+		         o.id ASC
+		LIMIT 40
+	`, skuExprSQL, skuExprSQL)
+	rows, err := s.pool.Query(ctx, q, offer.ID, offer.ProviderSlug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Offer{}
+	for rows.Next() {
+		o, err := scanOffer(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region, eventType string, maxUSD *float64, limit, offset int, includeAuctions bool) ([]model.OfferHistory, error) {
 	if limit <= 0 || limit > 150 {
 		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	where := []string{"1=1"}
 	args := []any{}
@@ -1195,12 +1274,23 @@ func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region 
 		args = append(args, region)
 		idx++
 	}
+	switch strings.ToLower(strings.TrimSpace(eventType)) {
+	case "", "all":
+	case "price_up", "price_rise":
+		where = append(where, "h.event_type IN ('price_rise', 'price_up')")
+	case "out_of_stock", "removed":
+		where = append(where, "h.event_type IN ('out_of_stock', 'removed')")
+	default:
+		where = append(where, fmt.Sprintf("LOWER(h.event_type) = LOWER($%d)", idx))
+		args = append(args, strings.TrimSpace(eventType))
+		idx++
+	}
 	if maxUSD != nil {
 		where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
 		args = append(args, *maxUSD)
 		idx++
 	}
-	args = append(args, limit)
+	args = append(args, limit, offset)
 
 	q := fmt.Sprintf(`
 		SELECT h.id, h.offer_id, h.provider_slug, p.name, o.title, o.slug, o.region, o.source_url,
@@ -1211,8 +1301,8 @@ func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region 
 		JOIN providers p ON p.slug = h.provider_slug
 		WHERE %s
 		ORDER BY h.recorded_at DESC
-		LIMIT $%d
-	`, strings.Join(where, " AND "), idx)
+		LIMIT $%d OFFSET $%d
+	`, strings.Join(where, " AND "), idx, idx+1)
 
 	rows, err := s.pool.Query(ctx, q, args...)
 	if err != nil {

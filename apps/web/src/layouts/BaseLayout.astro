@@ -101,9 +101,12 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
           </a>
         </div>
 
-        <nav class="topbar-nav" aria-label="Utility navigation">
+        <nav class="topbar-nav" aria-label={t.nav.radar}>
           <a class:list={["topbar-nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
-          <a class:list={["topbar-nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
+          <a class:list={["topbar-nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>
+            <span>{t.nav.compare}</span>
+            <span class="nav-badge mono" id="nav-compare-cnt" style="display:none;">0</span>
+          </a>
           <a class:list={["topbar-nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
           <a class:list={["topbar-nav-link", activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
           <a class:list={["topbar-nav-link", activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>MCP / RSS</a>
@@ -117,24 +120,26 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
         />
       </div>
 
-      <nav class="mobile-nav" aria-label="Mobile navigation">
+      <nav class="mobile-nav" aria-label={t.nav.home}>
         <a class:list={[activeNav === "home" && "active"]} href={localizePath("/", locale)}>{lblOverview}</a>
         <a class:list={[activeNav === "radar" && "active"]} href={radarPath}>{t.nav.radar}</a>
         <a class:list={[activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
         <a class:list={[activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
+        <a class:list={[activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
         <a class:list={[activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
         <a class:list={[activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
+        <a class:list={[activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>MCP</a>
       </nav>
     </header>
 
     <div class="app-shell">
-      <aside class="sidebar-rail" aria-label="Market navigation">
+      <aside class="sidebar-rail" aria-label={grpMarkets}>
         <nav class="rail-group" aria-label={grpMarkets}>
           <div class="rail-label">{grpMarkets}</div>
           <a class:list={["rail-item", activeNav === "home" && "active"]} href={localizePath("/", locale)}>
             <span class="rail-item-left">{lblOverview}</span>
           </a>
-          <a class:list={["rail-item", strippedPath === "/radar" && "active"]} data-rail-market="vps" href={`${radarPath}?market=vps`}>
+          <a class="rail-item" data-rail-market="vps" href={`${radarPath}?market=vps`}>
             <span class="rail-item-left">{mStr.tabs.vps}</span>
             <span class="rail-count" id="rail-cnt-vps">—</span>
           </a>
@@ -175,6 +180,9 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
               </a>
             );
           })}
+          <a class:list={["rail-item", strippedPath === "/providers" && "active"]} href={providerBase} style="color:var(--ink-muted);margin-top:4px;">
+            <span class="rail-item-left">{mStr.allProvidersLink} →</span>
+          </a>
         </nav>
       </aside>
 
@@ -190,6 +198,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
               <span class="update-stamp" id="global-updated-stamp" style="display:none;"><span class="update-dot" aria-hidden="true"></span><span id="global-updated-text"></span></span>
             </div>
             <div class="footer-links">
+              <a href={localizePath("/collections", locale)}>{t.nav.collections}</a>
               <a href={providerBase}>{t.nav.providers}</a>
               <a href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
               <a href={localizePath("/about", locale)}>{t.pages.footerAbout}</a>
@@ -213,6 +222,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
         barCount: t.compare.barCount,
         barCompare: t.compare.barCompare,
         barClear: t.compare.barClear,
+        removeLabel: mStr.compareMeta.removeLabel,
       }}
     />
 

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Plus, RotateCcw, Search } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, type OfferDTO, type ProviderDTO } from "@/lib/api";
+import { useCnyPreference } from "@/lib/cnyStore";
 import {
   COMPARE_EVENT,
   MAX_COMPARE_ITEMS,
@@ -12,7 +13,7 @@ import {
   type CompareEntry,
 } from "@/lib/compareStore";
 import { getProviderPolicyRows } from "@/lib/providerPolicies";
-import { formatBandwidth, formatDatacenter, formatUpdatedAt, latestIso } from "@/lib/specLabels";
+import { formatBandwidth, formatCNY, formatDatacenter, formatUpdatedAt, latestIso, toApproxCNY } from "@/lib/specLabels";
 import { TableSkeletonRows } from "./SkeletonRows";
 import { UiSelect } from "./UiSelect";
 
@@ -24,6 +25,7 @@ interface ProviderDetailWorkspaceProps {
   planBase: string;
   initialProvider: ProviderDTO | null;
   initialOffers: OfferDTO[];
+  initialTotal: number;
 }
 
 type ProviderViewKind = "vps" | "llm" | "gpu" | "esim" | "domain" | "infra";
@@ -34,6 +36,13 @@ function resolveKind(slug: string, category: string): ProviderViewKind {
   if (category === "ai") return slug === "openrouter" || slug === "deepinfra" ? "llm" : "gpu";
   if (slug === "porkbun" || slug === "cloudflare_registrar") return "domain";
   return "infra";
+}
+
+function defaultSortForKind(kind: ProviderViewKind): string {
+  if (kind === "domain") return "renewal_asc";
+  if (kind === "llm") return "output_asc";
+  if (kind === "esim") return "unit_asc";
+  return "price_asc";
 }
 
 function formatLlmCapabilities(s: Record<string, any>): string {
@@ -56,18 +65,29 @@ export function ProviderDetailWorkspace({
   planBase,
   initialProvider,
   initialOffers,
+  initialTotal,
 }: ProviderDetailWorkspaceProps) {
   const mStr = MARKET_STRINGS[locale];
   const kind = resolveKind(slug, category);
+  const defSort = defaultSortForKind(kind);
+  const pageSize = 60;
 
   const [provider, setProvider] = useState<ProviderDTO | null>(initialProvider);
   const [offers, setOffers] = useState<OfferDTO[]>(initialOffers);
+  const [total, setTotal] = useState<number>(initialTotal);
+  const [offset, setOffset] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(initialOffers.length === 0);
-  const [q, setQ] = useState("");
+  const [qInput, setQInput] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
-  const [sort, setSort] = useState<string>(kind === "domain" ? "renewal_asc" : "price_asc");
+  const [sort, setSort] = useState<string>(defSort);
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
   const [updatedLabel, setUpdatedLabel] = useState<string>("");
+  const { showCny, toggleCny, fxRates } = useCnyPreference(locale === "zh");
+
+  const urlReadyRef = useRef(false);
+  const prevQRef = useRef("");
+  const reqSeqRef = useRef(0);
 
   useEffect(() => {
     const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
@@ -77,21 +97,97 @@ export function ProviderDetailWorkspace({
     return () => window.removeEventListener(COMPARE_EVENT, onCustom);
   }, []);
 
+  // Hydrate filters from URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const qParam = (params.get("q") || "").trim();
+    if (qParam) {
+      setQInput(qParam);
+      setDebouncedQ(qParam);
+      prevQRef.current = qParam;
+    }
+    if (params.get("stock") === "in_stock") setInStockOnly(true);
+    const sortParam = params.get("sort");
+    if (sortParam) setSort(sortParam);
+    else if (qParam) setSort("relevance");
+    urlReadyRef.current = true;
+  }, []);
+
+  // Load provider metadata once
   useEffect(() => {
     const ctrl = new AbortController();
-    fetch(`/api/v1/providers/${encodeURIComponent(slug)}`, { signal: ctrl.signal })
+    fetch(`/api/v1/providers/${encodeURIComponent(slug)}?limit=1`, { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { provider?: ProviderDTO; offers?: OfferDTO[] } | null) => {
-        if (ctrl.signal.aborted || !d) return;
-        if (d.provider) setProvider(d.provider);
-        if (Array.isArray(d.offers)) setOffers(d.offers);
+      .then((d: { provider?: ProviderDTO } | null) => {
+        if (!ctrl.signal.aborted && d?.provider) setProvider(d.provider);
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
+      .catch(() => {});
     return () => ctrl.abort();
   }, [slug]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(qInput.trim()), 200);
+    return () => window.clearTimeout(timer);
+  }, [qInput]);
+
+  useEffect(() => {
+    if (!urlReadyRef.current) return;
+    const prev = prevQRef.current;
+    prevQRef.current = debouncedQ;
+    if (debouncedQ && !prev) {
+      setSort((cur) => (cur === defSort ? "relevance" : cur));
+    } else if (!debouncedQ && prev) {
+      setSort((cur) => (cur === "relevance" ? defSort : cur));
+    }
+  }, [debouncedQ, defSort]);
+
+  // Sync URL query params
+  useEffect(() => {
+    if (!urlReadyRef.current) return;
+    const p = new URLSearchParams();
+    if (debouncedQ) p.set("q", debouncedQ);
+    if (inStockOnly) p.set("stock", "in_stock");
+    if (sort !== defSort) p.set("sort", sort);
+    const qs = p.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (nextUrl !== window.location.pathname + window.location.search) {
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, [debouncedQ, inStockOnly, sort, defSort]);
+
+  // Server-side query so full catalog (eSIM 3,200+, Porkbun 600+, OpenRouter 480+, etc.) is searchable & paginated
+  const loadOffers = useCallback(
+    async (nextOffset: number, append: boolean) => {
+      const seq = ++reqSeqRef.current;
+      setLoading(true);
+      const p = new URLSearchParams();
+      p.set("provider", slug);
+      if (kind === "vps") p.set("group_sku", "1");
+      if (inStockOnly && (kind === "vps" || kind === "gpu")) p.set("stock", "in_stock");
+      if (debouncedQ) p.set("q", debouncedQ);
+      p.set("sort", sort);
+      p.set("limit", String(pageSize));
+      p.set("offset", String(nextOffset));
+
+      try {
+        const r = await fetch(`/api/v1/offers?${p.toString()}`);
+        if (!r.ok || seq !== reqSeqRef.current) return;
+        const d = (await r.json()) as { total?: number; items?: OfferDTO[] };
+        if (seq !== reqSeqRef.current) return;
+        setTotal(d.total ?? 0);
+        setOffset(nextOffset);
+        setOffers((prev) => (append ? [...prev, ...(d.items || [])] : d.items || []));
+      } catch {
+      } finally {
+        if (seq === reqSeqRef.current) setLoading(false);
+      }
+    },
+    [slug, kind, inStockOnly, debouncedQ, sort],
+  );
+
+  useEffect(() => {
+    void loadOffers(0, false);
+  }, [loadOffers]);
 
   useEffect(() => {
     const ts = provider?.last_success_at || provider?.last_run_at || latestIso(offers.map((o) => o.last_seen_at));
@@ -101,76 +197,60 @@ export function ProviderDetailWorkspace({
   const policyRows = useMemo(() => getProviderPolicyRows(slug, category, locale), [slug, category, locale]);
 
   const sortOptions = useMemo(() => {
+    const withRel = (opts: Array<{ value: string; label: string }>) =>
+      debouncedQ || sort === "relevance" ? [{ value: "relevance", label: mStr.sorts.relevance }, ...opts] : opts;
     if (kind === "vps") {
-      return [
+      return withRel([
         { value: "price_asc", label: mStr.sorts.price_asc },
         { value: "price_desc", label: mStr.sorts.price_desc },
         { value: "ram_desc", label: mStr.sorts.ram_desc },
         { value: "disk_desc", label: mStr.sorts.disk_desc },
-      ];
+      ]);
     }
     if (kind === "llm") {
-      return [
-        { value: "price_asc", label: mStr.sorts.output_asc },
+      return withRel([
+        { value: "output_asc", label: mStr.sorts.output_asc },
         { value: "input_asc", label: mStr.sorts.input_asc },
         { value: "ctx_desc", label: mStr.sorts.ctx_desc },
-      ];
+      ]);
     }
     if (kind === "gpu") {
-      return [
+      return withRel([
         { value: "price_asc", label: mStr.sorts.price_asc },
         { value: "vram_desc", label: mStr.sorts.vram_desc },
         { value: "price_desc", label: mStr.sorts.price_desc },
-      ];
+      ]);
     }
     if (kind === "esim") {
-      return [
+      return withRel([
         { value: "unit_asc", label: mStr.sorts.unit_asc },
         { value: "price_asc", label: mStr.sorts.price_asc },
         { value: "price_desc", label: mStr.sorts.price_desc },
-      ];
+      ]);
     }
     if (kind === "domain") {
-      return [
+      return withRel([
         { value: "renewal_asc", label: mStr.sorts.renewal_asc },
         { value: "tco3_asc", label: mStr.sorts.tco3_asc },
         { value: "price_asc", label: mStr.sorts.price_asc },
-      ];
+      ]);
     }
-    return [
+    return withRel([
       { value: "price_asc", label: mStr.sorts.price_asc },
       { value: "price_desc", label: mStr.sorts.price_desc },
-    ];
-  }, [kind, mStr]);
-
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const out = offers.filter((o) => {
-      if (inStockOnly && o.stock_status !== "in_stock" && o.stock_status !== "low_stock") return false;
-      if (!needle) return true;
-      const s = o.specs || {};
-      const hay = `${o.title} ${o.offer_key} ${o.datacenter} ${o.region} ${s.cpu || ""} ${s.route || ""} ${s.operators || ""} ${s.gpu_type || ""} ${s.engine || ""}`.toLowerCase();
-      return hay.includes(needle);
-    });
-    return out.sort((a, b) => {
-      const sa = a.specs || {};
-      const sb = b.specs || {};
-      if (sort === "price_desc") return b.price_amount - a.price_amount;
-      if (sort === "ram_desc") return Number(sb.ram_gb || 0) - Number(sa.ram_gb || 0) || a.price_amount - b.price_amount;
-      if (sort === "disk_desc") return Number(sb.disk_gb || 0) - Number(sa.disk_gb || 0) || a.price_amount - b.price_amount;
-      if (sort === "vram_desc") return Number(sb.vram_gb || 0) - Number(sa.vram_gb || 0) || a.price_amount - b.price_amount;
-      if (sort === "ctx_desc") return Number(sb.context_length || 0) - Number(sa.context_length || 0) || a.price_amount - b.price_amount;
-      if (sort === "input_asc") return Number(sa.input_per_1m ?? 1e9) - Number(sb.input_per_1m ?? 1e9);
-      if (sort === "unit_asc") return (a.unit_metric_usd ?? 1e9) - (b.unit_metric_usd ?? 1e9);
-      if (sort === "renewal_asc") return Number(sa.renewal ?? a.price_amount) - Number(sb.renewal ?? b.price_amount);
-      if (sort === "tco3_asc") return Number(sa.tco_3yr ?? 1e9) - Number(sb.tco_3yr ?? 1e9);
-      return a.price_amount - b.price_amount;
-    });
-  }, [offers, q, inStockOnly, sort]);
+    ]);
+  }, [kind, mStr, debouncedQ, sort]);
 
   const stockLabel = (st: string) =>
     st === "in_stock" ? t.table.inStock : st === "low_stock" ? t.table.lowStock : st === "out_of_stock" ? t.table.outOfStock : t.table.unknown;
   const stockCls = (st: string) => (st === "in_stock" ? "stock-in" : st === "low_stock" ? "stock-low" : "stock-out");
+
+  const renderApproxCny = (amount: number, currency: string, suffix: string) => {
+    if (!showCny || amount <= 0) return null;
+    const cny = toApproxCNY(amount, currency, fxRates);
+    if (cny == null) return null;
+    return <span className="price-sub">≈ {formatCNY(cny)}{suffix}</span>;
+  };
 
   const renderActions = (o: OfferDTO) => {
     const inCompare = compareIds.has(o.id);
@@ -205,8 +285,7 @@ export function ProviderDetailWorkspace({
 
   return (
     <>
-      {/* Provider Policy Strip */}
-      <section className="policy-strip" aria-label="Provider policies">
+      <section className="policy-strip" aria-label={mStr.compareMeta.secPolicy}>
         {policyRows.map((row) => (
           <div className="policy-cell" key={row.key}>
             <span className="policy-lbl">{row.label}</span>
@@ -215,16 +294,15 @@ export function ProviderDetailWorkspace({
         ))}
       </section>
 
-      {/* Sticky Filter & Updated Bar */}
-      <div className="sticky-filter-bar" style={{ marginTop: "14px" }} aria-label="Provider offers filter">
+      <div className="sticky-filter-bar" style={{ marginTop: "14px" }} aria-label={t.filters.search}>
         <div className="filter-bar-row">
           <div className="ct-input-wrap" style={{ flex: "1 1 200px", maxWidth: "280px" }}>
             <Search size={13} className="ct-input-icon" aria-hidden="true" />
             <input
               className="text-input"
               type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
+              value={qInput}
+              onChange={(e) => setQInput(e.target.value)}
               placeholder={mStr.searchPh[kind === "domain" || kind === "infra" ? "domains" : kind]}
             />
           </div>
@@ -240,6 +318,10 @@ export function ProviderDetailWorkspace({
             </button>
           )}
 
+          <button type="button" className={showCny ? "chip-btn active" : "chip-btn"} aria-pressed={showCny} onClick={toggleCny}>
+            {showCny ? mStr.cnyHint : mStr.cnyBtn}
+          </button>
+
           {updatedLabel && (
             <span className="update-stamp">
               <span className="update-dot" aria-hidden="true" />
@@ -247,19 +329,21 @@ export function ProviderDetailWorkspace({
             </span>
           )}
 
-          <span className="tag-badge mono">{filtered.length} / {offers.length}</span>
+          <span className="tag-badge mono">{offers.length} / {total.toLocaleString()}</span>
 
           <div className="filter-sort-slot">
             <UiSelect id="pd-sort" ariaLabel={t.filters.sort} value={sort} onValueChange={setSort} options={sortOptions} />
           </div>
 
-          {(q || inStockOnly) && (
+          {(qInput || inStockOnly || sort !== defSort) && (
             <button
               type="button"
               className="btn-ghost btn-compact"
               onClick={() => {
-                setQ("");
+                setQInput("");
+                setDebouncedQ("");
                 setInStockOnly(false);
+                setSort(defSort);
               }}
             >
               <RotateCcw size={12.5} aria-hidden="true" />
@@ -269,10 +353,9 @@ export function ProviderDetailWorkspace({
         </div>
       </div>
 
-      {/* Structured Multi-Column Table */}
       <div className="panel-box">
         <div className="table-wrap">
-          <table className="spec-table">
+          <table className={`spec-table${loading && offers.length > 0 ? " table-refreshing" : ""}`}>
             <thead>
               {kind === "vps" && (
                 <tr>
@@ -346,16 +429,16 @@ export function ProviderDetailWorkspace({
               )}
             </thead>
             <tbody>
-              {loading ? (
+              {loading && offers.length === 0 ? (
                 <TableSkeletonRows rows={8} cols={colCount} hideCols={[4, 5]} />
-              ) : filtered.length === 0 ? (
+              ) : offers.length === 0 ? (
                 <tr>
                   <td colSpan={colCount} style={{ padding: "32px", textAlign: "center", color: "var(--ink-muted)" }}>
                     {t.table.empty}
                   </td>
                 </tr>
               ) : (
-                filtered.map((o) => {
+                offers.map((o) => {
                   const s = o.specs || {};
 
                   if (kind === "vps") {
@@ -441,6 +524,7 @@ export function ProviderDetailWorkspace({
                           {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
                             <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
                           )}
+                          {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, mStr.perMo)}
                         </td>
                         {renderActions(o)}
                       </tr>
@@ -471,9 +555,11 @@ export function ProviderDetailWorkspace({
                         <td className="mono col-hide-sm" style={{ fontSize: "12px", color: "var(--ink-muted)" }}>{formatLlmCapabilities(s)}</td>
                         <td className="mono col-num" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>
                           {inP != null ? (inP === 0 ? "$0" : `$${inP < 0.01 ? inP.toFixed(4) : inP.toFixed(2)}`) : "—"}
+                          {inP != null && inP > 0 && renderApproxCny(inP, "USD", "/1M")}
                         </td>
                         <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
                           {outP === 0 ? "$0" : `$${outP < 0.01 ? outP.toFixed(4) : outP.toFixed(2)}`}
+                          {outP > 0 && renderApproxCny(outP, "USD", "/1M")}
                         </td>
                         <td className="mono col-hide-sm col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
                           <div>{blended != null ? (blended === 0 ? "$0" : `$${blended < 0.01 ? blended.toFixed(4) : blended.toFixed(2)}`) : "—"}</div>
@@ -511,6 +597,7 @@ export function ProviderDetailWorkspace({
                         <td className="col-num">
                           <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perHr}</span>
                           {tierSub && <span className="price-sub">{tierSub}</span>}
+                          {renderApproxCny(o.price_amount, o.currency, mStr.perHr)}
                         </td>
                         {renderActions(o)}
                       </tr>
@@ -543,6 +630,7 @@ export function ProviderDetailWorkspace({
                         <td className="mono col-num" style={{ fontSize: "12px", fontWeight: 700, whiteSpace: "nowrap" }}>{perGb}</td>
                         <td className="col-num">
                           <span className="price-main">{formatCurrency(o.price_amount, o.currency)}</span>
+                          {renderApproxCny(o.price_amount, o.currency, "")}
                         </td>
                         {renderActions(o)}
                       </tr>
@@ -565,6 +653,7 @@ export function ProviderDetailWorkspace({
                         <td className="mono col-num" style={{ fontSize: "12.5px", whiteSpace: "nowrap" }}>${reg.toFixed(2)}</td>
                         <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
                           {ren != null ? `$${ren.toFixed(2)}${mStr.perYr}` : "—"}
+                          {ren != null && renderApproxCny(ren, "USD", mStr.perYr)}
                         </td>
                         <td className="mono col-hide-sm col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
                           {ratio != null ? (
@@ -580,6 +669,7 @@ export function ProviderDetailWorkspace({
                         </td>
                         <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700, whiteSpace: "nowrap" }}>
                           {tco3 != null ? `$${tco3.toFixed(2)}` : "—"}
+                          {tco3 != null && renderApproxCny(tco3, "USD", "")}
                         </td>
                         {renderActions(o)}
                       </tr>
@@ -606,6 +696,7 @@ export function ProviderDetailWorkspace({
                         {typeof s.hourly_usd === "number" && s.hourly_usd > 0 && (
                           <span className="price-sub">${s.hourly_usd.toFixed(3)}{mStr.perHr}</span>
                         )}
+                        {renderApproxCny(o.price_amount, o.currency, "")}
                       </td>
                       {renderActions(o)}
                     </tr>
@@ -614,6 +705,20 @@ export function ProviderDetailWorkspace({
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="table-footer">
+          <span>{offers.length} / {total.toLocaleString()}</span>
+          {offers.length < total && (
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={loading}
+              onClick={() => void loadOffers(offset + pageSize, true)}
+            >
+              {loading ? t.table.loading : t.table.loadMore}
+            </button>
+          )}
         </div>
       </div>
     </>

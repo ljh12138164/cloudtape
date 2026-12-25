@@ -13,7 +13,59 @@ import (
 	"cloudtape/internal/httpfetch"
 )
 
-var nonSlugRe = regexp.MustCompile(`[^a-z0-9]+`)
+var (
+	nonSlugRe     = regexp.MustCompile(`[^a-z0-9]+`)
+	diskTermRe    = regexp.MustCompile(`(?i)(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(tb|tib|gb|gib)\b`)
+	cpuCoresRe    = regexp.MustCompile(`(?i)\b(\d+)\s*(?:-?\s*cores?|c\s*/\s*\d+t)\b`)
+	wordSplitRe   = regexp.MustCompile(`[^a-z0-9]+`)
+)
+
+func parseTotalDiskGB(storage string) int {
+	matches := diskTermRe.FindAllStringSubmatch(storage, -1)
+	if len(matches) == 0 {
+		return 0
+	}
+	var total float64
+	for _, m := range matches {
+		mult := 1.0
+		if m[1] != "" {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+				mult = float64(n)
+			}
+		}
+		val, err := strconv.ParseFloat(m[2], 64)
+		if err != nil || val <= 0 {
+			continue
+		}
+		unit := strings.ToLower(m[3])
+		if strings.HasPrefix(unit, "t") {
+			val *= 1000.0
+		}
+		total += mult * val
+	}
+	return int(math.Round(total))
+}
+
+func parseCPUCores(cpu string) int {
+	if m := cpuCoresRe.FindStringSubmatch(cpu); len(m) >= 2 {
+		if n, err := strconv.Atoi(m[1]); err == nil && n > 0 && n <= 256 {
+			return n
+		}
+	}
+	return 0
+}
+
+func hasWordToken(s string, targets ...string) bool {
+	parts := wordSplitRe.Split(s, -1)
+	for _, p := range parts {
+		for _, t := range targets {
+			if p == t {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -65,33 +117,37 @@ func normalizeRegion(raw string) string {
 	case strings.Contains(s, "lax") || strings.Contains(s, "los angeles") || strings.Contains(s, "sjc") ||
 		strings.Contains(s, "san jose") || strings.Contains(s, "sea") || strings.Contains(s, "fremont") ||
 		strings.Contains(s, "us-west") || strings.Contains(s, "usca") || strings.Contains(s, "silicon") ||
-		strings.Contains(s, "california") || strings.Contains(s, "oregon") || strings.Contains(s, "us-sea"):
+		strings.Contains(s, "california") || strings.Contains(s, "oregon") || strings.Contains(s, "us-sea") ||
+		strings.Contains(s, "vancouver") || strings.Contains(s, "cabc"):
 		return "us-west"
 	case strings.Contains(s, "us-east") || strings.Contains(s, "ewr") || strings.Contains(s, "iad") ||
 		strings.Contains(s, "ord") || strings.Contains(s, "mia") || strings.Contains(s, "atl") ||
 		strings.Contains(s, "dfw") || strings.Contains(s, "new york") || strings.Contains(s, "newark") ||
 		strings.Contains(s, "ashburn") || strings.Contains(s, "virginia") || strings.Contains(s, "chicago") ||
 		strings.Contains(s, "dallas") || strings.Contains(s, "bhs") || strings.Contains(s, "toronto") ||
-		strings.Contains(s, "ca-central") || strings.Contains(s, "us-") || s == "us" || s == "usa" || strings.Contains(s, "united states"):
+		strings.Contains(s, "ca-central") || strings.Contains(s, "us-") || strings.Contains(s, "united states") ||
+		hasWordToken(s, "us", "usa"):
 		return "us-east"
 	case strings.Contains(s, "nrt") || strings.Contains(s, "itm") || strings.Contains(s, "tokyo") ||
-		strings.Contains(s, "osaka") || strings.Contains(s, "jp-") || s == "jp" || strings.Contains(s, "japan"):
+		strings.Contains(s, "osaka") || strings.Contains(s, "jp-") || strings.Contains(s, "jpos") ||
+		strings.Contains(s, "jpty") || strings.Contains(s, "japan") || hasWordToken(s, "jp"):
 		return "jp"
 	case strings.Contains(s, "sgp") || strings.Contains(s, "sin") || strings.Contains(s, "singapore") ||
-		strings.Contains(s, "ap-south") && strings.Contains(s, "sg") || s == "sg":
+		(strings.Contains(s, "ap-south") && strings.Contains(s, "sg")) || hasWordToken(s, "sg"):
 		return "sg"
-	case strings.Contains(s, "hk") || strings.Contains(s, "hong kong"):
+	case strings.Contains(s, "hong kong") || strings.Contains(s, "hkhk") || hasWordToken(s, "hk"):
 		return "hk"
 	case strings.Contains(s, "syd") || strings.Contains(s, "mel") || strings.Contains(s, "sydney") ||
-		strings.Contains(s, "ap-southeast") || s == "au" || strings.Contains(s, "australia"):
+		strings.Contains(s, "ap-southeast") || strings.Contains(s, "australia") || hasWordToken(s, "au"):
 		return "au"
 	case strings.Contains(s, "fra") || strings.Contains(s, "fsn") || strings.Contains(s, "nbg") ||
 		strings.Contains(s, "hel") || strings.Contains(s, "ams") || strings.Contains(s, "lon") ||
 		strings.Contains(s, "par") || strings.Contains(s, "gra") || strings.Contains(s, "rbx") ||
 		strings.Contains(s, "sbg") || strings.Contains(s, "waw") || strings.Contains(s, "eu-") ||
 		strings.Contains(s, "eunl") || strings.Contains(s, "germany") || strings.Contains(s, "finland") ||
-		strings.Contains(s, "france") || strings.Contains(s, "netherlands") || strings.Contains(s, "uk") ||
-		strings.Contains(s, "london") || strings.Contains(s, "europe") || s == "eu" || s == "de" || s == "fr" || s == "gb":
+		strings.Contains(s, "france") || strings.Contains(s, "netherlands") || strings.Contains(s, "united kingdom") ||
+		strings.Contains(s, "london") || strings.Contains(s, "europe") ||
+		hasWordToken(s, "eu", "uk", "de", "fr", "gb"):
 		return "eu"
 	default:
 		return "global"

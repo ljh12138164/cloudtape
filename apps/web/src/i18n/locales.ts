@@ -67,7 +67,7 @@ export function buildHreflangs(siteOrigin: string, strippedPath: string) {
   return list;
 }
 
-export const CANONICAL_REGIONS = ["us-west", "us-east", "eu", "jp", "sg", "hk"] as const;
+export const CANONICAL_REGIONS = ["us-west", "us-east", "eu", "jp", "sg", "hk", "au"] as const;
 export type CanonicalRegion = (typeof CANONICAL_REGIONS)[number];
 
 export const ALL_PROVIDER_SLUGS = [

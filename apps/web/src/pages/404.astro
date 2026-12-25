@@ -3,6 +3,13 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
 
 const t = DICT.en;
+const notFoundByLocale = {
+  zh: { ...DICT.zh.notFound, brand: DICT.zh.brand },
+  ja: { ...DICT.ja.notFound, brand: DICT.ja.brand },
+  ko: { ...DICT.ko.notFound, brand: DICT.ko.brand },
+  es: { ...DICT.es.notFound, brand: DICT.es.brand },
+  de: { ...DICT.de.notFound, brand: DICT.de.brand },
+};
 ---
 
 <BaseLayout
@@ -24,13 +31,26 @@ const t = DICT.en;
     </div>
   </section>
 
-  <script is:inline>
+  <script is:inline define:vars={{ notFoundByLocale }}>
     (() => {
       const m = (window.location.pathname || "").match(/^\/(zh|ja|ko|es|de)(?:\/|$)/);
       if (!m) return;
-      const prefix = "/" + m[1];
-      document.getElementById("nf-home")?.setAttribute("href", prefix + "/");
-      document.getElementById("nf-radar")?.setAttribute("href", prefix + "/radar/");
+      const loc = m[1];
+      const prefix = "/" + loc;
+      const copy = notFoundByLocale[loc];
+      const homeEl = document.getElementById("nf-home");
+      const radarEl = document.getElementById("nf-radar");
+      homeEl?.setAttribute("href", prefix + "/");
+      radarEl?.setAttribute("href", prefix + "/radar/");
+      if (copy) {
+        document.title = `404 · ${copy.title} — ${copy.brand}`;
+        const titleEl = document.getElementById("nf-title");
+        const descEl = document.getElementById("nf-desc");
+        if (titleEl) titleEl.textContent = copy.title;
+        if (descEl) descEl.textContent = copy.desc;
+        if (homeEl) homeEl.textContent = copy.backHome;
+        if (radarEl) radarEl.textContent = copy.openRadar;
+      }
     })();
   </script>
 </BaseLayout>

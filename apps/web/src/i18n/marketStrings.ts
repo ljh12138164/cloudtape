@@ -154,6 +154,21 @@ export interface MarketStrings {
     removeLabel: string;
   };
   esimCountries: Record<string, string>;
+  listsUnit: string;
+  refresh: string;
+  aucCpu: string;
+  allVariants: string;
+  historyEvents: string;
+  tcoMonths: string;
+  tcoMonthsUnit: string;
+  crossMarketHint: string;
+  rssCurrent: string;
+  watchAdd: string;
+  watchSaved: string;
+  savedOnly: string;
+  allProvidersLink: string;
+  openDetails: string;
+  sourcePrefix: string;
 }
 
 const ZH: MarketStrings = {
@@ -330,6 +345,21 @@ const ZH: MarketStrings = {
     Korea: "韩国",
     Thailand: "泰国",
   },
+  listsUnit: "份榜单",
+  refresh: "刷新",
+  aucCpu: "CPU",
+  allVariants: "同款各机房与周期",
+  historyEvents: "历史变动记录",
+  tcoMonths: "按持有时长摊薄",
+  tcoMonthsUnit: "个月",
+  crossMarketHint: "当前分类无匹配，其他市场找到",
+  rssCurrent: "复制当前 RSS",
+  watchAdd: "收藏",
+  watchSaved: "已收藏",
+  savedOnly: "只看收藏",
+  allProvidersLink: "全部 16 家",
+  openDetails: "详情",
+  sourcePrefix: "来源",
 };
 
 const EN: MarketStrings = {
@@ -506,6 +536,21 @@ const EN: MarketStrings = {
     Korea: "Korea",
     Thailand: "Thailand",
   },
+  listsUnit: "lists",
+  refresh: "Refresh",
+  aucCpu: "CPU",
+  allVariants: "All DCs & Billing Cycles",
+  historyEvents: "Price & Stock Log",
+  tcoMonths: "Amortize over",
+  tcoMonthsUnit: "mo",
+  crossMarketHint: "No matches here — found in",
+  rssCurrent: "Copy Filtered RSS",
+  watchAdd: "Save",
+  watchSaved: "Saved",
+  savedOnly: "Saved only",
+  allProvidersLink: "All 16 providers",
+  openDetails: "Details",
+  sourcePrefix: "Source",
 };
 
 const JA: MarketStrings = {
@@ -677,6 +722,21 @@ const JA: MarketStrings = {
     Korea: "韓国",
     Thailand: "タイ",
   },
+  listsUnit: "件の特集",
+  refresh: "更新",
+  aucCpu: "CPU",
+  allVariants: "全拠点・請求周期",
+  historyEvents: "価格・在庫変動履歴",
+  tcoMonths: "按分期間",
+  tcoMonthsUnit: "ヶ月",
+  crossMarketHint: "この市場では 0 件 — 他市場の一致",
+  rssCurrent: "条件付き RSS をコピー",
+  watchAdd: "保存",
+  watchSaved: "保存済",
+  savedOnly: "保存のみ",
+  allProvidersLink: "全 16 ソース",
+  openDetails: "詳細",
+  sourcePrefix: "出典",
 };
 
 const KO: MarketStrings = {
@@ -848,6 +908,21 @@ const KO: MarketStrings = {
     Korea: "한국",
     Thailand: "태국",
   },
+  listsUnit: "개 컬렉션",
+  refresh: "새로고침",
+  aucCpu: "CPU",
+  allVariants: "전체 리전 및 결제 주기",
+  historyEvents: "가격·재고 변동 이력",
+  tcoMonths: "기간별 월 환산",
+  tcoMonthsUnit: "개월",
+  crossMarketHint: "현재 분류 결과 없음 — 다른 시장 일치",
+  rssCurrent: "필터 RSS 복사",
+  watchAdd: "저장",
+  watchSaved: "저장됨",
+  savedOnly: "저장만",
+  allProvidersLink: "전체 16곳",
+  openDetails: "상세",
+  sourcePrefix: "출처",
 };
 
 const ES: MarketStrings = {
@@ -1018,6 +1093,21 @@ const ES: MarketStrings = {
     Korea: "Corea",
     Thailand: "Tailandia",
   },
+  listsUnit: "listas",
+  refresh: "Actualizar",
+  aucCpu: "CPU",
+  allVariants: "Todos los DCs y ciclos",
+  historyEvents: "Historial de cambios",
+  tcoMonths: "Amortizar en",
+  tcoMonthsUnit: "m",
+  crossMarketHint: "Sin resultados aquí — encontrado en",
+  rssCurrent: "Copiar RSS filtrado",
+  watchAdd: "Guardar",
+  watchSaved: "Guardado",
+  savedOnly: "Solo guardados",
+  allProvidersLink: "Todos (16)",
+  openDetails: "Detalles",
+  sourcePrefix: "Fuente",
 };
 
 const DE: MarketStrings = {
@@ -1188,6 +1278,21 @@ const DE: MarketStrings = {
     Korea: "Korea",
     Thailand: "Thailand",
   },
+  listsUnit: "Listen",
+  refresh: "Aktualisieren",
+  aucCpu: "CPU",
+  allVariants: "Alle Standorte & Laufzeiten",
+  historyEvents: "Preis- & Bestandsverlauf",
+  tcoMonths: "Umlegen auf",
+  tcoMonthsUnit: "M.",
+  crossMarketHint: "Hier keine Treffer — gefunden in",
+  rssCurrent: "Gefiltertes RSS kopieren",
+  watchAdd: "Merken",
+  watchSaved: "Gemerkt",
+  savedOnly: "Nur gemerkte",
+  allProvidersLink: "Alle 16 Anbieter",
+  openDetails: "Details",
+  sourcePrefix: "Quelle",
 };
 
 export const MARKET_STRINGS: Record<SupportedLocale, MarketStrings> = {
