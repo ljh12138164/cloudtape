@@ -24,12 +24,13 @@ type Store struct {
 }
 
 type ReconcileSummary struct {
-	FetchedCount  int
-	InStockCount  int
-	ChangesCount  int
-	Guarded       bool
-	GuardReason   string
-	PreviousCount int
+	FetchedCount        int
+	InStockCount        int
+	ChangesCount        int
+	PendingRestockCount int
+	Guarded             bool
+	GuardReason         string
+	PreviousCount       int
 }
 
 type OfferFilter struct {
@@ -261,6 +262,7 @@ func (s *Store) ReconcileSnapshot(
 	seen := make(map[string]struct{}, len(offers))
 	inStock := 0
 	changes := 0
+	pendingRestocks := 0
 
 	for _, o := range offers {
 		if o.OfferKey == "" || o.Title == "" {
@@ -373,6 +375,7 @@ func (s *Store) ReconcileSnapshot(
 				// First observation of restock: keep stock as previous until next fresh cycle confirms
 				effectiveStock = prev.stock
 				nextPending = model.StockInStock
+				pendingRestocks++
 			}
 		} else if (prev.stock == model.StockInStock || prev.stock == model.StockLowStock) && o.StockStatus == model.StockOutOfStock {
 			if eventType == "" {
@@ -456,6 +459,7 @@ func (s *Store) ReconcileSnapshot(
 
 	summary.InStockCount = inStock
 	summary.ChangesCount = changes
+	summary.PendingRestockCount = pendingRestocks
 	return summary, nil
 }
 

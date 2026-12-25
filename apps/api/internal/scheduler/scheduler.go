@@ -21,6 +21,11 @@ type Connector interface {
 
 type FXFetcher func(ctx context.Context) (map[string]float64, string, error)
 
+const (
+	restockRecheckDelay    = 75 * time.Second
+	restockRecheckCooldown = 5 * time.Minute
+)
+
 // Scheduler enforces strictly serial execution (MaxConcurrency=1 by default)
 // with inter-connector cooldown and staggered boot offsets so 2C2G load stays flat.
 type Scheduler struct {
@@ -31,10 +36,12 @@ type Scheduler struct {
 	fxFetcher  FXFetcher
 	logger     *slog.Logger
 
-	mu      sync.Mutex
-	dueAt   map[string]time.Time
-	running map[string]bool
-	lastFX  time.Time
+	mu              sync.Mutex
+	dueAt           map[string]time.Time
+	running         map[string]bool
+	fastRecheck     map[string]bool
+	lastFastRecheck map[string]time.Time
+	lastFX          time.Time
 }
 
 func New(cfg *config.Config, store *db.Store, m *mailer.Mailer, conns map[string]Connector, fx FXFetcher, logger *slog.Logger) *Scheduler {
@@ -47,14 +54,16 @@ func New(cfg *config.Config, store *db.Store, m *mailer.Mailer, conns map[string
 		due[src.Slug] = now.Add(cfg.BootDelay + time.Duration(src.StaggerSeconds)*time.Second)
 	}
 	return &Scheduler{
-		cfg:        cfg,
-		store:      store,
-		mailer:     m,
-		connectors: conns,
-		fxFetcher:  fx,
-		logger:     logger,
-		dueAt:      due,
-		running:    make(map[string]bool),
+		cfg:             cfg,
+		store:           store,
+		mailer:          m,
+		connectors:      conns,
+		fxFetcher:       fx,
+		logger:          logger,
+		dueAt:           due,
+		running:         make(map[string]bool),
+		fastRecheck:     make(map[string]bool),
+		lastFastRecheck: make(map[string]time.Time),
 	}
 }
 
@@ -145,6 +154,7 @@ func (s *Scheduler) popNextDue(now time.Time) (config.SourceConfig, bool) {
 
 	var chosen config.SourceConfig
 	var earliest time.Time
+	chosenFast := false
 	found := false
 
 	for _, src := range s.cfg.Sources {
@@ -155,9 +165,15 @@ func (s *Scheduler) popNextDue(now time.Time) (config.SourceConfig, bool) {
 		if !ok || due.After(now) {
 			continue
 		}
-		if !found || due.Before(earliest) {
+		isFast := s.fastRecheck[src.Slug]
+		better := !found ||
+			(isFast && !chosenFast) ||
+			(isFast == chosenFast && src.IntervalMinutes < chosen.IntervalMinutes) ||
+			(isFast == chosenFast && src.IntervalMinutes == chosen.IntervalMinutes && due.Before(earliest))
+		if better {
 			chosen = src
 			earliest = due
+			chosenFast = isFast
 			found = true
 		}
 	}
@@ -168,11 +184,34 @@ func (s *Scheduler) popNextDue(now time.Time) (config.SourceConfig, bool) {
 	return chosen, true
 }
 
+func (s *Scheduler) computeNextDelay(src config.SourceConfig, pendingRestocks int, now time.Time) (time.Duration, bool) {
+	normal := time.Duration(src.IntervalMinutes) * time.Minute
+	if pendingRestocks <= 0 || src.Ephemeral || normal <= restockRecheckDelay {
+		return normal, false
+	}
+	s.mu.Lock()
+	last := s.lastFastRecheck[src.Slug]
+	if !last.IsZero() && now.Sub(last) < restockRecheckCooldown {
+		s.mu.Unlock()
+		return normal, false
+	}
+	s.lastFastRecheck[src.Slug] = now
+	s.mu.Unlock()
+	return restockRecheckDelay, true
+}
+
 func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
+	nextRun := time.Now().UTC().Add(time.Duration(src.IntervalMinutes) * time.Minute)
+	nextIsFast := false
 	defer func() {
 		s.mu.Lock()
 		delete(s.running, src.Slug)
-		s.dueAt[src.Slug] = time.Now().UTC().Add(time.Duration(src.IntervalMinutes) * time.Minute)
+		s.dueAt[src.Slug] = nextRun
+		if nextIsFast {
+			s.fastRecheck[src.Slug] = true
+		} else {
+			delete(s.fastRecheck, src.Slug)
+		}
 		s.mu.Unlock()
 	}()
 
@@ -183,7 +222,7 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 	}
 
 	started := time.Now().UTC()
-	nextRun := started.Add(time.Duration(src.IntervalMinutes) * time.Minute)
+	nextRun = started.Add(time.Duration(src.IntervalMinutes) * time.Minute)
 	runCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 
@@ -258,6 +297,10 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 		return
 	}
 
+	delay, fast := s.computeNextDelay(src, rec.PendingRestockCount, finished)
+	nextRun = finished.Add(delay)
+	nextIsFast = fast
+
 	run := model.ScanRun{
 		ProviderSlug:  src.Slug,
 		StartedAt:     started,
@@ -277,6 +320,8 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 		"fetched", rec.FetchedCount,
 		"in_stock", rec.InStockCount,
 		"changes", rec.ChangesCount,
+		"pending_restocks", rec.PendingRestockCount,
+		"fast_recheck", fast,
 		"ms", durMS,
 	)
 
