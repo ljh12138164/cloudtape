@@ -36,10 +36,10 @@ const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await P
     categories: [],
     scheduler_mode: "serial (max=1)",
   }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=vps&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=esim&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
-  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=cloud&stock=in_stock&sort=price_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=vps&stock=in_stock&exclude_ipv6=1&group_sku=1&sort=price_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&sub_category=llm-api&hide_free=1&stock=in_stock&sort=output_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=esim&stock=in_stock&min_data_gb=1&sort=unit_asc&limit=5", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=5", { items: [] }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/auctions?limit=5", { items: [] }),
   fetchBuildJSON<{ items: any[] }>("/api/v1/alerts?limit=6", { items: [] }),
 ]);
@@ -62,7 +62,7 @@ const isZh = locale === "zh";
 const radarPath = localizePath("/radar", locale);
 const quickPresets = isZh
   ? [
-      { label: "月付 $5 VPS", href: `${radarPath}?market=vps&max_usd=5.5` },
+      { label: "月付 $5 VPS", href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
       { label: "日本节点", href: `${radarPath}?market=vps&region=jp` },
       { label: "搬瓦工现货", href: `${radarPath}?market=vps&provider=bandwagonhost` },
       { label: "Hetzner 拍卖机", href: localizePath("/auctions", locale) },
@@ -72,7 +72,7 @@ const quickPresets = isZh
       { label: ".com 续费比价", href: `${radarPath}?market=domains&q=.com` },
     ]
   : [
-      { label: "$5/mo VPS", href: `${radarPath}?market=vps&max_usd=5.5` },
+      { label: "$5/mo VPS", href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
       { label: "Japan VPS", href: `${radarPath}?market=vps&region=jp` },
       { label: "BandwagonHost", href: `${radarPath}?market=vps&provider=bandwagonhost` },
       { label: "Hetzner Auctions", href: localizePath("/auctions", locale) },
@@ -211,6 +211,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
     <div class="home-hero-right">
       <HomeShowcase
         client:load
+        locale={locale}
         samples={samples}
         radarBase={localizePath("/radar", locale)}
         planBase={localizePath("/plan", locale)}
@@ -259,7 +260,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
             <div class="matrix-card-foot">
               <span id={`home-mat-foot-${key}`} style="color:var(--ink-muted);">
                 {cheapest
-                  ? `${t.home.matrixEntryFrom} ${formatCurrency(cheapest.price_amount, cheapest.currency)}${formatCycle(cheapest.price_basis, cheapest.billing_cycle)}`
+                  ? `${t.home.matrixEntryFrom} ${formatCurrency(cheapest.price_amount, cheapest.currency)}${formatCycle(cheapest.price_basis, cheapest.billing_cycle, locale)}`
                   : stat.inStock > 0
                   ? `${stat.inStock.toLocaleString()} ${t.kpi.inStock}`
                   : <span class="sk sk-pill" style="width:74px;height:13px;"></span>}
@@ -322,9 +323,9 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
                   <span class="plan-sub mono">{o.datacenter} · {s.ram_gb} GB RAM · {s.disk_summary}</span>
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
-                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}/mo</span>
+                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{isZh ? "/月" : "/mo"}</span>
                   <span class="price-sub" style="color:var(--stock-warn);">
-                    {s.fixed_price ? t.pages.fixedPrice : `${t.pages.nextDrop} ${mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`}`}
+                    {s.fixed_price ? t.pages.fixedPrice : `${t.pages.nextDrop} ${mins >= 60 ? (isZh ? `${Math.floor(mins / 60)}小时${mins % 60}分` : `${Math.floor(mins / 60)}h ${mins % 60}m`) : (isZh ? `${mins}分钟` : `${mins}m`)}`}
                   </span>
                 </div>
               </a>
@@ -369,7 +370,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
                     <span class="plan-sub mono">{ev.provider_name} · {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)} UTC</span>
                   </div>
                   <div style="text-align:right;flex-shrink:0;">
-                    <span class="price-main">{ev.currency} {ev.new_price}</span>
+                    <span class="price-main">{formatCurrency(ev.new_price, ev.currency)}</span>
                   </div>
                 </a>
               );
@@ -405,12 +406,16 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
     </div>
   </section>
 
-  <script is:inline define:vars={{ evMap, matrixProvidersLabel: t.home.matrixProviders, inStockLabel: t.kpi.inStock, fixedPriceLabel: t.pages.fixedPrice, nextDropLabel: t.pages.nextDrop, noHistoryLabel: t.drawer.noHistory, alertsHref: localizePath("/alerts", locale), connectRssLabel: t.home.recentAlertsAll }}>
+  <script is:inline define:vars={{ evMap, matrixProvidersLabel: t.home.matrixProviders, inStockLabel: t.kpi.inStock, fixedPriceLabel: t.pages.fixedPrice, nextDropLabel: t.pages.nextDrop, noHistoryLabel: t.drawer.noHistory, alertsHref: localizePath("/alerts", locale), connectRssLabel: t.home.recentAlertsAll, isZh }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
         const sym = { USD: "$", EUR: "€", CNY: "¥", GBP: "£", HKD: "HK$" }[(cur || "").toUpperCase()] || (cur + " ");
-        return sym + Number(amount || 0).toFixed(2);
+        const n = Number(amount || 0);
+        if (n === 0) return sym + "0";
+        if (n < 0.01) return sym + n.toFixed(4);
+        if (n < 0.1) return sym + n.toFixed(3);
+        return sym + n.toFixed(2);
       };
 
       fetch("/api/v1/meta")
@@ -444,14 +449,16 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
             const s = o.specs || {};
             const secs = Number(s.reduce_next_s || 0);
             const mins = Math.max(1, Math.round(secs / 60));
-            const drop = s.fixed_price ? fixedPriceLabel : `${nextDropLabel} ${mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`}`;
+            const drop = s.fixed_price
+              ? fixedPriceLabel
+              : `${nextDropLabel} ${mins >= 60 ? (isZh ? `${Math.floor(mins / 60)}小时${mins % 60}分` : `${Math.floor(mins / 60)}h ${mins % 60}m`) : (isZh ? `${mins}分钟` : `${mins}m`)}`;
             return `<a class="showcase-row" href="${esc(o.source_url)}" target="_blank" rel="noopener">
               <div style="min-width:0;">
                 <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.title)}</span>
                 <span class="plan-sub mono">${esc(o.datacenter || "")} · ${esc(s.ram_gb || "")} GB RAM · ${esc(s.disk_summary || "")}</span>
               </div>
               <div style="text-align:right;flex-shrink:0;">
-                <span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}/mo</span>
+                <span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${isZh ? "/月" : "/mo"}</span>
                 <span class="price-sub" style="color:var(--stock-warn);">${esc(drop)}</span>
               </div>
             </a>`;
@@ -483,7 +490,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
                 <span class="plan-sub mono">${esc(ev.provider_name)} · ${esc(String(ev.recorded_at || "").replace("T", " ").slice(0, 16))} UTC</span>
               </div>
               <div style="text-align:right;flex-shrink:0;">
-                <span class="price-main">${esc(ev.currency)} ${esc(ev.new_price)}</span>
+                <span class="price-main">${esc(fmtCur(ev.new_price, ev.currency))}</span>
               </div>
             </a>`;
           }).join("");

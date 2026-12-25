@@ -26,6 +26,18 @@ func (c *ESIMAccessConnector) Fetch(ctx context.Context, src config.SourceConfig
 		return res, fmt.Errorf("esimaccess HTTP %d", resp.StatusCode)
 	}
 
+	offers, ts, err := parseESIMAccessJSON(src.Slug, resp.Body)
+	if err != nil {
+		return res, err
+	}
+	if ts != "" {
+		res.SourceVersion = ts
+	}
+	res.Offers = offers
+	return res, nil
+}
+
+func parseESIMAccessJSON(providerSlug string, body []byte) ([]model.RawOffer, string, error) {
 	var payload struct {
 		Timestamp string `json:"timestamp"`
 		Products  []struct {
@@ -47,16 +59,17 @@ func (c *ESIMAccessConnector) Fetch(ctx context.Context, src config.SourceConfig
 			Operators    string  `json:"operators"`
 		} `json:"products"`
 	}
-	if err := json.Unmarshal(resp.Body, &payload); err != nil {
-		return res, fmt.Errorf("parse esimaccess json: %w", err)
-	}
-	if payload.Timestamp != "" {
-		res.SourceVersion = payload.Timestamp
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, "", fmt.Errorf("parse esimaccess json: %w", err)
 	}
 
 	offers := make([]model.RawOffer, 0, len(payload.Products))
 	for _, p := range payload.Products {
 		if p.Price <= 0 || p.PackageCode == "" {
+			continue
+		}
+		// Filter <1GB micro-packs (e.g. 100MB/500MB) that distort entry price floors
+		if p.VolumeGB > 0 && p.VolumeGB < 1.0 {
 			continue
 		}
 		costGB := p.CostPerGB
@@ -67,7 +80,7 @@ func (c *ESIMAccessConnector) Fetch(ctx context.Context, src config.SourceConfig
 		if costGB > 0 {
 			unitUSD = ptrFloat(costGB)
 		}
-		tags := []string{"esim", slugify(p.Type)}
+		tags := []string{"esim", "b2b-wholesale", slugify(p.Type)}
 		if strings.EqualFold(p.SMS, "yes") {
 			tags = append(tags, "sms")
 		}
@@ -76,7 +89,7 @@ func (c *ESIMAccessConnector) Fetch(ctx context.Context, src config.SourceConfig
 		}
 
 		offers = append(offers, model.RawOffer{
-			ProviderSlug:         src.Slug,
+			ProviderSlug:         providerSlug,
 			Category:             model.CategoryESIM,
 			SubCategory:          slugify(p.Type),
 			OfferKey:             "ea:" + p.PackageCode,
@@ -106,12 +119,12 @@ func (c *ESIMAccessConnector) Fetch(ctx context.Context, src config.SourceConfig
 				"ip_route":     p.IPRoute,
 				"speed":        p.Speed,
 				"operators":    p.Operators,
+				"channel_type": "B2B Wholesale",
 			},
 			Tags: tags,
 		})
 	}
-	res.Offers = offers
-	return res, nil
+	return offers, payload.Timestamp, nil
 }
 
 // ==================== 2. Airalo Public v2 API (Popular Destinations, Serial) ====================
@@ -169,12 +182,15 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				continue
 			}
 			gb := extractFirstFloat(pkg.Data)
+			if !pkg.IsUnlimited && gb > 0 && gb < 1.0 {
+				continue
+			}
 			days := int(extractFirstFloat(pkg.Validity))
 			var unitUSD *float64
 			if gb > 0 && !pkg.IsUnlimited {
 				unitUSD = ptrFloat(pkg.Price / gb)
 			}
-			tags := []string{"esim", "airalo"}
+			tags := []string{"esim", "airalo", "b2c-retail"}
 			if pkg.IsUnlimited {
 				tags = append(tags, "unlimited")
 			}
@@ -204,6 +220,7 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 					"data_label":   pkg.Data,
 					"days":         days,
 					"is_unlimited": pkg.IsUnlimited,
+					"channel_type": "B2C Retail",
 				},
 				Tags: tags,
 			})

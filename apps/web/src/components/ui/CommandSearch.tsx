@@ -214,7 +214,7 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
                   </span>
                   <span className="mono" style={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>
                     {formatCurrency(o.price_amount, o.currency)}
-                    {formatCycle(o.price_basis, o.billing_cycle)}
+                    {formatCycle(o.price_basis, o.billing_cycle, locale)}
                   </span>
                 </button>
               ))}

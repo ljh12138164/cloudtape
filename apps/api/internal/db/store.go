@@ -43,10 +43,13 @@ type OfferFilter struct {
 	MinCPU       *int
 	MinRAMGB     *float64
 	MinVRAMGB    *float64
-	MinDataGB    *float64
-	MinDays      *int
-	FreeOnly     bool
-	Sort         string // price_asc | price_desc | unit_asc | updated_desc | ram_desc | vram_desc | renewal_asc | tco3_asc | input_asc | output_asc | ctx_desc
+	MinDataGB       *float64
+	MinDays         *int
+	FreeOnly        bool
+	HideFree        bool
+	ExcludeIPv6Only bool
+	GroupSKU        bool
+	Sort            string // price_asc | price_desc | unit_asc | updated_desc | ram_desc | vram_desc | renewal_asc | tco3_asc | input_asc | output_asc | ctx_desc
 	Limit        int
 	Offset       int
 }
@@ -585,9 +588,22 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		idx++
 	}
 	if f.Region != "" && f.Region != "all" {
-		where = append(where, fmt.Sprintf("LOWER(o.region) = LOWER($%d)", idx))
-		args = append(args, f.Region)
-		idx++
+		rawRegs := strings.Split(f.Region, ",")
+		regs := make([]string, 0, len(rawRegs))
+		for _, r := range rawRegs {
+			if clean := strings.ToLower(strings.TrimSpace(r)); clean != "" && clean != "all" {
+				regs = append(regs, clean)
+			}
+		}
+		if len(regs) == 1 {
+			where = append(where, fmt.Sprintf("LOWER(o.region) = $%d", idx))
+			args = append(args, regs[0])
+			idx++
+		} else if len(regs) > 1 {
+			where = append(where, fmt.Sprintf("LOWER(o.region) = ANY($%d)", idx))
+			args = append(args, regs)
+			idx++
+		}
 	}
 	if f.Stock == "in_stock" {
 		where = append(where, "o.stock_status IN ('in_stock', 'low_stock')")
@@ -612,6 +628,12 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	}
 	if f.FreeOnly {
 		where = append(where, fmt.Sprintf("o.price_amount = 0 AND %s = 0", numSpec("input_per_1m")))
+	}
+	if f.HideFree {
+		where = append(where, fmt.Sprintf("NOT (o.price_amount = 0 AND %s = 0)", numSpec("input_per_1m")))
+	}
+	if f.ExcludeIPv6Only {
+		where = append(where, "NOT ('ipv6-only' = ANY(o.tags)) AND COALESCE(o.specs->>'ipv6_only','false') <> 'true' AND LOWER(o.offer_key) NOT LIKE '%-v6:%'")
 	}
 	if f.MinCPU != nil && *f.MinCPU > 0 {
 		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("vcpu"), idx))
@@ -641,8 +663,19 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 
 	whereSQL := strings.Join(where, " AND ")
 
+	skuExpr := `CASE o.provider_slug
+		WHEN 'bandwagonhost' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'product_id',''), o.title)
+		WHEN 'vultr' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'linode' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'ovh_eco' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title) || ':' || COALESCE(o.specs->>'ram_raw','') || ':' || COALESCE(o.specs->>'disk_summary','')
+		ELSE o.provider_slug || ':' || o.offer_key
+	END`
+
 	var total int
 	countSQL := `SELECT count(*) FROM offers o JOIN providers p ON p.slug = o.provider_slug WHERE ` + whereSQL
+	if f.GroupSKU {
+		countSQL = fmt.Sprintf(`SELECT count(DISTINCT %s) FROM offers o JOIN providers p ON p.slug = o.provider_slug WHERE %s`, skuExpr, whereSQL)
+	}
 	if err := s.pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -677,18 +710,62 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		idx++
 	}
 
-	listSQL := fmt.Sprintf(`
-		SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
-		       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
-		       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
-		       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
-		       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
-		FROM offers o
-		JOIN providers p ON p.slug = o.provider_slug
-		WHERE %s
-		ORDER BY %s
-		LIMIT $%d OFFSET $%d
-	`, whereSQL, orderSQL, idx, idx+1)
+	var listSQL string
+	if f.GroupSKU {
+		listSQL = fmt.Sprintf(`
+			WITH filtered AS (
+				SELECT o.*, p.name AS provider_name, (%s) AS sku_key
+				FROM offers o
+				JOIN providers p ON p.slug = o.provider_slug
+				WHERE %s
+			),
+			agg AS (
+				SELECT sku_key,
+				       count(*)::int AS sku_count,
+				       COALESCE(jsonb_agg(DISTINCT datacenter) FILTER (WHERE datacenter <> '' AND stock_status IN ('in_stock', 'low_stock')), '[]'::jsonb) AS sku_dcs,
+				       COALESCE(jsonb_agg(DISTINCT billing_cycle) FILTER (WHERE billing_cycle <> ''), '[]'::jsonb) AS sku_cycles
+				FROM filtered
+				GROUP BY sku_key
+			),
+			dedup AS (
+				SELECT DISTINCT ON (f.sku_key)
+				       f.id, f.provider_slug, f.provider_name, f.category, f.sub_category, f.offer_key, f.slug, f.title,
+				       f.region, f.datacenter, f.currency, f.price_amount, f.setup_fee,
+				       f.price_basis, f.billing_cycle, f.normalized_monthly_usd, f.unit_metric_usd,
+				       f.unit_metric_label, f.stock_status, f.is_ephemeral, f.is_active, f.source_url,
+				       (f.specs || jsonb_build_object('sku_count', a.sku_count, 'sku_dcs', a.sku_dcs, 'sku_cycles', a.sku_cycles)) AS specs,
+				       f.tags, f.first_seen_at, f.last_seen_at, f.last_in_stock_at, f.last_change_at
+				FROM filtered f
+				JOIN agg a ON a.sku_key = f.sku_key
+				ORDER BY f.sku_key,
+				         CASE WHEN f.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END,
+				         f.normalized_monthly_usd ASC NULLS LAST,
+				         f.price_amount ASC,
+				         f.id ASC
+			)
+			SELECT o.id, o.provider_slug, o.provider_name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+			       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+			       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+			       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+			       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+			FROM dedup o
+			ORDER BY %s
+			LIMIT $%d OFFSET $%d
+		`, skuExpr, whereSQL, orderSQL, idx, idx+1)
+	} else {
+		listSQL = fmt.Sprintf(`
+			SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+			       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
+			       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
+			       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
+			       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
+			FROM offers o
+			JOIN providers p ON p.slug = o.provider_slug
+			WHERE %s
+			ORDER BY %s
+			LIMIT $%d OFFSET $%d
+		`, whereSQL, orderSQL, idx, idx+1)
+	}
 	args = append(args, f.Limit, f.Offset)
 
 	rows, err := s.pool.Query(ctx, listSQL, args...)
@@ -838,7 +915,7 @@ func (s *Store) GetOfferByProviderSlug(ctx context.Context, providerSlug, offerS
 	return s.GetOfferByID(ctx, id)
 }
 
-func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int) ([]model.OfferHistory, error) {
+func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int, includeAuctions bool) ([]model.OfferHistory, error) {
 	if limit <= 0 || limit > 150 {
 		limit = 50
 	}
@@ -854,6 +931,9 @@ func (s *Store) GetRecentAlerts(ctx context.Context, category, provider, region 
 		where = append(where, fmt.Sprintf("h.provider_slug = $%d", idx))
 		args = append(args, provider)
 		idx++
+	} else if !includeAuctions {
+		// Exclude routine Dutch-auction price ticks from global alerts unless explicitly requested
+		where = append(where, "h.provider_slug <> 'hetzner_auction'")
 	}
 	if region != "" && region != "all" {
 		where = append(where, fmt.Sprintf("LOWER(o.region) = LOWER($%d)", idx))

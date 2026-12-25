@@ -103,21 +103,28 @@ export function formatCurrency(amount: number, currency: string): string {
   const prefix = sym[currency?.toUpperCase()] ?? `${currency} `;
   if (amount === 0) return `${prefix}0`;
   if (amount < 0.01) return `${prefix}${amount.toFixed(4)}`;
-  if (amount < 1) return `${prefix}${amount.toFixed(3)}`;
+  if (amount < 0.1) return `${prefix}${amount.toFixed(3)}`;
   return `${prefix}${amount.toFixed(2)}`;
 }
 
-export function formatCycle(basis: string, cycle: string): string {
-  if (basis === "per_1m_tokens") return "/1M out";
-  if (basis === "hour") return "/hr";
-  if (basis === "gb_month") return "/GB·mo";
-  if (basis === "year") return "/yr";
-  if (basis === "plan") return `/${cycle}`;
+export function formatCycle(basis: string, cycle: string, locale?: string): string {
+  const isZh = locale === "zh";
+  if (basis === "per_1m_tokens") return isZh ? "/百万输出" : "/1M out";
+  if (basis === "hour") return isZh ? "/时" : "/hr";
+  if (basis === "gb_month") return isZh ? "/GB·月" : "/GB·mo";
+  if (basis === "year") return isZh ? "/年" : "/yr";
+  if (basis === "plan") {
+    const clean = (cycle || "").trim();
+    if (!clean) return "";
+    if (isZh && /^\d+d$/i.test(clean)) return `/${clean.slice(0, -1)}天`;
+    if (isZh && /^(\d+)\s*days?$/i.test(clean)) return `/${clean.match(/\d+/)![0]}天`;
+    return `/${clean}`;
+  }
   switch (cycle) {
-    case "annual": return "/yr";
-    case "semiannual": return "/6mo";
-    case "quarterly": return "/3mo";
-    default: return "/mo";
+    case "annual": return isZh ? "/年" : "/yr";
+    case "semiannual": return isZh ? "/半年" : "/6mo";
+    case "quarterly": return isZh ? "/季" : "/3mo";
+    default: return isZh ? "/月" : "/mo";
   }
 }
 
@@ -127,9 +134,16 @@ export function summarizeSpecs(o: OfferDTO): string {
     const parts: string[] = [];
     if (s.vcpu) parts.push(`${s.vcpu} vCPU`);
     else if (s.cpu) parts.push(String(s.cpu).slice(0, 26));
-    if (s.ram_gb) parts.push(`${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB RAM`);
-    if (s.disk_summary) parts.push(String(s.disk_summary).slice(0, 30));
-    else if (s.disk_gb) parts.push(`${s.disk_gb} GB`);
+    if (s.ram_gb) {
+      const ram = `${Number(s.ram_gb) >= 1 ? Math.round(Number(s.ram_gb)) : Number(s.ram_gb).toFixed(1)} GB RAM`;
+      parts.push(s.ecc ? `${ram} ECC` : ram);
+    }
+    if (s.disk_summary) parts.push(String(s.disk_summary).slice(0, 48));
+    else if (s.disk_gb) parts.push(`${s.disk_gb} GB${s.has_nvme ? " NVMe" : ""}`);
+    if (typeof s.bandwidth_gb === "number" && s.bandwidth_gb > 0) {
+      parts.push(s.bandwidth_gb >= 1000 ? `${+(s.bandwidth_gb / 1000).toFixed(1)} TB` : `${Math.round(s.bandwidth_gb)} GB`);
+    }
+    if (s.route && s.route !== "Standard KVM") parts.push(String(s.route));
     return parts.join(" · ") || o.sub_category;
   }
   if (o.category === "ai") {

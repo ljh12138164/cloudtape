@@ -25,21 +25,37 @@ func (c *OpenRouterConnector) Fetch(ctx context.Context, src config.SourceConfig
 		return res, fmt.Errorf("openrouter HTTP %d", resp.StatusCode)
 	}
 
+	offers, err := parseOpenRouterJSON(src.Slug, resp.Body)
+	if err != nil {
+		return res, err
+	}
+	res.Offers = offers
+	return res, nil
+}
+
+func parseOpenRouterJSON(providerSlug string, body []byte) ([]model.RawOffer, error) {
 	var payload struct {
 		Data []struct {
 			ID            string `json:"id"`
 			Name          string `json:"name"`
 			ContextLength int    `json:"context_length"`
 			IsOpenWeight  bool   `json:"is_open_weight"`
-			Pricing       struct {
+			Architecture  struct {
+				Modality         string   `json:"modality"`
+				OutputModalities []string `json:"output_modalities"`
+			} `json:"architecture"`
+			Pricing struct {
 				Prompt         string `json:"prompt"`
 				Completion     string `json:"completion"`
 				InputCacheRead string `json:"input_cache_read"`
+				Request        string `json:"request"`
+				Image          string `json:"image"`
+				Audio          string `json:"audio"`
 			} `json:"pricing"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(resp.Body, &payload); err != nil {
-		return res, fmt.Errorf("parse openrouter json: %w", err)
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("parse openrouter json: %w", err)
 	}
 
 	offers := make([]model.RawOffer, 0, len(payload.Data))
@@ -47,22 +63,42 @@ func (c *OpenRouterConnector) Fetch(ctx context.Context, src config.SourceConfig
 		inPer1M := parseFloatAny(m.Pricing.Prompt) * 1_000_000
 		outPer1M := parseFloatAny(m.Pricing.Completion) * 1_000_000
 		cachePer1M := parseFloatAny(m.Pricing.InputCacheRead) * 1_000_000
+		reqPrice := parseFloatAny(m.Pricing.Request)
+		imgPrice := parseFloatAny(m.Pricing.Image)
+		audPrice := parseFloatAny(m.Pricing.Audio)
 		if inPer1M < 0 || outPer1M < 0 {
 			continue
 		}
-		// Blended reference for sorting: 1M output + 1M input weighted 3:1 or direct output $/1M
+		// Skip non-text-output models (pure image/audio generators)
+		if len(m.Architecture.OutputModalities) > 0 {
+			hasTextOut := false
+			for _, om := range m.Architecture.OutputModalities {
+				if strings.EqualFold(om, "text") {
+					hasTextOut = true
+					break
+				}
+			}
+			if !hasTextOut {
+				continue
+			}
+		}
+		// Skip per-request / per-song / per-image paid models (e.g. Google Lyria) whose token prices are 0
+		if inPer1M == 0 && outPer1M == 0 && (reqPrice > 0 || imgPrice > 0 || audPrice > 0) {
+			continue
+		}
 		blended := (inPer1M*3.0 + outPer1M) / 4.0
+		isFree := inPer1M == 0 && outPer1M == 0
 
 		tags := []string{"llm-api", "openrouter"}
 		if m.IsOpenWeight {
 			tags = append(tags, "open-weight")
 		}
-		if inPer1M == 0 && outPer1M == 0 {
+		if isFree {
 			tags = append(tags, "free")
 		}
 
 		offers = append(offers, model.RawOffer{
-			ProviderSlug:         src.Slug,
+			ProviderSlug:         providerSlug,
 			Category:             model.CategoryAI,
 			SubCategory:          "llm-api",
 			OfferKey:             "or:" + m.ID,
@@ -81,19 +117,19 @@ func (c *OpenRouterConnector) Fetch(ctx context.Context, src config.SourceConfig
 			IsEphemeral:          false,
 			SourceURL:            "https://openrouter.ai/" + m.ID,
 			Specs: map[string]any{
-				"model_id":        m.ID,
-				"context_length":  m.ContextLength,
-				"input_per_1m":    inPer1M,
-				"output_per_1m":   outPer1M,
-				"cache_read_1m":   cachePer1M,
-				"is_open_weight":  m.IsOpenWeight,
-				"blended_per_1m":  blended,
+				"model_id":       m.ID,
+				"context_length": m.ContextLength,
+				"input_per_1m":   inPer1M,
+				"output_per_1m":  outPer1M,
+				"cache_read_1m":  cachePer1M,
+				"is_open_weight": m.IsOpenWeight,
+				"is_free":        isFree,
+				"blended_per_1m": blended,
 			},
 			Tags: tags,
 		})
 	}
-	res.Offers = offers
-	return res, nil
+	return offers, nil
 }
 
 // ==================== 2. DeepInfra Models API ====================
@@ -186,19 +222,28 @@ func (c *ShadeformConnector) Fetch(ctx context.Context, src config.SourceConfig)
 		return res, fmt.Errorf("shadeform HTTP %d", resp.StatusCode)
 	}
 
+	offers, err := parseShadeformJSON(src.Slug, resp.Body)
+	if err != nil {
+		return res, err
+	}
+	res.Offers = offers
+	return res, nil
+}
+
+func parseShadeformJSON(providerSlug string, body []byte) ([]model.RawOffer, error) {
 	var payload struct {
 		InstanceTypes []struct {
 			Cloud             string `json:"cloud"`
 			ShadeInstanceType string `json:"shade_instance_type"`
 			HourlyPriceCents  int    `json:"hourly_price"`
 			Configuration     struct {
-				MemoryInGB    int    `json:"memory_in_gb"`
-				StorageInGB   int    `json:"storage_in_gb"`
-				VCPUs         int    `json:"vcpus"`
-				NumGPUs       int    `json:"num_gpus"`
-				GPUType       string `json:"gpu_type"`
-				VRAMPerGPU    int    `json:"vram_per_gpu_in_gb"`
-				Interconnect  string `json:"interconnect"`
+				MemoryInGB   int    `json:"memory_in_gb"`
+				StorageInGB  int    `json:"storage_in_gb"`
+				VCPUs        int    `json:"vcpus"`
+				NumGPUs      int    `json:"num_gpus"`
+				GPUType      string `json:"gpu_type"`
+				VRAMPerGPU   int    `json:"vram_per_gpu_in_gb"`
+				Interconnect string `json:"interconnect"`
 			} `json:"configuration"`
 			Availability []struct {
 				Region      string `json:"region"`
@@ -207,13 +252,17 @@ func (c *ShadeformConnector) Fetch(ctx context.Context, src config.SourceConfig)
 			} `json:"availability"`
 		} `json:"instance_types"`
 	}
-	if err := json.Unmarshal(resp.Body, &payload); err != nil {
-		return res, fmt.Errorf("parse shadeform json: %w", err)
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("parse shadeform json: %w", err)
 	}
 
 	offers := make([]model.RawOffer, 0, len(payload.InstanceTypes))
 	for _, it := range payload.InstanceTypes {
 		if it.HourlyPriceCents <= 0 {
+			continue
+		}
+		// Skip CPU-only instances returned by Shadeform so GPU listings stay pure
+		if it.Configuration.NumGPUs <= 0 || it.Configuration.VRAMPerGPU <= 0 || strings.EqualFold(strings.TrimSpace(it.Configuration.GPUType), "CPU") {
 			continue
 		}
 		hourlyUSD := float64(it.HourlyPriceCents) / 100.0
@@ -236,8 +285,25 @@ func (c *ShadeformConnector) Fetch(ctx context.Context, src config.SourceConfig)
 		perGPU := hourlyUSD / float64(numGPUs)
 		dcSummary := fmt.Sprintf("%d/%d regions", len(availRegions), len(it.Availability))
 
+		shadeSpecs := map[string]any{
+			"cloud":         it.Cloud,
+			"gpu_type":      it.Configuration.GPUType,
+			"num_gpus":      numGPUs,
+			"vram_gb":       it.Configuration.VRAMPerGPU * numGPUs,
+			"vcpu":          it.Configuration.VCPUs,
+			"ram_gb":        it.Configuration.MemoryInGB,
+			"disk_gb":       it.Configuration.StorageInGB,
+			"interconnect":  it.Configuration.Interconnect,
+			"avail_regions": availRegions,
+		}
+		shadeTags := []string{"gpu", it.Cloud, strings.ToLower(it.Configuration.GPUType)}
+		if strings.EqualFold(it.Cloud, "runpod") {
+			shadeSpecs["direct_source"] = "runpod"
+			shadeTags = append(shadeTags, "overlap-direct")
+		}
+
 		offers = append(offers, model.RawOffer{
-			ProviderSlug:         src.Slug,
+			ProviderSlug:         providerSlug,
 			Category:             model.CategoryAI,
 			SubCategory:          "gpu-cloud",
 			OfferKey:             fmt.Sprintf("%s:%s", it.Cloud, it.ShadeInstanceType),
@@ -255,22 +321,11 @@ func (c *ShadeformConnector) Fetch(ctx context.Context, src config.SourceConfig)
 			StockStatus:          stock,
 			IsEphemeral:          false,
 			SourceURL:            "https://www.shadeform.ai/",
-			Specs: map[string]any{
-				"cloud":          it.Cloud,
-				"gpu_type":       it.Configuration.GPUType,
-				"num_gpus":       numGPUs,
-				"vram_gb":        it.Configuration.VRAMPerGPU * numGPUs,
-				"vcpu":           it.Configuration.VCPUs,
-				"ram_gb":         it.Configuration.MemoryInGB,
-				"disk_gb":        it.Configuration.StorageInGB,
-				"interconnect":   it.Configuration.Interconnect,
-				"avail_regions":  availRegions,
-			},
-			Tags: []string{"gpu", it.Cloud, strings.ToLower(it.Configuration.GPUType)},
+			Specs:                shadeSpecs,
+			Tags:                 shadeTags,
 		})
 	}
-	res.Offers = offers
-	return res, nil
+	return offers, nil
 }
 
 // ==================== 4. RunPod GraphQL GPU Catalog ====================
