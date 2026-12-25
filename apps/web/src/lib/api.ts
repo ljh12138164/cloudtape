@@ -107,24 +107,33 @@ export function formatCurrency(amount: number, currency: string): string {
   return `${prefix}${amount.toFixed(2)}`;
 }
 
+const CYCLE_LABELS: Record<string, { mo: string; yr: string; half: string; qtr: string; hr: string; tok: string; gbMo: string; day: string }> = {
+  zh: { mo: "/月", yr: "/年", half: "/半年", qtr: "/季", hr: "/时", tok: "/百万输出", gbMo: "/GB·月", day: "天" },
+  en: { mo: "/mo", yr: "/yr", half: "/6mo", qtr: "/3mo", hr: "/hr", tok: "/1M out", gbMo: "/GB·mo", day: "d" },
+  ja: { mo: "/月", yr: "/年", half: "/半年", qtr: "/3ヶ月", hr: "/時", tok: "/1M出力", gbMo: "/GB·月", day: "日" },
+  ko: { mo: "/월", yr: "/년", half: "/6개월", qtr: "/3개월", hr: "/시간", tok: "/1M 출력", gbMo: "/GB·월", day: "일" },
+  es: { mo: "/mes", yr: "/año", half: "/6m", qtr: "/3m", hr: "/h", tok: "/1M sal.", gbMo: "/GB·mes", day: "d" },
+  de: { mo: "/Mon.", yr: "/Jahr", half: "/6M.", qtr: "/3M.", hr: "/Std.", tok: "/1M Out", gbMo: "/GB·Mon.", day: "T." },
+};
+
 export function formatCycle(basis: string, cycle: string, locale?: string): string {
-  const isZh = locale === "zh";
-  if (basis === "per_1m_tokens") return isZh ? "/百万输出" : "/1M out";
-  if (basis === "hour") return isZh ? "/时" : "/hr";
-  if (basis === "gb_month") return isZh ? "/GB·月" : "/GB·mo";
-  if (basis === "year") return isZh ? "/年" : "/yr";
+  const l = CYCLE_LABELS[locale || "en"] || CYCLE_LABELS.en!;
+  if (basis === "per_1m_tokens") return l.tok;
+  if (basis === "hour") return l.hr;
+  if (basis === "gb_month") return l.gbMo;
+  if (basis === "year") return l.yr;
   if (basis === "plan") {
     const clean = (cycle || "").trim();
     if (!clean) return "";
-    if (isZh && /^\d+d$/i.test(clean)) return `/${clean.slice(0, -1)}天`;
-    if (isZh && /^(\d+)\s*days?$/i.test(clean)) return `/${clean.match(/\d+/)![0]}天`;
+    const m = clean.match(/^(\d+)\s*(?:d|days?)$/i);
+    if (m) return `/${m[1]}${l.day}`;
     return `/${clean}`;
   }
   switch (cycle) {
-    case "annual": return isZh ? "/年" : "/yr";
-    case "semiannual": return isZh ? "/半年" : "/6mo";
-    case "quarterly": return isZh ? "/季" : "/3mo";
-    default: return isZh ? "/月" : "/mo";
+    case "annual": return l.yr;
+    case "semiannual": return l.half;
+    case "quarterly": return l.qtr;
+    default: return l.mo;
   }
 }
 

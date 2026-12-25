@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ExternalLink, Plus, RotateCcw, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type MetaDTO, type OfferDTO } from "@/lib/api";
 import {
@@ -39,207 +40,9 @@ interface OfferDetailPayload {
 
 const CNY_STORAGE_KEY = "cloudtape-cny";
 
-function getMarketStrings(isZh: boolean) {
-  return isZh
-    ? {
-        tabs: {
-          vps: "VPS / 独服",
-          llm: "大模型 API",
-          gpu: "云 GPU",
-          esim: "全球 eSIM",
-          domains: "域名 / 云存储",
-        },
-        vpsType: "机器类型",
-        vpsTypes: { all: "全部", vps_only: "云 VPS", dedicated: "物理独服" },
-        minCpu: "最低 vCPU",
-        minRam: "最低内存",
-        billingCycle: "付款周期",
-        cycles: { all: "不限", monthly: "月付", quarterly: "季付", semiannual: "半年付", annual: "年付" },
-        groupSku: "按机型折叠机房",
-        excludeIpv6: "排除纯 IPv6",
-        ipv6Badge: "仅 IPv6",
-        cycleLock: { annual: "年付锁定", semiannual: "半年付", quarterly: "季付起" } as Record<string, string>,
-        freeOnly: "只看免费模型",
-        hideFree: "隐藏免费限速",
-        runpodOverlap: "含 RunPod 聚合",
-        b2bBadge: "B2B 批发价",
-        b2cBadge: "C 端零售",
-        esimNotice: "eSIM Access 为经销商批发参考价，已自动过滤 <1GB 微流量包",
-        cfDnsHint: "需用 CF DNS",
-        moreDcs: "机房",
-        minVram: "最低显存",
-        minData: "最低流量",
-        minDays: "最少天数",
-        cloudSub: "子分类",
-        cloudSubs: { domain: "域名比价", infra: "云存储 / 数据库" },
-        any: "不限",
-        cnyBtn: "参考人民币 ¥",
-        cnyHint: "原币 + 参考 ¥",
-        setupFirstYr: "含安装费首年均",
-        quickLabel: "快捷筛选",
-        searchPh: {
-          vps: "搜套餐、商家、机房（如 DC6 / 东京 / 搬瓦工）...",
-          llm: "搜模型名（DeepSeek / Claude / GPT / Qwen）...",
-          gpu: "搜显卡型号（4090 / H100 / A100 / L40S）...",
-          esim: "搜国家或地区（Japan / Singapore / Europe）...",
-          domains: "搜后缀或服务（.com / .ai / .dev / R2）...",
-        },
-        maxLbl: {
-          vps: "月预算上限 (USD)",
-          llm: "每百万 Token 上限 ($)",
-          gpu: "时租上限 ($/hr)",
-          esim: "套餐总价上限 (USD)",
-          domains: "年费上限 (USD)",
-        },
-        cols: {
-          vcpu: "vCPU",
-          ram: "内存",
-          disk: "硬盘",
-          ctx: "上下文",
-          in1m: "输入 $/1M",
-          out1m: "输出 $/1M",
-          extra: "缓存 / 量化",
-          vram: "显存",
-          hostSpec: "CPU / 内存",
-          nodes: "可用节点",
-          hourly: "时租",
-          data: "流量",
-          days: "天数",
-          perGb: "每 GB 价",
-          ipSms: "IP / 短信",
-          totalPrice: "总价",
-          reg: "首年注册",
-          renew: "次年续费",
-          transfer: "转入",
-          tco3: "3 年总价",
-          engine: "类型 / 引擎",
-          freeTier: "免费额度 / 说明",
-        },
-        sorts: {
-          price_asc: "价格从低到高",
-          price_desc: "价格从高到低",
-          unit_asc: "性价比单价优先",
-          ram_desc: "内存从大到小",
-          vram_desc: "显存从大到小",
-          output_asc: "输出单价从低到高",
-          input_asc: "输入单价从低到高",
-          ctx_desc: "上下文从长到短",
-          renewal_asc: "续费价从低到高",
-          tco3_asc: "3 年总价从低到高",
-          updated_desc: "最近更新",
-        },
-        freeBadge: "免费",
-        daysUnit: "天",
-        perMo: "/月",
-        perHr: "/时",
-        perYr: "/年",
-      }
-    : {
-        tabs: {
-          vps: "VPS & Dedicated",
-          llm: "LLM APIs",
-          gpu: "Cloud GPUs",
-          esim: "Travel eSIM",
-          domains: "Domains & Cloud",
-        },
-        vpsType: "Server Type",
-        vpsTypes: { all: "All", vps_only: "Cloud VPS", dedicated: "Dedicated" },
-        minCpu: "Min vCPU",
-        minRam: "Min RAM",
-        billingCycle: "Billing Cycle",
-        cycles: { all: "Any", monthly: "Monthly", quarterly: "Quarterly", semiannual: "6-Month", annual: "Annual" },
-        groupSku: "Group by SKU",
-        excludeIpv6: "Exclude IPv6-only",
-        ipv6Badge: "IPv6-only",
-        cycleLock: { annual: "Annual lock", semiannual: "6-mo term", quarterly: "Quarterly" } as Record<string, string>,
-        freeOnly: "Free models only",
-        hideFree: "Hide free tier",
-        runpodOverlap: "Via RunPod",
-        b2bBadge: "B2B Wholesale",
-        b2cBadge: "B2C Retail",
-        esimNotice: "eSIM Access shows reseller wholesale rates; <1GB micro-packs filtered out.",
-        cfDnsHint: "Requires CF DNS",
-        moreDcs: "DCs",
-        minVram: "Min VRAM",
-        minData: "Min Data",
-        minDays: "Min Validity",
-        cloudSub: "Sub-Market",
-        cloudSubs: { domain: "Domains", infra: "Storage & DB" },
-        any: "Any",
-        cnyBtn: "Approx. ¥ CNY",
-        cnyHint: "Native + ¥ CNY",
-        setupFirstYr: "1st-yr avg w/ setup",
-        quickLabel: "Quick pick",
-        searchPh: {
-          vps: "Plan, provider, DC (DC6, Tokyo, Hetzner)...",
-          llm: "Model (DeepSeek, Claude, GPT, Qwen)...",
-          gpu: "GPU model (4090, H100, A100, L40S)...",
-          esim: "Destination (Japan, Singapore, Europe)...",
-          domains: "TLD or service (.com, .ai, .dev, R2)...",
-        },
-        maxLbl: {
-          vps: "Max Monthly (USD)",
-          llm: "Max $/1M Tokens",
-          gpu: "Max Hourly ($/hr)",
-          esim: "Max Plan Price (USD)",
-          domains: "Max Annual (USD)",
-        },
-        cols: {
-          vcpu: "vCPU",
-          ram: "RAM",
-          disk: "Storage",
-          ctx: "Context",
-          in1m: "Input /1M",
-          out1m: "Output /1M",
-          extra: "Cache / Quant",
-          vram: "VRAM",
-          hostSpec: "CPU / RAM",
-          nodes: "Availability",
-          hourly: "Hourly",
-          data: "Data",
-          days: "Days",
-          perGb: "$/GB",
-          ipSms: "IP / SMS",
-          totalPrice: "Total",
-          reg: "Register",
-          renew: "Renew /yr",
-          transfer: "Transfer",
-          tco3: "3-Yr Total",
-          engine: "Type / Engine",
-          freeTier: "Free Tier / Notes",
-        },
-        sorts: {
-          price_asc: "Price: Low to High",
-          price_desc: "Price: High to Low",
-          unit_asc: "Best Unit Value",
-          ram_desc: "Most RAM First",
-          vram_desc: "Most VRAM First",
-          output_asc: "Output $/1M: Low",
-          input_asc: "Input $/1M: Low",
-          ctx_desc: "Largest Context",
-          renewal_asc: "Lowest Renewal",
-          tco3_asc: "Lowest 3-Yr Total",
-          updated_desc: "Recently Updated",
-        },
-        freeBadge: "FREE",
-        daysUnit: "d",
-        perMo: "/mo",
-        perHr: "/hr",
-        perYr: "/yr",
-      };
-}
-
 const LLM_PRESETS = ["DeepSeek", "Claude", "GPT", "Gemini", "Qwen", "Llama"];
 const GPU_PRESETS = ["4090", "L40S", "A100", "H100", "H200"];
-const ESIM_PRESETS = [
-  { q: "Japan", zh: "日本", en: "Japan" },
-  { q: "Singapore", zh: "新加坡", en: "Singapore" },
-  { q: "Hong Kong", zh: "香港", en: "Hong Kong" },
-  { q: "United States", zh: "美国", en: "US" },
-  { q: "Europe", zh: "欧洲", en: "Europe" },
-  { q: "Korea", zh: "韩国", en: "Korea" },
-  { q: "Thailand", zh: "泰国", en: "Thailand" },
-];
+const ESIM_PRESETS = ["Japan", "Singapore", "Hong Kong", "United States", "Europe", "Korea", "Thailand"];
 const DOMAIN_PRESETS = [".com", ".net", ".org", ".dev", ".ai", ".io", ".xyz"];
 
 function marketToCategory(m: MarketKey): "vps" | "ai" | "esim" | "cloud" {
@@ -265,7 +68,7 @@ export function RadarWorkspace({
   providers,
 }: RadarWorkspaceProps) {
   const isZh = locale === "zh";
-  const mStr = useMemo(() => getMarketStrings(isZh), [isZh]);
+  const mStr = MARKET_STRINGS[locale];
 
   const [meta, setMeta] = useState<MetaDTO>(initialMeta);
   const [metaLoaded, setMetaLoaded] = useState<boolean>(initialMeta.total_offers > 0);
@@ -658,7 +461,7 @@ export function RadarWorkspace({
           title={!compareIds.has(o.id) && compareIds.size >= MAX_COMPARE_ITEMS ? t.compare.maxTip : t.compare.addBtn}
           onClick={(e) => {
             e.stopPropagation();
-            toggleCompareOffer(o);
+            toggleCompareOffer(o, locale);
           }}
         >
           {compareIds.has(o.id) ? <Check size={11.5} aria-hidden="true" /> : <Plus size={11.5} aria-hidden="true" />}
@@ -1130,14 +933,14 @@ export function RadarWorkspace({
                 <button type="button" className={queryInput === "" ? "chip-btn active" : "chip-btn"} onClick={() => { setQueryInput(""); setDebouncedQuery(""); }}>
                   {t.filters.all}
                 </button>
-                {ESIM_PRESETS.map((ep) => (
+                {ESIM_PRESETS.map((q) => (
                   <button
-                    key={ep.q}
+                    key={q}
                     type="button"
-                    className={queryInput.toLowerCase() === ep.q.toLowerCase() ? "chip-btn active" : "chip-btn"}
-                    onClick={() => { setQueryInput(ep.q); setDebouncedQuery(ep.q); }}
+                    className={queryInput.toLowerCase() === q.toLowerCase() ? "chip-btn active" : "chip-btn"}
+                    onClick={() => { setQueryInput(q); setDebouncedQuery(q); }}
                   >
-                    {isZh ? ep.zh : ep.en}
+                    {mStr.esimCountries[q] || q}
                   </button>
                 ))}
               </div>

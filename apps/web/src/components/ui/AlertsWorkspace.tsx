@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Rss } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { CANONICAL_REGIONS, DEFAULT_LOCALE, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency } from "@/lib/api";
 import { TableSkeletonRows } from "./SkeletonRows";
@@ -37,7 +38,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
   const [loading, setLoading] = useState<boolean>(initialEvents.length === 0);
   const [origin, setOrigin] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
-  const isZh = locale === "zh";
+  const mStr = MARKET_STRINGS[locale];
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -174,7 +175,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
               aria-pressed={includeAuctions}
               onClick={() => setIncludeAuctions((v) => !v)}
             >
-              {isZh ? "含拍卖机例行降价" : "Include auction ticks"}
+              {mStr.includeAuctions}
             </button>
             <div style={{ width: "145px" }}>
               <UiSelect

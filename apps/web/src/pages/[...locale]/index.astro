@@ -2,6 +2,7 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { HomeShowcase } from "@/components/ui/HomeShowcase";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import {
   CANONICAL_REGIONS,
   localeStaticPaths,
@@ -58,29 +59,18 @@ for (const c of meta.categories || []) {
 const totalProviders = (meta.categories || []).reduce((acc, c) => acc + (c.providers || 0), 0) || 16;
 const liveAuctions = auctionsRes.items || [];
 const recentAlerts = alertsRes.items || [];
-const isZh = locale === "zh";
+const mStr = MARKET_STRINGS[locale];
 const radarPath = localizePath("/radar", locale);
-const quickPresets = isZh
-  ? [
-      { label: "月付 $5 VPS", href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
-      { label: "日本节点", href: `${radarPath}?market=vps&region=jp` },
-      { label: "搬瓦工现货", href: `${radarPath}?market=vps&provider=bandwagonhost` },
-      { label: "Hetzner 拍卖机", href: localizePath("/auctions", locale) },
-      { label: "DeepSeek API", href: `${radarPath}?market=llm&q=DeepSeek` },
-      { label: "RTX 4090 GPU", href: `${radarPath}?market=gpu&q=4090` },
-      { label: "日本 eSIM", href: `${radarPath}?market=esim&q=Japan` },
-      { label: ".com 续费比价", href: `${radarPath}?market=domains&q=.com` },
-    ]
-  : [
-      { label: "$5/mo VPS", href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
-      { label: "Japan VPS", href: `${radarPath}?market=vps&region=jp` },
-      { label: "BandwagonHost", href: `${radarPath}?market=vps&provider=bandwagonhost` },
-      { label: "Hetzner Auctions", href: localizePath("/auctions", locale) },
-      { label: "DeepSeek API", href: `${radarPath}?market=llm&q=DeepSeek` },
-      { label: "RTX 4090 GPU", href: `${radarPath}?market=gpu&q=4090` },
-      { label: "Japan eSIM", href: `${radarPath}?market=esim&q=Japan` },
-      { label: ".com Renewals", href: `${radarPath}?market=domains&q=.com` },
-    ];
+const quickPresets = [
+  { label: mStr.homePresets.vps5, href: `${radarPath}?market=vps&max_usd=5.5&no_ipv6=1` },
+  { label: mStr.homePresets.jpVps, href: `${radarPath}?market=vps&region=jp` },
+  { label: mStr.homePresets.bwh, href: `${radarPath}?market=vps&provider=bandwagonhost` },
+  { label: mStr.homePresets.auctions, href: localizePath("/auctions", locale) },
+  { label: mStr.homePresets.deepseek, href: `${radarPath}?market=llm&q=DeepSeek` },
+  { label: mStr.homePresets.rtx4090, href: `${radarPath}?market=gpu&q=4090` },
+  { label: mStr.homePresets.jpEsim, href: `${radarPath}?market=esim&q=Japan` },
+  { label: mStr.homePresets.comRenew, href: `${radarPath}?market=domains&q=.com` },
+];
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const homeUrl = `${siteOrigin}${localizePath("/", locale)}`;
@@ -166,7 +156,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
             class="text-input"
             type="search"
             name="q"
-            placeholder={isZh ? "输入机房、机型、模型名、国家或 .com 立即比价..." : "Search VPS, GPU, LLM model, country eSIM, or .com..."}
+            placeholder={mStr.homeSearchPh}
             aria-label={t.filters.search}
           />
           <button class="btn-primary" type="submit" style="white-space:nowrap;">
@@ -323,9 +313,9 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
                   <span class="plan-sub mono">{o.datacenter} · {s.ram_gb} GB RAM · {s.disk_summary}</span>
                 </div>
                 <div style="text-align:right;flex-shrink:0;">
-                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{isZh ? "/月" : "/mo"}</span>
+                  <span class="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perMo}</span>
                   <span class="price-sub" style="color:var(--stock-warn);">
-                    {s.fixed_price ? t.pages.fixedPrice : `${t.pages.nextDrop} ${mins >= 60 ? (isZh ? `${Math.floor(mins / 60)}小时${mins % 60}分` : `${Math.floor(mins / 60)}h ${mins % 60}m`) : (isZh ? `${mins}分钟` : `${mins}m`)}`}
+                    {s.fixed_price ? t.pages.fixedPrice : `${t.pages.nextDrop} ${mins >= 60 ? `${Math.floor(mins / 60)}${mStr.hrUnit} ${mins % 60}${mStr.minUnit}` : `${mins}${mStr.minUnit}`}`}
                   </span>
                 </div>
               </a>
@@ -406,7 +396,7 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
     </div>
   </section>
 
-  <script is:inline define:vars={{ evMap, matrixProvidersLabel: t.home.matrixProviders, inStockLabel: t.kpi.inStock, fixedPriceLabel: t.pages.fixedPrice, nextDropLabel: t.pages.nextDrop, noHistoryLabel: t.drawer.noHistory, alertsHref: localizePath("/alerts", locale), connectRssLabel: t.home.recentAlertsAll, isZh }}>
+  <script is:inline define:vars={{ evMap, matrixProvidersLabel: t.home.matrixProviders, inStockLabel: t.kpi.inStock, fixedPriceLabel: t.pages.fixedPrice, nextDropLabel: t.pages.nextDrop, noHistoryLabel: t.drawer.noHistory, alertsHref: localizePath("/alerts", locale), connectRssLabel: t.home.recentAlertsAll, perMo: mStr.perMo, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
@@ -451,14 +441,14 @@ const marketCards: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string;
             const mins = Math.max(1, Math.round(secs / 60));
             const drop = s.fixed_price
               ? fixedPriceLabel
-              : `${nextDropLabel} ${mins >= 60 ? (isZh ? `${Math.floor(mins / 60)}小时${mins % 60}分` : `${Math.floor(mins / 60)}h ${mins % 60}m`) : (isZh ? `${mins}分钟` : `${mins}m`)}`;
+              : `${nextDropLabel} ${mins >= 60 ? `${Math.floor(mins / 60)}${hrUnit} ${mins % 60}${minUnit}` : `${mins}${minUnit}`}`;
             return `<a class="showcase-row" href="${esc(o.source_url)}" target="_blank" rel="noopener">
               <div style="min-width:0;">
                 <span class="plan-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.title)}</span>
                 <span class="plan-sub mono">${esc(o.datacenter || "")} · ${esc(s.ram_gb || "")} GB RAM · ${esc(s.disk_summary || "")}</span>
               </div>
               <div style="text-align:right;flex-shrink:0;">
-                <span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${isZh ? "/月" : "/mo"}</span>
+                <span class="price-main">${esc(fmtCur(o.price_amount, o.currency))}${esc(perMo)}</span>
                 <span class="price-sub" style="color:var(--stock-warn);">${esc(drop)}</span>
               </div>
             </a>`;

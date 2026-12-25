@@ -36,7 +36,7 @@ export function writeCompareList(next: CompareEntry[]): void {
   window.dispatchEvent(new CustomEvent(COMPARE_EVENT, { detail: trimmed }));
 }
 
-export function toggleCompareOffer(o: OfferDTO): CompareEntry[] {
+export function toggleCompareOffer(o: OfferDTO, locale?: string): CompareEntry[] {
   const curr = readCompareList();
   const exists = curr.some((x) => x.id === o.id);
   const next = exists
@@ -50,7 +50,7 @@ export function toggleCompareOffer(o: OfferDTO): CompareEntry[] {
           title: o.title,
           provider_name: o.provider_name,
           category: o.category,
-          priceLabel: `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle)}`,
+          priceLabel: `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`,
         },
       ];
   writeCompareList(next);
@@ -76,6 +76,7 @@ export function formatOffersMarkdownTable(
   offers: OfferDTO[],
   headers: { plan: string; provider: string; region: string; specs: string; stock: string; price: string },
   sourceUrl: string,
+  locale?: string,
 ): string {
   const lines = [
     `## ${title}`,
@@ -83,7 +84,7 @@ export function formatOffersMarkdownTable(
     `| ${headers.plan} | ${headers.provider} | ${headers.region} | ${headers.specs} | ${headers.stock} | ${headers.price} |`,
     "| --- | --- | --- | --- | --- | --- |",
     ...offers.map((o) => {
-      const price = `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle)}`;
+      const price = `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`;
       return `| [${escapeMdCell(o.title)}](${o.source_url}) | ${escapeMdCell(o.provider_name)} | ${escapeMdCell(o.datacenter || o.region.toUpperCase())} | ${escapeMdCell(summarizeSpecs(o))} | ${escapeMdCell(o.stock_status)} | ${escapeMdCell(price)} |`;
     }),
     "",

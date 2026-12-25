@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, ExternalLink, Link2, Plus, Scale, Search, X } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
 import {
@@ -29,14 +30,14 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
   const [presetLoading, setPresetLoading] = useState<string>("");
   const [mdCopied, setMdCopied] = useState<boolean>(false);
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
-  const isZh = locale === "zh";
+  const mStr = MARKET_STRINGS[locale];
 
   const presets = useMemo(
     () => [
       {
         key: "vps-5",
-        title: isZh ? "入门 $5 VPS：Vultr vs Linode" : "Entry $5 VPS: Vultr vs Linode",
-        desc: isZh ? "同价位 1核 1GB 云主机（含公网 IPv4）配置与月流量对比" : "1 vCPU 1GB IPv4 cloud plans compared side by side",
+        title: mStr.comparePresets.vps5Title,
+        desc: mStr.comparePresets.vps5Desc,
         queries: [
           "/api/v1/offers?category=vps&provider=vultr&exclude_ipv6=1&stock=in_stock&min_ram_gb=1&sort=price_asc&limit=1",
           "/api/v1/offers?category=vps&provider=linode&stock=in_stock&min_ram_gb=1&sort=price_asc&limit=1",
@@ -44,8 +45,8 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       },
       {
         key: "vps-jp",
-        title: isZh ? "日本节点比价：搬瓦工 vs Vultr vs Linode" : "Japan VPS: BWH vs Vultr vs Linode",
-        desc: isZh ? "亚太低延迟机房现货并排对比周期、线路与月均价" : "Compare in-stock Tokyo / Osaka nodes across 3 providers",
+        title: mStr.comparePresets.jpTitle,
+        desc: mStr.comparePresets.jpDesc,
         queries: [
           "/api/v1/offers?category=vps&provider=bandwagonhost&region=jp&stock=in_stock&sort=price_asc&limit=1",
           "/api/v1/offers?category=vps&provider=vultr&region=jp&exclude_ipv6=1&stock=in_stock&sort=price_asc&limit=1",
@@ -54,8 +55,8 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       },
       {
         key: "llm-deepseek",
-        title: isZh ? "DeepSeek 大模型：OpenRouter vs DeepInfra" : "DeepSeek API: OpenRouter vs DeepInfra",
-        desc: isZh ? "同款开源模型跨推理渠道对比百万 Token 输入/输出价" : "Same open-weight family compared per 1M input/output tokens",
+        title: mStr.comparePresets.llmTitle,
+        desc: mStr.comparePresets.llmDesc,
         queries: [
           "/api/v1/offers?category=ai&sub_category=llm-api&provider=openrouter&q=DeepSeek&hide_free=1&sort=output_asc&limit=1",
           "/api/v1/offers?category=ai&sub_category=llm-api&provider=deepinfra&q=DeepSeek&sort=output_asc&limit=1",
@@ -63,15 +64,15 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       },
       {
         key: "domain-com",
-        title: isZh ? ".com 域名续费：Cloudflare vs Porkbun" : ".com Renewals: Cloudflare vs Porkbun",
-        desc: isZh ? "首年注册、次年续费、转入价与 3 年总成本透明对比" : "First-year registration, renewal, transfer & 3-year total",
+        title: mStr.comparePresets.comTitle,
+        desc: mStr.comparePresets.comDesc,
         queries: [
           "/api/v1/offers?category=cloud&sub_category=domain&provider=cloudflare_registrar&q=.com&sort=renewal_asc&limit=1",
           "/api/v1/offers?category=cloud&sub_category=domain&provider=porkbun&q=.com&sort=renewal_asc&limit=1",
         ],
       },
     ],
-    [isZh],
+    [mStr],
   );
 
   const loadPreset = async (key: string, queries: string[]) => {
@@ -254,7 +255,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
 
   const handleAddOffer = (o: OfferDTO) => {
     if (offers.some((x) => x.id === o.id) || offers.length >= MAX_COMPARE_ITEMS) return;
-    toggleCompareOffer(o);
+    toggleCompareOffer(o, locale);
     setSearchQ("");
     setSuggestions([]);
     void loadByIds([...offers.map((x) => x.id), o.id], true);

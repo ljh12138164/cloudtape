@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { ALL_PROVIDER_SLUGS, localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
 import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
@@ -30,16 +31,16 @@ const providers = liveProviders.length > 0
         notes: "",
       };
     });
-const isZh = locale === "zh";
+const syncCopy = MARKET_STRINGS[locale].sync;
 function formatSyncTime(iso?: string): string {
-  if (!iso) return isZh ? "等待同步" : "Pending";
+  if (!iso) return syncCopy.pending;
   const ts = Date.parse(iso);
-  if (Number.isNaN(ts)) return isZh ? "等待同步" : "Pending";
+  if (Number.isNaN(ts)) return syncCopy.pending;
   const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
-  if (diffMin < 1) return isZh ? "刚刚同步" : "Just now";
-  if (diffMin < 60) return isZh ? `${diffMin} 分钟前` : `${diffMin}m ago`;
+  if (diffMin < 1) return syncCopy.justNow;
+  if (diffMin < 60) return syncCopy.minAgo.replace("{n}", String(diffMin));
   const hrs = Math.round(diffMin / 60);
-  return isZh ? `${hrs} 小时前` : `${hrs}h ago`;
+  return syncCopy.hrAgo.replace("{n}", String(hrs));
 }
 function statusMeta(status?: string, lastSuccess?: string, lastRun?: string): { color: string; text: string } {
   const s = (status || "").toLowerCase();
@@ -47,16 +48,16 @@ function statusMeta(status?: string, lastSuccess?: string, lastRun?: string): { 
   if (s === "error") {
     return {
       color: "var(--stock-drop)",
-      text: lastSuccess ? (isZh ? `同步异常（上次成功 ${rel}）` : `Sync issue (last ok ${rel})`) : (isZh ? "同步异常" : "Sync issue"),
+      text: lastSuccess ? syncCopy.syncIssueLastOk.replace("{t}", rel) : syncCopy.syncIssue,
     };
   }
   if (s === "guarded") {
-    return { color: "var(--stock-warn)", text: isZh ? `防异常保护（${rel}）` : `Guarded (${rel})` };
+    return { color: "var(--stock-warn)", text: syncCopy.guarded.replace("{t}", rel) };
   }
   if (s === "ok") {
     return { color: "var(--stock-in-dot)", text: rel };
   }
-  return { color: "var(--stock-out)", text: isZh ? "等待同步" : "Pending" };
+  return { color: "var(--stock-out)", text: syncCopy.pending };
 }
 const providerBase = localizePath("/providers", locale);
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
@@ -140,18 +141,18 @@ const jsonLd = [
     })}
   </div>
 
-  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit, isZh }}>
+  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit, syncCopy }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtSync = (iso) => {
-        if (!iso) return isZh ? "等待同步" : "Pending";
+        if (!iso) return syncCopy.pending;
         const ts = Date.parse(iso);
-        if (Number.isNaN(ts)) return isZh ? "等待同步" : "Pending";
+        if (Number.isNaN(ts)) return syncCopy.pending;
         const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
-        if (m < 1) return isZh ? "刚刚同步" : "Just now";
-        if (m < 60) return isZh ? `${m} 分钟前` : `${m}m ago`;
+        if (m < 1) return syncCopy.justNow;
+        if (m < 60) return syncCopy.minAgo.replace("{n}", String(m));
         const h = Math.round(m / 60);
-        return isZh ? `${h} 小时前` : `${h}h ago`;
+        return syncCopy.hrAgo.replace("{n}", String(h));
       };
       const getStatusMeta = (p) => {
         const s = String(p.last_status || "").toLowerCase();
@@ -159,12 +160,12 @@ const jsonLd = [
         if (s === "error") {
           return {
             color: "var(--stock-drop)",
-            text: p.last_success_at ? (isZh ? `同步异常（上次成功 ${rel}）` : `Sync issue (last ok ${rel})`) : (isZh ? "同步异常" : "Sync issue"),
+            text: p.last_success_at ? syncCopy.syncIssueLastOk.replace("{t}", rel) : syncCopy.syncIssue,
           };
         }
-        if (s === "guarded") return { color: "var(--stock-warn)", text: isZh ? `防异常保护（${rel}）` : `Guarded (${rel})` };
+        if (s === "guarded") return { color: "var(--stock-warn)", text: syncCopy.guarded.replace("{t}", rel) };
         if (s === "ok") return { color: "var(--stock-in-dot)", text: rel };
-        return { color: "var(--stock-out)", text: isZh ? "等待同步" : "Pending" };
+        return { color: "var(--stock-out)", text: syncCopy.pending };
       };
       fetch("/api/v1/providers")
         .then((r) => (r.ok ? r.json() : null))

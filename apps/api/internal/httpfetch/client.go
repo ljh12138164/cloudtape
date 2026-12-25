@@ -48,7 +48,7 @@ func New(relay RelayConfig) *Client {
 	}
 	return &Client{
 		httpClient: &http.Client{
-			Timeout:   25 * time.Second,
+			Timeout:   45 * time.Second,
 			Transport: transport,
 		},
 		relay:    relay,

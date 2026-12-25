@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Search } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, type OfferDTO } from "@/lib/api";
 import { formatDatacenter } from "@/lib/specLabels";
@@ -13,7 +14,7 @@ interface AuctionsWorkspaceProps {
 }
 
 export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspaceProps) {
-  const isZh = locale === "zh";
+  const mStr = MARKET_STRINGS[locale];
   const [items, setItems] = useState<OfferDTO[]>(initialItems);
   const [loading, setLoading] = useState<boolean>(initialItems.length === 0);
   const [nvmeOnly, setNvmeOnly] = useState(false);
@@ -133,12 +134,8 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                           <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                             <span className="mono" style={{ fontSize: "11.5px", color: "var(--stock-warn)", fontWeight: 700 }}>
                               {mins >= 60
-                                ? isZh
-                                  ? `${Math.floor(mins / 60)}小时${mins % 60}分`
-                                  : `${Math.floor(mins / 60)}h ${mins % 60}m`
-                                : isZh
-                                ? `${mins}分钟`
-                                : `${mins}m`}
+                                ? `${Math.floor(mins / 60)}${mStr.hrUnit} ${mins % 60}${mStr.minUnit}`
+                                : `${mins}${mStr.minUnit}`}
                             </span>
                             <div className="countdown-track">
                               <div className="countdown-fill" style={{ width: `${pct}%` }} />
@@ -147,9 +144,9 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                         )}
                       </td>
                       <td>
-                        <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{isZh ? "/月" : "/mo"}</span>
+                        <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perMo}</span>
                         {s.price_usd && (
-                          <span className="price-sub">≈ ${Number(s.price_usd).toFixed(2)}{isZh ? "/月" : "/mo"}</span>
+                          <span className="price-sub">≈ ${Number(s.price_usd).toFixed(2)}{mStr.perMo}</span>
                         )}
                       </td>
                       <td>

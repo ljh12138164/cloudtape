@@ -1,6 +1,7 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localeStaticPaths, type SupportedLocale } from "@/i18n/locales";
 
 export function getStaticPaths() {
@@ -52,7 +53,7 @@ const t = DICT[locale];
     </section>
   </div>
 
-  <script is:inline define:vars={{ t }}>
+  <script is:inline define:vars={{ t, mLabels: { mo: MARKET_STRINGS[locale].perMo, hr: MARKET_STRINGS[locale].perHr, yr: MARKET_STRINGS[locale].perYr, day: MARKET_STRINGS[locale].daysUnit } }}>
     (() => {
       const params = new URLSearchParams(window.location.search);
       const id = params.get("id");
@@ -71,11 +72,11 @@ const t = DICT[locale];
       };
       const fmtCycle = (b, c) => {
         if (b === "per_1m_tokens") return isZh ? "/百万输出" : "/1M out";
-        if (b === "hour") return isZh ? "/时" : "/hr";
-        if (b === "gb_month") return isZh ? "/GB·月" : "/GB·mo";
-        if (b === "year") return isZh ? "/年" : "/yr";
-        if (b === "plan") return isZh && /^\d+d$/i.test(c || "") ? `/${c.slice(0, -1)}天` : `/${c || ""}`;
-        return c === "annual" ? (isZh ? "/年" : "/yr") : c === "semiannual" ? (isZh ? "/半年" : "/6mo") : c === "quarterly" ? (isZh ? "/季" : "/3mo") : (isZh ? "/月" : "/mo");
+        if (b === "hour") return mLabels.hr;
+        if (b === "gb_month") return "/GB" + mLabels.mo;
+        if (b === "year") return mLabels.yr;
+        if (b === "plan") return /^\d+d$/i.test(c || "") ? `/${c.slice(0, -1)}${mLabels.day}` : `/${c || ""}`;
+        return c === "annual" ? mLabels.yr : c === "semiannual" ? (isZh ? "/半年" : "/6m") : c === "quarterly" ? (isZh ? "/季" : "/3m") : mLabels.mo;
       };
       const stockText = (st) => st === "in_stock" ? t.table.inStock : st === "low_stock" ? t.table.lowStock : st === "out_of_stock" ? t.table.outOfStock : t.table.unknown;
 

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Pause, Play } from "lucide-react";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
+import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
 
 interface HomeShowcaseProps {
-  locale: string;
+  locale: SupportedLocale;
   samples: Record<"vps" | "ai" | "esim" | "cloud", OfferDTO[]>;
   radarBase: string;
   planBase: string;
@@ -25,6 +27,7 @@ const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; num: string; query
 ];
 
 export function HomeShowcase({ locale, samples: initialSamples, radarBase, planBase, labels }: HomeShowcaseProps) {
+  const mStr = MARKET_STRINGS[locale];
   const [samples, setSamples] = useState(initialSamples);
   const [loading, setLoading] = useState<boolean>(initialSamples.vps.length === 0);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -134,8 +137,8 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                 <div style={{ minWidth: 0 }}>
                   <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.title}</span>
-                    {isB2B && <span className="tag-badge tag-amber" style={{ flexShrink: 0 }}>{locale === "zh" ? "B2B 批发" : "B2B"}</span>}
-                    {isB2C && <span className="tag-badge tag-restock" style={{ flexShrink: 0 }}>{locale === "zh" ? "零售" : "B2C"}</span>}
+                    {isB2B && <span className="tag-badge tag-amber" style={{ flexShrink: 0 }}>{mStr.b2bShort}</span>}
+                    {isB2C && <span className="tag-badge tag-restock" style={{ flexShrink: 0 }}>{mStr.b2cShort}</span>}
                   </span>
                   <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
