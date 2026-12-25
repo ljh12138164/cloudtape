@@ -6,6 +6,20 @@ export interface MarketStrings {
   vpsTypes: { all: string; vps_only: string; dedicated: string };
   minCpu: string;
   minRam: string;
+  minDisk: string;
+  nvmeOnly: string;
+  routeOnly: string;
+  noSetup: string;
+  minCtx: string;
+  openWeight: string;
+  hasCache: string;
+  gpuCount: string;
+  esimChannel: string;
+  smsOnly: string;
+  aucDc: string;
+  aucMaxEur: string;
+  aucDroppingOnly: string;
+  aucSortDrop: string;
   billingCycle: string;
   cycles: { all: string; monthly: string; quarterly: string; semiannual: string; annual: string };
   groupSku: string;
@@ -58,12 +72,21 @@ export interface MarketStrings {
     tco3: string;
     engine: string;
     freeTier: string;
+    traffic: string;
+    ipv4Route: string;
+    blended: string;
+    interconnect: string;
+    operators: string;
+    renewRatio: string;
+    egress: string;
   };
   sorts: {
+    relevance: string;
     price_asc: string;
     price_desc: string;
     unit_asc: string;
     ram_desc: string;
+    disk_desc: string;
     vram_desc: string;
     output_asc: string;
     input_asc: string;
@@ -80,6 +103,12 @@ export interface MarketStrings {
   hrUnit: string;
   minUnit: string;
   includeAuctions: string;
+  filtersBtn: string;
+  browseProviders: string;
+  allProviders: string;
+  trafficPrefix: string;
+  clearFilters: string;
+  inStockUnit: string;
   homeSearchPh: string;
   homePresets: {
     vps5: string;
@@ -110,6 +139,20 @@ export interface MarketStrings {
     syncIssueLastOk: string;
     guarded: string;
   };
+  topUp: string;
+  compareMeta: {
+    secCost: string;
+    secSpecs: string;
+    secNetwork: string;
+    secPolicy: string;
+    hourlyRate: string;
+    histRange: string;
+    noChanges: string;
+    atLow: string;
+    changesUnit: string;
+    lastSynced: string;
+    removeLabel: string;
+  };
   esimCountries: Record<string, string>;
 }
 
@@ -119,20 +162,34 @@ const ZH: MarketStrings = {
   vpsTypes: { all: "全部", vps_only: "云 VPS", dedicated: "物理独服" },
   minCpu: "最低 vCPU",
   minRam: "最低内存",
+  minDisk: "最低硬盘",
+  nvmeOnly: "仅 NVMe",
+  routeOnly: "优化线路",
+  noSetup: "免安装费",
+  minCtx: "上下文",
+  openWeight: "仅开源",
+  hasCache: "支持缓存",
+  gpuCount: "卡数",
+  esimChannel: "渠道",
+  smsOnly: "含短信",
+  aucDc: "机房",
+  aucMaxEur: "月价上限 (€)",
+  aucDroppingOnly: "仅降价中",
+  aucSortDrop: "最快降价",
   billingCycle: "付款周期",
   cycles: { all: "不限", monthly: "月付", quarterly: "季付", semiannual: "半年付", annual: "年付" },
-  groupSku: "按机型折叠机房",
-  excludeIpv6: "排除纯 IPv6",
+  groupSku: "合并同款机房",
+  excludeIpv6: "不要纯 IPv6",
   ipv6Badge: "仅 IPv6",
-  cycleLock: { annual: "年付锁定", semiannual: "半年付", quarterly: "季付起" },
-  freeOnly: "只看免费模型",
-  hideFree: "隐藏免费限速",
-  runpodOverlap: "含 RunPod 聚合",
-  b2bBadge: "B2B 批发价",
-  b2bShort: "B2B 批发",
-  b2cBadge: "C 端零售",
+  cycleLock: { annual: "年付", semiannual: "半年付", quarterly: "季付" },
+  freeOnly: "只看免费",
+  hideFree: "藏掉免费档",
+  runpodOverlap: "经 RunPod",
+  b2bBadge: "B2B 批发",
+  b2bShort: "批发",
+  b2cBadge: "零售",
   b2cShort: "零售",
-  esimNotice: "eSIM Access 为经销商批发参考价，已自动过滤 <1GB 微流量包",
+  esimNotice: "eSIM Access 是批发价，已过滤小于 1GB 的套餐",
   cfDnsHint: "需用 CF DNS",
   moreDcs: "机房",
   minVram: "最低显存",
@@ -141,24 +198,24 @@ const ZH: MarketStrings = {
   cloudSub: "子分类",
   cloudSubs: { domain: "域名比价", infra: "云存储 / 数据库" },
   any: "不限",
-  cnyBtn: "参考人民币 ¥",
-  cnyHint: "原币 + 参考 ¥",
+  cnyBtn: "显示人民币",
+  cnyHint: "已显示 ¥",
   setupFirstYr: "含安装费首年均",
   setupFirstYrShort: "首年均",
-  quickLabel: "快捷筛选",
+  quickLabel: "常用",
   searchPh: {
-    vps: "搜套餐、商家、机房（如 DC6 / 东京 / 搬瓦工）...",
-    llm: "搜模型名（DeepSeek / Claude / GPT / Qwen）...",
-    gpu: "搜显卡型号（4090 / H100 / A100 / L40S）...",
-    esim: "搜国家或地区（Japan / Singapore / Europe）...",
-    domains: "搜后缀或服务（.com / .ai / .dev / R2）...",
+    vps: "搜套餐、商家或机房",
+    llm: "搜模型名",
+    gpu: "搜显卡型号",
+    esim: "搜国家或地区",
+    domains: "搜后缀或服务",
   },
   maxLbl: {
-    vps: "月预算上限 (USD)",
-    llm: "每百万 Token 上限 ($)",
-    gpu: "时租上限 ($/hr)",
-    esim: "套餐总价上限 (USD)",
-    domains: "年费上限 (USD)",
+    vps: "月价上限 $",
+    llm: "上限 $/1M",
+    gpu: "时租上限 $",
+    esim: "总价上限 $",
+    domains: "年费上限 $",
   },
   cols: {
     vcpu: "vCPU",
@@ -183,12 +240,21 @@ const ZH: MarketStrings = {
     tco3: "3 年总价",
     engine: "类型 / 引擎",
     freeTier: "免费额度 / 说明",
+    traffic: "流量 / 带宽",
+    ipv4Route: "IPv4 / 线路",
+    blended: "3:1 均价",
+    interconnect: "互联",
+    operators: "运营商 / 速率",
+    renewRatio: "续费涨幅",
+    egress: "出网费",
   },
   sorts: {
+    relevance: "相关度优先",
     price_asc: "价格从低到高",
     price_desc: "价格从高到低",
     unit_asc: "性价比单价优先",
     ram_desc: "内存从大到小",
+    disk_desc: "硬盘从大到小",
     vram_desc: "显存从大到小",
     output_asc: "输出单价从低到高",
     input_asc: "输入单价从低到高",
@@ -205,16 +271,22 @@ const ZH: MarketStrings = {
   hrUnit: "小时",
   minUnit: "分钟",
   includeAuctions: "含拍卖机例行降价",
-  homeSearchPh: "输入机房、机型、模型名、国家或 .com 立即比价...",
+  filtersBtn: "更多筛选",
+  browseProviders: "商家",
+  allProviders: "全部商家",
+  trafficPrefix: "流量 ",
+  clearFilters: "清空",
+  inStockUnit: "有货",
+  homeSearchPh: "搜套餐、机房、模型或后缀",
   homePresets: {
-    vps5: "月付 $5 VPS",
-    jpVps: "日本节点",
-    bwh: "搬瓦工现货",
-    auctions: "Hetzner 拍卖机",
-    deepseek: "DeepSeek API",
-    rtx4090: "RTX 4090 GPU",
+    vps5: "$5 以内",
+    jpVps: "日本",
+    bwh: "搬瓦工",
+    auctions: "Hetzner 拍卖",
+    deepseek: "DeepSeek",
+    rtx4090: "RTX 4090",
     jpEsim: "日本 eSIM",
-    comRenew: ".com 续费比价",
+    comRenew: ".com 续费",
   },
   comparePresets: {
     vps5Title: "入门 $5 VPS：Vultr vs Linode",
@@ -235,6 +307,20 @@ const ZH: MarketStrings = {
     syncIssueLastOk: "同步异常（上次成功 {t}）",
     guarded: "防异常保护（{t}）",
   },
+  topUp: "可续充",
+  compareMeta: {
+    secCost: "价格与真实成本",
+    secSpecs: "核心规格与配置",
+    secNetwork: "网络、地区与特性",
+    secPolicy: "商家政策与购买门槛",
+    hourlyRate: "按小时单价",
+    histRange: "历史最低 / 最高价",
+    noChanges: "暂无变动记录",
+    atLow: "当前即史低",
+    changesUnit: "次变动",
+    lastSynced: "数据更新时间",
+    removeLabel: "移除对比项",
+  },
   esimCountries: {
     Japan: "日本",
     Singapore: "新加坡",
@@ -252,6 +338,20 @@ const EN: MarketStrings = {
   vpsTypes: { all: "All", vps_only: "Cloud VPS", dedicated: "Dedicated" },
   minCpu: "Min vCPU",
   minRam: "Min RAM",
+  minDisk: "Min Disk",
+  nvmeOnly: "NVMe only",
+  routeOnly: "CN2 / 9929",
+  noSetup: "No setup fee",
+  minCtx: "Context",
+  openWeight: "Open weights",
+  hasCache: "Prompt cache",
+  gpuCount: "GPUs",
+  esimChannel: "Channel",
+  smsOnly: "SMS",
+  aucDc: "DC",
+  aucMaxEur: "Max €/mo",
+  aucDroppingOnly: "Dropping only",
+  aucSortDrop: "Next drop",
   billingCycle: "Billing Cycle",
   cycles: { all: "Any", monthly: "Monthly", quarterly: "Quarterly", semiannual: "6-Month", annual: "Annual" },
   groupSku: "Group by SKU",
@@ -280,18 +380,18 @@ const EN: MarketStrings = {
   setupFirstYrShort: "1st-yr avg",
   quickLabel: "Quick pick",
   searchPh: {
-    vps: "Plan, provider, DC (DC6, Tokyo, Hetzner)...",
-    llm: "Model (DeepSeek, Claude, GPT, Qwen)...",
-    gpu: "GPU model (4090, H100, A100, L40S)...",
-    esim: "Destination (Japan, Singapore, Europe)...",
-    domains: "TLD or service (.com, .ai, .dev, R2)...",
+    vps: "Plan, provider, or DC...",
+    llm: "DeepSeek, Claude, GPT...",
+    gpu: "4090, H100, A100, L40S...",
+    esim: "Japan, Singapore, Europe...",
+    domains: ".com, .ai, .dev, R2...",
   },
   maxLbl: {
-    vps: "Max Monthly (USD)",
-    llm: "Max $/1M Tokens",
-    gpu: "Max Hourly ($/hr)",
-    esim: "Max Plan Price (USD)",
-    domains: "Max Annual (USD)",
+    vps: "Max $/mo",
+    llm: "Max $/1M",
+    gpu: "Max $/hr",
+    esim: "Max $",
+    domains: "Max $/yr",
   },
   cols: {
     vcpu: "vCPU",
@@ -316,12 +416,21 @@ const EN: MarketStrings = {
     tco3: "3-Yr Total",
     engine: "Type / Engine",
     freeTier: "Free Tier / Notes",
+    traffic: "Traffic / Port",
+    ipv4Route: "IPv4 / Route",
+    blended: "3:1 Avg",
+    interconnect: "Interconnect",
+    operators: "Carriers / Net",
+    renewRatio: "Renew Ratio",
+    egress: "Egress",
   },
   sorts: {
+    relevance: "Best Match",
     price_asc: "Price: Low to High",
     price_desc: "Price: High to Low",
     unit_asc: "Best Unit Value",
     ram_desc: "Most RAM First",
+    disk_desc: "Most Storage",
     vram_desc: "Most VRAM First",
     output_asc: "Output $/1M: Low",
     input_asc: "Input $/1M: Low",
@@ -338,6 +447,12 @@ const EN: MarketStrings = {
   hrUnit: "h",
   minUnit: "m",
   includeAuctions: "Include auction ticks",
+  filtersBtn: "Filters",
+  browseProviders: "Browse by Provider",
+  allProviders: "All sources",
+  trafficPrefix: "BW ",
+  clearFilters: "Clear all",
+  inStockUnit: "in stock",
   homeSearchPh: "Search VPS, GPU, LLM model, country eSIM, or .com...",
   homePresets: {
     vps5: "$5/mo VPS",
@@ -368,6 +483,20 @@ const EN: MarketStrings = {
     syncIssueLastOk: "Sync issue (last ok {t})",
     guarded: "Guarded ({t})",
   },
+  topUp: "Top-up",
+  compareMeta: {
+    secCost: "Pricing & Real Cost",
+    secSpecs: "Core Specifications",
+    secNetwork: "Network, Region & Features",
+    secPolicy: "Provider Policies & Terms",
+    hourlyRate: "Hourly Rate",
+    histRange: "Recorded Low / High",
+    noChanges: "No changes yet",
+    atLow: "at low",
+    changesUnit: "changes",
+    lastSynced: "Last Synced",
+    removeLabel: "Remove",
+  },
   esimCountries: {
     Japan: "Japan",
     Singapore: "Singapore",
@@ -386,6 +515,20 @@ const JA: MarketStrings = {
   vpsTypes: { all: "すべて", vps_only: "クラウド VPS", dedicated: "専用サーバ" },
   minCpu: "最小 vCPU",
   minRam: "最小メモリ",
+  minDisk: "最小容量",
+  nvmeOnly: "NVMe のみ",
+  routeOnly: "最適化経路",
+  noSetup: "初期費なし",
+  minCtx: "コンテキスト",
+  openWeight: "オープン",
+  hasCache: "キャッシュ対応",
+  gpuCount: "GPU数",
+  esimChannel: "販売形態",
+  smsOnly: "SMS 対応",
+  aucDc: "拠点",
+  aucMaxEur: "上限 (€)",
+  aucDroppingOnly: "値下げ中のみ",
+  aucSortDrop: "次の値下げ順",
   billingCycle: "請求周期",
   cycles: { all: "指定なし", monthly: "月額", quarterly: "3ヶ月", semiannual: "半年", annual: "年額" },
   groupSku: "モデル別に拠点を集約",
@@ -421,11 +564,11 @@ const JA: MarketStrings = {
     domains: "TLD・サービス（.com / .ai / .dev / R2）...",
   },
   maxLbl: {
-    vps: "月額上限 (USD)",
-    llm: "100万トークン上限 ($)",
-    gpu: "時給上限 ($/hr)",
-    esim: "プラン総額上限 (USD)",
-    domains: "年額上限 (USD)",
+    vps: "月額上限 ($)",
+    llm: "上限 ($/1M)",
+    gpu: "時給上限 ($/h)",
+    esim: "総額上限 ($)",
+    domains: "年額上限 ($)",
   },
   cols: {
     ...EN.cols,
@@ -444,12 +587,21 @@ const JA: MarketStrings = {
     tco3: "3年総額",
     engine: "種別・エンジン",
     freeTier: "無料枠・備考",
+    traffic: "転送量 / 帯域",
+    ipv4Route: "IPv4 / 回線",
+    blended: "3:1 平均",
+    interconnect: "接続",
+    operators: "回線 / 速度",
+    renewRatio: "更新倍率",
+    egress: "転送料",
   },
   sorts: {
+    relevance: "関連度順",
     price_asc: "価格が安い順",
     price_desc: "価格が高い順",
     unit_asc: "単価コスパ順",
     ram_desc: "メモリが多い順",
+    disk_desc: "容量が大きい順",
     vram_desc: "VRAMが多い順",
     output_asc: "出力単価が安い順",
     input_asc: "入力単価が安い順",
@@ -466,6 +618,12 @@ const JA: MarketStrings = {
   hrUnit: "時間",
   minUnit: "分",
   includeAuctions: "オークション定時値下げを含む",
+  filtersBtn: "絞り込み",
+  browseProviders: "提供元から探す",
+  allProviders: "すべて表示",
+  trafficPrefix: "通信 ",
+  clearFilters: "クリア",
+  inStockUnit: "在庫",
   homeSearchPh: "VPS・GPU・LLM モデル・国別 eSIM・.com を検索...",
   homePresets: {
     vps5: "月額 $5 VPS",
@@ -496,6 +654,20 @@ const JA: MarketStrings = {
     syncIssueLastOk: "同期エラー（前回成功 {t}）",
     guarded: "保護停止中（{t}）",
   },
+  topUp: "チャージ可",
+  compareMeta: {
+    secCost: "価格・実コスト",
+    secSpecs: "基本スペック",
+    secNetwork: "回線・地域・機能",
+    secPolicy: "提供元ポリシー",
+    hourlyRate: "時間単価",
+    histRange: "記録最安 / 最高",
+    noChanges: "変動履歴なし",
+    atLow: "最安水準",
+    changesUnit: "回変動",
+    lastSynced: "最終更新",
+    removeLabel: "比較から削除",
+  },
   esimCountries: {
     Japan: "日本",
     Singapore: "シンガポール",
@@ -514,6 +686,20 @@ const KO: MarketStrings = {
   vpsTypes: { all: "전체", vps_only: "클라우드 VPS", dedicated: "단독서버" },
   minCpu: "최소 vCPU",
   minRam: "최소 메모리",
+  minDisk: "최소 디스크",
+  nvmeOnly: "NVMe 전용",
+  routeOnly: "최적화 회선",
+  noSetup: "설치비 무료",
+  minCtx: "컨텍스트",
+  openWeight: "오픈 가중치",
+  hasCache: "캐시 지원",
+  gpuCount: "GPU 수",
+  esimChannel: "유통",
+  smsOnly: "SMS 지원",
+  aucDc: "리전",
+  aucMaxEur: "상한 (€)",
+  aucDroppingOnly: "인하 중만",
+  aucSortDrop: "다음 인하순",
   billingCycle: "결제 주기",
   cycles: { all: "전체", monthly: "월간", quarterly: "분기", semiannual: "반기", annual: "연간" },
   groupSku: "모델별 리전 묶기",
@@ -549,11 +735,11 @@ const KO: MarketStrings = {
     domains: "TLD 또는 서비스(.com / .ai / .dev / R2)...",
   },
   maxLbl: {
-    vps: "월 예산 상한 (USD)",
-    llm: "100만 토큰 상한 ($)",
-    gpu: "시간당 상한 ($/hr)",
-    esim: "총 요금 상한 (USD)",
-    domains: "연간 상한 (USD)",
+    vps: "월 상한 ($)",
+    llm: "상한 ($/1M)",
+    gpu: "시간당 ($/h)",
+    esim: "총액 상한 ($)",
+    domains: "연간 상한 ($)",
   },
   cols: {
     ...EN.cols,
@@ -572,12 +758,21 @@ const KO: MarketStrings = {
     tco3: "3년 총액",
     engine: "유형 / 엔진",
     freeTier: "무료 한도 / 비고",
+    traffic: "트래픽 / 대역폭",
+    ipv4Route: "IPv4 / 회선",
+    blended: "3:1 평균",
+    interconnect: "인터커넥트",
+    operators: "통신사 / 속도",
+    renewRatio: "갱신 배율",
+    egress: "아웃바운드",
   },
   sorts: {
+    relevance: "관련도순",
     price_asc: "낮은 가격순",
     price_desc: "높은 가격순",
     unit_asc: "가성비 단가순",
     ram_desc: "메모리 큰 순",
+    disk_desc: "디스크 큰 순",
     vram_desc: "VRAM 큰 순",
     output_asc: "출력 단가 낮은 순",
     input_asc: "입력 단가 낮은 순",
@@ -594,6 +789,12 @@ const KO: MarketStrings = {
   hrUnit: "시간",
   minUnit: "분",
   includeAuctions: "경매 정기 인하 포함",
+  filtersBtn: "필터",
+  browseProviders: "공급사별 바로가기",
+  allProviders: "전체 보기",
+  trafficPrefix: "트래픽 ",
+  clearFilters: "초기화",
+  inStockUnit: "재고",
   homeSearchPh: "VPS, GPU, LLM 모델, 국가 eSIM, .com 검색...",
   homePresets: {
     vps5: "월 $5 VPS",
@@ -624,6 +825,20 @@ const KO: MarketStrings = {
     syncIssueLastOk: "동기화 오류 (마지막 성공 {t})",
     guarded: "보호 모드 ({t})",
   },
+  topUp: "충전 가능",
+  compareMeta: {
+    secCost: "가격 및 실비용",
+    secSpecs: "핵심 사양",
+    secNetwork: "네트워크·지역·기능",
+    secPolicy: "공급사 정책",
+    hourlyRate: "시간당 요금",
+    histRange: "기록 최저 / 최고가",
+    noChanges: "변동 기록 없음",
+    atLow: "최저가",
+    changesUnit: "회 변동",
+    lastSynced: "최근 업데이트",
+    removeLabel: "비교에서 제거",
+  },
   esimCountries: {
     Japan: "일본",
     Singapore: "싱가포르",
@@ -642,6 +857,20 @@ const ES: MarketStrings = {
   vpsTypes: { all: "Todo", vps_only: "VPS Cloud", dedicated: "Dedicados" },
   minCpu: "vCPU mín.",
   minRam: "RAM mín.",
+  minDisk: "Disco mín.",
+  nvmeOnly: "Solo NVMe",
+  routeOnly: "Rutas opt.",
+  noSetup: "Sin alta",
+  minCtx: "Contexto",
+  openWeight: "Open weight",
+  hasCache: "Con caché",
+  gpuCount: "GPUs",
+  esimChannel: "Canal",
+  smsOnly: "Con SMS",
+  aucDc: "DC",
+  aucMaxEur: "Máx €/mes",
+  aucDroppingOnly: "Solo bajando",
+  aucSortDrop: "Próx. bajada",
   billingCycle: "Ciclo de pago",
   cycles: { all: "Todos", monthly: "Mensual", quarterly: "Trimestral", semiannual: "Semestral", annual: "Anual" },
   groupSku: "Agrupar por SKU",
@@ -677,11 +906,11 @@ const ES: MarketStrings = {
     domains: "TLD o servicio (.com, .ai, .dev, R2)...",
   },
   maxLbl: {
-    vps: "Máx. mensual (USD)",
-    llm: "Máx. $/1M tokens",
-    gpu: "Máx. por hora ($/h)",
-    esim: "Precio máx. (USD)",
-    domains: "Máx. anual (USD)",
+    vps: "Máx. $/mes",
+    llm: "Máx. $/1M",
+    gpu: "Máx. $/h",
+    esim: "Máx. $",
+    domains: "Máx. $/año",
   },
   cols: {
     ...EN.cols,
@@ -699,12 +928,21 @@ const ES: MarketStrings = {
     tco3: "Total 3 años",
     engine: "Tipo / Motor",
     freeTier: "Capa gratis / Notas",
+    traffic: "Tráfico / Puerto",
+    ipv4Route: "IPv4 / Ruta",
+    blended: "Prom. 3:1",
+    interconnect: "Interconexión",
+    operators: "Operadores / Red",
+    renewRatio: "Ratio renov.",
+    egress: "Salida",
   },
   sorts: {
+    relevance: "Relevancia",
     price_asc: "Precio: menor a mayor",
     price_desc: "Precio: mayor a menor",
     unit_asc: "Mejor coste unitario",
     ram_desc: "Mayor RAM",
+    disk_desc: "Mayor disco",
     vram_desc: "Mayor VRAM",
     output_asc: "Menor salida $/1M",
     input_asc: "Menor entrada $/1M",
@@ -721,6 +959,12 @@ const ES: MarketStrings = {
   hrUnit: "h",
   minUnit: "m",
   includeAuctions: "Incluir bajadas de subasta",
+  filtersBtn: "Filtros",
+  browseProviders: "Por proveedor",
+  allProviders: "Ver todos",
+  trafficPrefix: "Tráfico ",
+  clearFilters: "Limpiar",
+  inStockUnit: "en stock",
   homeSearchPh: "Busca VPS, GPU, modelo LLM, eSIM o .com...",
   homePresets: {
     vps5: "VPS $5/mes",
@@ -751,6 +995,20 @@ const ES: MarketStrings = {
     syncIssueLastOk: "Error (último ok {t})",
     guarded: "Protegido ({t})",
   },
+  topUp: "Recargable",
+  compareMeta: {
+    secCost: "Precio y coste real",
+    secSpecs: "Especificaciones",
+    secNetwork: "Red, región y funciones",
+    secPolicy: "Políticas del proveedor",
+    hourlyRate: "Tarifa por hora",
+    histRange: "Mín. / Máx. histórico",
+    noChanges: "Sin cambios",
+    atLow: "en mínimo",
+    changesUnit: "cambios",
+    lastSynced: "Actualizado",
+    removeLabel: "Quitar",
+  },
   esimCountries: {
     Japan: "Japón",
     Singapore: "Singapur",
@@ -769,6 +1027,20 @@ const DE: MarketStrings = {
   vpsTypes: { all: "Alle", vps_only: "Cloud-VPS", dedicated: "Dedicated" },
   minCpu: "Min. vCPU",
   minRam: "Min. RAM",
+  minDisk: "Min. Speicher",
+  nvmeOnly: "Nur NVMe",
+  routeOnly: "Opt. Routen",
+  noSetup: "Ohne Setup",
+  minCtx: "Kontext",
+  openWeight: "Open Weight",
+  hasCache: "Prompt-Cache",
+  gpuCount: "GPUs",
+  esimChannel: "Kanal",
+  smsOnly: "Mit SMS",
+  aucDc: "RZ",
+  aucMaxEur: "Max €/Mon.",
+  aucDroppingOnly: "Nur sinkend",
+  aucSortDrop: "Nächster Drop",
   billingCycle: "Abrechnung",
   cycles: { all: "Alle", monthly: "Monatlich", quarterly: "Quartal", semiannual: "Halbjährlich", annual: "Jährlich" },
   groupSku: "Nach SKU gruppieren",
@@ -804,11 +1076,11 @@ const DE: MarketStrings = {
     domains: "TLD oder Dienst (.com, .ai, .dev, R2)...",
   },
   maxLbl: {
-    vps: "Max. pro Monat (USD)",
-    llm: "Max. $/1M Tokens",
-    gpu: "Max. pro Stunde ($/Std.)",
-    esim: "Max. Paketpreis (USD)",
-    domains: "Max. pro Jahr (USD)",
+    vps: "Max. $/Mon.",
+    llm: "Max. $/1M",
+    gpu: "Max. $/Std.",
+    esim: "Max. $",
+    domains: "Max. $/Jahr",
   },
   cols: {
     ...EN.cols,
@@ -826,12 +1098,21 @@ const DE: MarketStrings = {
     tco3: "3-Jahres-Summe",
     engine: "Typ / Engine",
     freeTier: "Free-Tier / Hinweise",
+    traffic: "Traffic / Port",
+    ipv4Route: "IPv4 / Route",
+    blended: "3:1 Schnitt",
+    interconnect: "Interconnect",
+    operators: "Netze / Tempo",
+    renewRatio: "Verl.-Faktor",
+    egress: "Egress",
   },
   sorts: {
+    relevance: "Relevanz",
     price_asc: "Preis aufsteigend",
     price_desc: "Preis absteigend",
     unit_asc: "Bester Einheitspreis",
     ram_desc: "Meister RAM",
+    disk_desc: "Meister Speicher",
     vram_desc: "Meister VRAM",
     output_asc: "Günstigster Output $/1M",
     input_asc: "Günstigster Input $/1M",
@@ -848,6 +1129,12 @@ const DE: MarketStrings = {
   hrUnit: "Std.",
   minUnit: "Min.",
   includeAuctions: "Auktions-Schritte einbeziehen",
+  filtersBtn: "Filter",
+  browseProviders: "Nach Anbieter",
+  allProviders: "Alle ansehen",
+  trafficPrefix: "Traffic ",
+  clearFilters: "Zurücksetzen",
+  inStockUnit: "verfügbar",
   homeSearchPh: "VPS, GPU, LLM-Modell, eSIM oder .com suchen...",
   homePresets: {
     vps5: "$5-VPS",
@@ -877,6 +1164,20 @@ const DE: MarketStrings = {
     syncIssue: "Sync-Fehler",
     syncIssueLastOk: "Sync-Fehler (zuletzt ok {t})",
     guarded: "Geschützt ({t})",
+  },
+  topUp: "Aufladbar",
+  compareMeta: {
+    secCost: "Preis & Gesamtkosten",
+    secSpecs: "Kernspezifikationen",
+    secNetwork: "Netzwerk, Region & Extras",
+    secPolicy: "Anbieter-Konditionen",
+    hourlyRate: "Stundensatz",
+    histRange: "Historisch Tief / Hoch",
+    noChanges: "Keine Änderungen",
+    atLow: "Tiefststand",
+    changesUnit: "Änderungen",
+    lastSynced: "Stand",
+    removeLabel: "Entfernen",
   },
   esimCountries: {
     Japan: "Japan",

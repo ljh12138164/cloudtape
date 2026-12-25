@@ -4,6 +4,7 @@ import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { ALL_PROVIDER_SLUGS, localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
 import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
+import { PROVIDER_BRANDS, getProviderBrand } from "@/lib/providerBrands";
 import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
@@ -113,6 +114,7 @@ const jsonLd = [
       const catName = t.cats[p.category as keyof typeof t.cats] || p.category.toUpperCase();
       const note = t.providerNotes[p.slug] || p.notes;
       const sm = statusMeta(p.last_status, p.last_success_at, p.last_run_at);
+      const b = getProviderBrand(p.slug, p.name);
       const countText =
         p.active_count === 0
           ? null
@@ -121,9 +123,12 @@ const jsonLd = [
           : `${p.in_stock_count} / ${p.active_count} ${t.kpi.inStock}`;
       return (
         <a class="provider-tile" href={`${providerBase}${p.slug}/`}>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong style="font-size:15px;">{p.name}</strong>
-            <span class="tag-badge">{catName}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <span class="prov-mark prov-mark-md" aria-hidden="true">{b.abbr}</span>
+              <strong style="font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{p.name}</strong>
+            </div>
+            <span class="tag-badge" style="flex-shrink:0;">{catName}</span>
           </div>
           <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">{note}</p>
           <div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-muted);" class="mono">
@@ -141,7 +146,7 @@ const jsonLd = [
     })}
   </div>
 
-  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit, syncCopy }}>
+  <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit, syncCopy, brands: PROVIDER_BRANDS }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtSync = (iso) => {
@@ -182,11 +187,15 @@ const jsonLd = [
               const inS = Number(p.in_stock_count || 0);
               const act = Number(p.active_count || 0);
               const sm = getStatusMeta(p);
+              const b = brands[p.slug] || { abbr: String(p.name || "CL").slice(0, 2).toUpperCase(), bg: "#334155", fg: "#ffffff" };
               const countText = inS === 0 && act > 0 ? `${act} ${trackedLabel}` : `${inS} / ${act} ${inStockLabel}`;
               return `<a class="provider-tile" href="${esc(providerBase)}${encodeURIComponent(p.slug)}/">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <strong style="font-size:15px;">${esc(p.name)}</strong>
-                  <span class="tag-badge">${esc(cat)}</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+                  <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                    <span class="prov-mark prov-mark-md" aria-hidden="true">${esc(b.abbr)}</span>
+                    <strong style="font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</strong>
+                  </div>
+                  <span class="tag-badge" style="flex-shrink:0;">${esc(cat)}</span>
                 </div>
                 <p style="margin:0;font-size:12.5px;color:var(--ink-muted);line-height:1.55;">${esc(note)}</p>
                 <div class="mono" style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-muted);">

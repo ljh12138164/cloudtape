@@ -58,7 +58,7 @@ export function CompareBar({ locale, labels }: CompareBarProps) {
           {items.map((it) => (
             <span key={it.id} className="compare-chip">
               <span className="compare-chip-title">{it.title}</span>
-              <span className="mono" style={{ color: "var(--ink-muted)", fontSize: "11px" }}>{it.priceLabel}</span>
+              <span className="mono" style={{ color: "var(--ink-muted)", fontSize: "11px", whiteSpace: "nowrap", flexShrink: 0 }}>{it.priceLabel}</span>
               <button
                 type="button"
                 className="compare-chip-x"

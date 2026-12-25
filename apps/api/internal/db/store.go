@@ -19,7 +19,8 @@ import (
 )
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	hasTrgm bool
 }
 
 type ReconcileSummary struct {
@@ -32,26 +33,36 @@ type ReconcileSummary struct {
 }
 
 type OfferFilter struct {
-	Category     string
-	SubCategory  string
-	Provider     string
-	Region       string
-	Stock        string // in_stock | all
-	BillingCycle string
-	Query        string
-	MaxUSD       *float64
-	MinCPU       *int
-	MinRAMGB     *float64
-	MinVRAMGB    *float64
+	Category        string
+	SubCategory     string
+	Provider        string
+	Region          string
+	Stock           string // in_stock | all
+	BillingCycle    string
+	Query           string
+	MaxUSD          *float64
+	MinCPU          *int
+	MinRAMGB        *float64
+	MinDiskGB       *float64
+	NVMeOnly        bool
+	RouteOnly       bool
+	NoSetupFee      bool
+	MinCtxK         *int
+	OpenWeightOnly  bool
+	HasCacheOnly    bool
+	MinVRAMGB       *float64
+	GPUCount        *int
 	MinDataGB       *float64
 	MinDays         *int
+	ChannelType     string // b2c | b2b
+	SMSOnly         bool
 	FreeOnly        bool
 	HideFree        bool
 	ExcludeIPv6Only bool
 	GroupSKU        bool
-	Sort            string // price_asc | price_desc | unit_asc | updated_desc | ram_desc | vram_desc | renewal_asc | tco3_asc | input_asc | output_asc | ctx_desc
-	Limit        int
-	Offset       int
+	Sort            string // price_asc | price_desc | unit_asc | updated_desc | ram_desc | disk_desc | vram_desc | renewal_asc | tco3_asc | input_asc | output_asc | ctx_desc
+	Limit           int
+	Offset          int
 }
 
 func Connect(ctx context.Context, databaseURL string, maxConns int32) (*Store, error) {
@@ -72,7 +83,16 @@ func Connect(ctx context.Context, databaseURL string, maxConns int32) (*Store, e
 		pool.Close()
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
-	return &Store{pool: pool}, nil
+	st := &Store{pool: pool}
+	st.detectExtensions(ctx)
+	return st, nil
+}
+
+func (s *Store) detectExtensions(ctx context.Context) {
+	var ok bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm')`).Scan(&ok); err == nil {
+		s.hasTrgm = ok
+	}
 }
 
 func (s *Store) Close() {
@@ -106,6 +126,7 @@ func (s *Store) Migrate(ctx context.Context, migrationsDir string) error {
 			return fmt.Errorf("exec migration %s: %w", name, err)
 		}
 	}
+	s.detectExtensions(ctx)
 	return nil
 }
 
@@ -613,18 +634,102 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		args = append(args, f.BillingCycle)
 		idx++
 	}
-	if f.Query != "" {
-		where = append(where, fmt.Sprintf("(o.title ILIKE $%d OR p.name ILIKE $%d OR o.datacenter ILIKE $%d OR o.region ILIKE $%d OR o.offer_key ILIKE $%d OR COALESCE(o.specs->>'gpu_type','') ILIKE $%d OR COALESCE(o.specs->>'tld','') ILIKE $%d OR COALESCE(o.specs->>'location','') ILIKE $%d)", idx, idx, idx, idx, idx, idx, idx, idx))
-		args = append(args, "%"+f.Query+"%")
-		idx++
-	}
-	if f.MaxUSD != nil {
-		where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
-		args = append(args, *f.MaxUSD)
-		idx++
+	var parsed ParsedSearch
+	if strings.TrimSpace(f.Query) != "" {
+		parsed = ParseSearchQuery(f.Query, f.Category, f.SubCategory)
+		// Apply lightweight inferred intents only when caller did not explicitly set those filters.
+		if f.MaxUSD == nil && parsed.InferredMax != nil {
+			f.MaxUSD = parsed.InferredMax
+		}
+		if f.MinCPU == nil && parsed.InferredCPU != nil {
+			f.MinCPU = parsed.InferredCPU
+		}
+		if f.GPUCount == nil && parsed.InferredGPU != nil {
+			f.GPUCount = parsed.InferredGPU
+		}
+		if f.MinDataGB == nil && parsed.InferredData != nil {
+			f.MinDataGB = parsed.InferredData
+		}
+		if f.MinDays == nil && parsed.InferredDays != nil {
+			f.MinDays = parsed.InferredDays
+		}
+		if f.MinCtxK == nil && parsed.InferredCtxK != nil {
+			f.MinCtxK = parsed.InferredCtxK
+		}
+		if parsed.InferredRAM != nil {
+			if f.SubCategory == "gpu-cloud" || parsed.BoostSubCat == "gpu-cloud" {
+				if f.MinVRAMGB == nil {
+					f.MinVRAMGB = parsed.InferredRAM
+				}
+			} else if f.MinRAMGB == nil {
+				f.MinRAMGB = parsed.InferredRAM
+			}
+		}
+		if parsed.WantNVMe {
+			f.NVMeOnly = true
+		}
+		if parsed.WantRoute {
+			f.RouteOnly = true
+		}
+		if parsed.WantNoSetup {
+			f.NoSetupFee = true
+		}
+		if parsed.WantOpen {
+			f.OpenWeightOnly = true
+		}
+		if parsed.WantCache {
+			f.HasCacheOnly = true
+		}
+		if parsed.WantSMS {
+			f.SMSOnly = true
+		}
+		if parsed.WantFree && !f.HideFree {
+			f.FreeOnly = true
+		}
+		if parsed.WantB2C && f.ChannelType == "" {
+			f.ChannelType = "b2c"
+		}
+		if parsed.WantNoIPv6 {
+			f.ExcludeIPv6Only = true
+		}
+
+		// Expression matches idx_offers_search_blob_trgm exactly so PostgreSQL GIN trigram index is usable.
+		offerSearchBlob := `lower(o.title || ' ' || o.provider_slug || ' ' || o.offer_key || ' ' || o.datacenter || ' ' || o.region || ' ' || COALESCE(o.specs->>'cpu','') || ' ' || COALESCE(o.specs->>'gpu_type','') || ' ' || COALESCE(o.specs->>'tld','') || ' ' || COALESCE(o.specs->>'route','') || ' ' || COALESCE(o.specs->>'location','') || ' ' || COALESCE(o.specs->>'operators','') || ' ' || COALESCE(o.specs->>'model_id','') || ' ' || COALESCE(o.specs->>'disk_summary','') || ' ' || COALESCE(o.specs->>'cloud','') || ' ' || COALESCE(o.specs->>'engine',''))`
+
+		for _, tk := range parsed.Tokens {
+			var parts []string
+			parts = append(parts, fmt.Sprintf("%s LIKE ANY($%d)", offerSearchBlob, idx))
+			parts = append(parts, fmt.Sprintf("lower(p.name) LIKE ANY($%d)", idx))
+			parts = append(parts, fmt.Sprintf("lower(COALESCE(array_to_string(o.tags, ' '),'')) LIKE ANY($%d)", idx))
+			args = append(args, tk.Patterns)
+			idx++
+
+			if tk.Region != "" {
+				parts = append(parts, fmt.Sprintf("o.region = $%d", idx))
+				args = append(args, tk.Region)
+				idx++
+			}
+			if s.hasTrgm && tk.Fuzzy {
+				// Use GIN-indexable <% operator on indexed lower(title) / lower(p.name) for typo recovery.
+				parts = append(parts, fmt.Sprintf("$%d <%% lower(o.title)", idx))
+				parts = append(parts, fmt.Sprintf("$%d <%% lower(p.name)", idx))
+				args = append(args, tk.Raw)
+				idx++
+			}
+			where = append(where, "("+strings.Join(parts, " OR ")+")")
+		}
 	}
 	numSpec := func(key string) string {
 		return fmt.Sprintf("CASE WHEN (o.specs->>'%s') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (o.specs->>'%s')::numeric ELSE 0 END", key, key)
+	}
+	if f.MaxUSD != nil {
+		if strings.EqualFold(strings.TrimSpace(f.SubCategory), "domain") {
+			where = append(where, fmt.Sprintf("COALESCE(NULLIF(%s, 0), o.price_amount) <= $%d", numSpec("renewal"), idx))
+		} else {
+			where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
+		}
+		args = append(args, *f.MaxUSD)
+		idx++
 	}
 	if f.FreeOnly {
 		where = append(where, fmt.Sprintf("o.price_amount = 0 AND %s = 0", numSpec("input_per_1m")))
@@ -635,8 +740,32 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	if f.ExcludeIPv6Only {
 		where = append(where, "NOT ('ipv6-only' = ANY(o.tags)) AND COALESCE(o.specs->>'ipv6_only','false') <> 'true' AND LOWER(o.offer_key) NOT LIKE '%-v6:%'")
 	}
+	if f.NVMeOnly {
+		where = append(where, "(COALESCE(o.specs->>'has_nvme','false') = 'true' OR o.title ILIKE '%nvme%' OR COALESCE(o.specs->>'disk_summary','') ILIKE '%nvme%')")
+	}
+	if f.RouteOnly {
+		where = append(where, "COALESCE(o.specs->>'route','') NOT IN ('', 'Standard KVM')")
+	}
+	if f.NoSetupFee {
+		where = append(where, "o.setup_fee = 0")
+	}
+	if f.OpenWeightOnly {
+		where = append(where, "COALESCE(o.specs->>'is_open_weight','false') = 'true'")
+	}
+	if f.HasCacheOnly {
+		where = append(where, fmt.Sprintf("%s > 0", numSpec("cache_read_1m")))
+	}
+	if f.SMSOnly {
+		where = append(where, "(LOWER(COALESCE(o.specs->>'sms','')) = 'yes' OR 'sms' = ANY(o.tags))")
+	}
+	switch strings.ToLower(strings.TrimSpace(f.ChannelType)) {
+	case "b2c":
+		where = append(where, "o.provider_slug <> 'esimaccess' AND NOT ('b2b-wholesale' = ANY(o.tags))")
+	case "b2b":
+		where = append(where, "(o.provider_slug = 'esimaccess' OR 'b2b-wholesale' = ANY(o.tags))")
+	}
 	if f.MinCPU != nil && *f.MinCPU > 0 {
-		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("vcpu"), idx))
+		where = append(where, fmt.Sprintf("GREATEST(%s, %s) >= $%d", numSpec("vcpu"), numSpec("cpu_cores"), idx))
 		args = append(args, *f.MinCPU)
 		idx++
 	}
@@ -645,9 +774,24 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		args = append(args, *f.MinRAMGB)
 		idx++
 	}
+	if f.MinDiskGB != nil && *f.MinDiskGB > 0 {
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("disk_gb"), idx))
+		args = append(args, *f.MinDiskGB)
+		idx++
+	}
+	if f.MinCtxK != nil && *f.MinCtxK > 0 {
+		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("context_length"), idx))
+		args = append(args, *f.MinCtxK*1000)
+		idx++
+	}
 	if f.MinVRAMGB != nil && *f.MinVRAMGB > 0 {
 		where = append(where, fmt.Sprintf("%s >= $%d", numSpec("vram_gb"), idx))
 		args = append(args, *f.MinVRAMGB)
+		idx++
+	}
+	if f.GPUCount != nil && *f.GPUCount > 0 {
+		where = append(where, fmt.Sprintf("%s = $%d", numSpec("num_gpus"), idx))
+		args = append(args, *f.GPUCount)
 		idx++
 	}
 	if f.MinDataGB != nil && *f.MinDataGB > 0 {
@@ -680,8 +824,72 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		return nil, 0, err
 	}
 
+	// Compute weighted relevance score when Query is present and relevance ranking is requested (or default on search).
+	useRelevance := parsed.Raw != "" && (f.Sort == "relevance" || f.Sort == "")
+	relevanceExpr := "0"
+	if useRelevance {
+		rawLower := strings.ToLower(parsed.Raw)
+		var scoreTerms []string
+		scoreTerms = append(scoreTerms, "CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 15 ELSE 0 END")
+
+		if parsed.ExactTLD != "" {
+			scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN lower(COALESCE(o.specs->>'tld','')) = $%d THEN 240 ELSE 0 END", idx))
+			args = append(args, parsed.ExactTLD)
+			idx++
+		}
+
+		scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN lower(o.title) = $%d OR lower(p.name) = $%d OR lower(o.provider_slug) = $%d OR lower(COALESCE(o.specs->>'model_id','')) = $%d THEN 160 ELSE 0 END", idx, idx, idx, idx))
+		args = append(args, rawLower)
+		idx++
+
+		scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN lower(o.title) LIKE $%d THEN 90 ELSE 0 END", idx))
+		args = append(args, rawLower+"%")
+		idx++
+
+		scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN lower(o.title) LIKE $%d THEN 60 ELSE 0 END", idx))
+		args = append(args, "%"+rawLower+"%")
+		idx++
+
+		for _, tk := range parsed.Tokens {
+			scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN lower(o.title) LIKE ANY($%d) THEN 35 ELSE 0 END", idx))
+			args = append(args, tk.Patterns)
+			idx++
+			scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN lower(p.name || ' ' || o.datacenter || ' ' || COALESCE(o.specs->>'route','') || ' ' || COALESCE(o.specs->>'gpu_type','')) LIKE ANY($%d) THEN 20 ELSE 0 END", idx))
+			args = append(args, tk.Patterns)
+			idx++
+		}
+
+		if f.Category == "" {
+			if parsed.BoostSubCat != "" {
+				scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN o.sub_category = $%d THEN 45 ELSE 0 END", idx))
+				args = append(args, parsed.BoostSubCat)
+				idx++
+			} else if parsed.BoostCat != "" {
+				scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN o.category = $%d THEN 35 ELSE 0 END", idx))
+				args = append(args, parsed.BoostCat)
+				idx++
+			}
+			if !parsed.WantFree {
+				scoreTerms = append(scoreTerms, fmt.Sprintf("CASE WHEN o.price_amount = 0 AND %s = 0 THEN -10 ELSE 0 END", numSpec("input_per_1m")))
+			}
+			if parsed.BoostCat != "esim" {
+				scoreTerms = append(scoreTerms, "CASE WHEN 'b2b-wholesale' = ANY(o.tags) THEN -12 ELSE 0 END")
+			}
+		}
+
+		if s.hasTrgm && !hasAnyCJK(rawLower) && len(rawLower) >= 3 {
+			scoreTerms = append(scoreTerms, fmt.Sprintf("ROUND(word_similarity($%d, lower(o.title || ' ' || p.name)) * 40)::int", idx))
+			args = append(args, rawLower)
+			idx++
+		}
+
+		relevanceExpr = "(" + strings.Join(scoreTerms, " + ") + ")"
+	}
+
 	orderSQL := "CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, o.normalized_monthly_usd ASC NULLS LAST, o.price_amount ASC"
 	switch f.Sort {
+	case "relevance":
+		orderSQL = "o.relevance_score DESC, CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, o.normalized_monthly_usd ASC NULLS LAST, o.price_amount ASC"
 	case "price_desc":
 		orderSQL = "o.normalized_monthly_usd DESC NULLS LAST, o.price_amount DESC"
 	case "unit_asc":
@@ -690,6 +898,8 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		orderSQL = "o.last_seen_at DESC, o.id DESC"
 	case "ram_desc":
 		orderSQL = fmt.Sprintf("CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, %s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("ram_gb"))
+	case "disk_desc":
+		orderSQL = fmt.Sprintf("CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, %s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("disk_gb"))
 	case "vram_desc":
 		orderSQL = fmt.Sprintf("CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, %s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("vram_gb"))
 	case "renewal_asc":
@@ -702,11 +912,15 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		orderSQL = fmt.Sprintf("%s ASC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("output_per_1m"))
 	case "ctx_desc":
 		orderSQL = fmt.Sprintf("%s DESC, o.normalized_monthly_usd ASC NULLS LAST", numSpec("context_length"))
+	default:
+		if useRelevance {
+			orderSQL = "o.relevance_score DESC, CASE WHEN o.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END, o.normalized_monthly_usd ASC NULLS LAST, o.price_amount ASC"
+		}
 	}
 
-	if strings.HasPrefix(strings.TrimSpace(f.Query), ".") {
-		orderSQL = fmt.Sprintf("CASE WHEN lower(COALESCE(o.specs->>'tld','')) = lower($%d) THEN 0 ELSE 1 END, %s", idx, orderSQL)
-		args = append(args, strings.TrimSpace(f.Query))
+	if !useRelevance && parsed.ExactTLD != "" {
+		orderSQL = fmt.Sprintf("CASE WHEN lower(COALESCE(o.specs->>'tld','')) = $%d THEN 0 ELSE 1 END, %s", idx, orderSQL)
+		args = append(args, parsed.ExactTLD)
 		idx++
 	}
 
@@ -714,7 +928,7 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	if f.GroupSKU {
 		listSQL = fmt.Sprintf(`
 			WITH filtered AS (
-				SELECT o.*, p.name AS provider_name, (%s) AS sku_key
+				SELECT o.*, p.name AS provider_name, (%s) AS sku_key, (%s) AS relevance_score
 				FROM offers o
 				JOIN providers p ON p.slug = o.provider_slug
 				WHERE %s
@@ -734,10 +948,11 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 				       f.price_basis, f.billing_cycle, f.normalized_monthly_usd, f.unit_metric_usd,
 				       f.unit_metric_label, f.stock_status, f.is_ephemeral, f.is_active, f.source_url,
 				       (f.specs || jsonb_build_object('sku_count', a.sku_count, 'sku_dcs', a.sku_dcs, 'sku_cycles', a.sku_cycles)) AS specs,
-				       f.tags, f.first_seen_at, f.last_seen_at, f.last_in_stock_at, f.last_change_at
+				       f.tags, f.first_seen_at, f.last_seen_at, f.last_in_stock_at, f.last_change_at, f.relevance_score
 				FROM filtered f
 				JOIN agg a ON a.sku_key = f.sku_key
 				ORDER BY f.sku_key,
+				         f.relevance_score DESC,
 				         CASE WHEN f.stock_status IN ('in_stock','low_stock') THEN 0 ELSE 1 END,
 				         f.normalized_monthly_usd ASC NULLS LAST,
 				         f.price_amount ASC,
@@ -751,20 +966,24 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 			FROM dedup o
 			ORDER BY %s
 			LIMIT $%d OFFSET $%d
-		`, skuExpr, whereSQL, orderSQL, idx, idx+1)
+		`, skuExpr, relevanceExpr, whereSQL, orderSQL, idx, idx+1)
 	} else {
 		listSQL = fmt.Sprintf(`
-			SELECT o.id, o.provider_slug, p.name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
+			WITH scored AS (
+				SELECT o.*, p.name AS provider_name, (%s) AS relevance_score
+				FROM offers o
+				JOIN providers p ON p.slug = o.provider_slug
+				WHERE %s
+			)
+			SELECT o.id, o.provider_slug, o.provider_name, o.category, o.sub_category, o.offer_key, o.slug, o.title,
 			       o.region, o.datacenter, o.currency, o.price_amount::float8, o.setup_fee::float8,
 			       o.price_basis, o.billing_cycle, o.normalized_monthly_usd::float8, o.unit_metric_usd::float8,
 			       o.unit_metric_label, o.stock_status, o.is_ephemeral, o.is_active, o.source_url,
 			       o.specs, o.tags, o.first_seen_at, o.last_seen_at, o.last_in_stock_at, o.last_change_at
-			FROM offers o
-			JOIN providers p ON p.slug = o.provider_slug
-			WHERE %s
+			FROM scored o
 			ORDER BY %s
 			LIMIT $%d OFFSET $%d
-		`, whereSQL, orderSQL, idx, idx+1)
+		`, relevanceExpr, whereSQL, orderSQL, idx, idx+1)
 	}
 	args = append(args, f.Limit, f.Offset)
 
@@ -853,6 +1072,42 @@ func (s *Store) GetOffersByIDs(ctx context.Context, ids []int64) ([]model.Offer,
 		if o, ok := byID[id]; ok {
 			out = append(out, o)
 		}
+	}
+	return out, nil
+}
+
+// OfferHistoryStat summarizes recorded price range & change count for side-by-side comparison.
+type OfferHistoryStat struct {
+	MinPrice float64 `json:"min_price"`
+	MaxPrice float64 `json:"max_price"`
+	Events   int     `json:"events"`
+}
+
+func (s *Store) GetOfferHistoryStats(ctx context.Context, ids []int64) (map[int64]OfferHistoryStat, error) {
+	out := make(map[int64]OfferHistoryStat, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT offer_id, MIN(new_price)::float8, MAX(new_price)::float8, COUNT(*)::int
+		FROM offer_history
+		WHERE offer_id = ANY($1) AND new_price > 0
+		GROUP BY offer_id
+	`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var oid int64
+		var st OfferHistoryStat
+		if err := rows.Scan(&oid, &st.MinPrice, &st.MaxPrice, &st.Events); err != nil {
+			return nil, err
+		}
+		out[oid] = st
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

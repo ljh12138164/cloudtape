@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search } from "lucide-react";
 import type { SupportedLocale } from "@/i18n/locales";
 import { CommandSearch, type CommandSearchLabels } from "./CommandSearch";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { ThemeToggle } from "./ThemeToggle";
 
+const SEARCH_OPEN_EVENT = "cloudtape:open-search";
+
 interface HeaderControlsProps {
   locale: SupportedLocale;
   strippedPath: string;
   labels: {
     searchShortcut: string;
+    searchHint?: string;
     langLabel: string;
     langMenuAria: string;
     themeAria: string;
@@ -22,8 +26,11 @@ interface HeaderControlsProps {
 
 export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsProps) {
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+    const onOpen = () => setCmdOpen(true);
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -45,13 +52,17 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
         setCmdOpen(true);
       }
     };
+    window.addEventListener(SEARCH_OPEN_EVENT, onOpen);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener(SEARCH_OPEN_EVENT, onOpen);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   return (
     <>
-      <div className="topbar-actions">
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
         <button
           type="button"
           className="ct-search-trigger"
@@ -59,8 +70,12 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
           aria-label={`${labels.searchShortcut} (Ctrl+K)`}
           title={`${labels.searchShortcut} (Ctrl+K / /)`}
         >
-          <Search size={13.5} aria-hidden="true" />
-          <span className="btn-text-hide-sm">{labels.searchShortcut}</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+            <Search size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span className="btn-text-hide-sm" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {labels.searchHint || labels.searchShortcut}
+            </span>
+          </span>
           <kbd className="ct-kbd btn-text-hide-sm">⌘K</kbd>
         </button>
 
@@ -78,12 +93,16 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
         />
       </div>
 
-      <CommandSearch
-        open={cmdOpen}
-        onClose={() => setCmdOpen(false)}
-        locale={locale}
-        labels={labels.search}
-      />
+      {mounted &&
+        createPortal(
+          <CommandSearch
+            open={cmdOpen}
+            onClose={() => setCmdOpen(false)}
+            locale={locale}
+            labels={labels.search}
+          />,
+          document.body,
+        )}
     </>
   );
 }

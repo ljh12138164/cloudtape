@@ -3,12 +3,16 @@ import type { SupportedLocale } from "@/i18n/locales";
 const ZH_SPEC_LABELS: Record<string, string> = {
   vcpu: "CPU 核数",
   cpu: "处理器型号",
+  cpu_cores: "物理核心数",
+  cpu_threads: "CPU 线程数",
   ram_gb: "内存 (GB)",
   ram_raw: "内存规格",
   ecc: "ECC 纠错内存",
   disk_gb: "硬盘 (GB)",
+  disk_count: "硬盘数量",
   disk_summary: "硬盘配置",
   has_nvme: "NVMe 固态盘",
+  specials: "硬件特性",
   bandwidth_gb: "月流量 (GB)",
   bandwidth_mbps: "端口带宽 (Mbps)",
   port_speed_mbps: "端口速率 (Mbps)",
@@ -46,13 +50,22 @@ const ZH_SPEC_LABELS: Record<string, string> = {
   avail_regions: "有货机房",
   community_price: "社区云时租 ($)",
   secure_price: "安全云时租 ($)",
+  spot_price: "Spot 竞价最低 ($)",
+  ondemand_price: "按需最低 ($)",
   stock_label: "库存等级",
   model_id: "模型 ID",
   context_length: "上下文窗口",
+  max_output_tokens: "最大输出 Token",
+  modality: "支持模态",
+  input_modalities: "输入模态",
   input_per_1m: "输入单价 ($/1M)",
   output_per_1m: "输出单价 ($/1M)",
   cache_read_1m: "缓存读取 ($/1M)",
-  blended_per_1m: "综合单价 ($/1M)",
+  cache_write_1m: "缓存写入 ($/1M)",
+  blended_per_1m: "3:1 综合单价 ($/1M)",
+  supports_reasoning: "深度思考 (Reasoning)",
+  supports_tools: "函数调用 (Tools)",
+  supports_json: "结构化输出 (JSON)",
   is_open_weight: "开源权重",
   quantization: "量化精度",
   package_code: "套餐代码",
@@ -63,6 +76,10 @@ const ZH_SPEC_LABELS: Record<string, string> = {
   days: "有效天数",
   cost_per_gb: "每 GB 单价 ($)",
   sms: "支持短信",
+  reloadable: "支持续充 (Top-Up)",
+  kyc_required: "需实名 (eKYC)",
+  activation_policy: "激活计时",
+  fup: "公平使用限速 (FUP)",
   ip_route: "IP 落地",
   speed: "速率说明",
   operators: "合作运营商",
@@ -84,12 +101,16 @@ const ZH_SPEC_LABELS: Record<string, string> = {
 const EN_SPEC_LABELS: Record<string, string> = {
   vcpu: "vCPU",
   cpu: "CPU",
+  cpu_cores: "Physical Cores",
+  cpu_threads: "CPU Threads",
   ram_gb: "RAM (GB)",
   ram_raw: "RAM Spec",
   ecc: "ECC Memory",
   disk_gb: "Disk (GB)",
+  disk_count: "Disk Count",
   disk_summary: "Storage",
   has_nvme: "NVMe SSD",
+  specials: "Hardware Features",
   bandwidth_gb: "Bandwidth (GB)",
   bandwidth_mbps: "Port (Mbps)",
   port_speed_mbps: "Port Speed (Mbps)",
@@ -127,13 +148,22 @@ const EN_SPEC_LABELS: Record<string, string> = {
   avail_regions: "Available Regions",
   community_price: "Community ($/hr)",
   secure_price: "Secure ($/hr)",
+  spot_price: "Spot Min ($/hr)",
+  ondemand_price: "On-Demand ($/hr)",
   stock_label: "Stock Level",
   model_id: "Model ID",
   context_length: "Context Window",
+  max_output_tokens: "Max Output Tokens",
+  modality: "Modality",
+  input_modalities: "Input Modalities",
   input_per_1m: "Input ($/1M)",
   output_per_1m: "Output ($/1M)",
   cache_read_1m: "Cache Read ($/1M)",
-  blended_per_1m: "Blended ($/1M)",
+  cache_write_1m: "Cache Write ($/1M)",
+  blended_per_1m: "3:1 Blended ($/1M)",
+  supports_reasoning: "Reasoning",
+  supports_tools: "Tool Calling",
+  supports_json: "Structured JSON",
   is_open_weight: "Open Weight",
   quantization: "Quantization",
   package_code: "Package Code",
@@ -144,6 +174,10 @@ const EN_SPEC_LABELS: Record<string, string> = {
   days: "Validity (Days)",
   cost_per_gb: "Cost per GB ($)",
   sms: "SMS Included",
+  reloadable: "Top-Up / Reloadable",
+  kyc_required: "eKYC Required",
+  activation_policy: "Activation Policy",
+  fup: "Fair Use Policy",
   ip_route: "IP Route",
   speed: "Speed",
   operators: "Carriers",
@@ -162,8 +196,12 @@ const EN_SPEC_LABELS: Record<string, string> = {
   per_tb_monthly: "Per TB Monthly ($)",
 };
 
+export function getSpecLabelMap(locale: SupportedLocale): Record<string, string> {
+  return locale === "zh" ? ZH_SPEC_LABELS : EN_SPEC_LABELS;
+}
+
 export function formatSpecKey(key: string, locale: SupportedLocale): string {
-  const map = locale === "zh" ? ZH_SPEC_LABELS : EN_SPEC_LABELS;
+  const map = getSpecLabelMap(locale);
   return map[key] || key.replace(/_/g, " ");
 }
 
@@ -173,11 +211,11 @@ export function formatSpecValue(key: string, val: unknown, locale: SupportedLoca
     return locale === "zh" ? (val ? "是" : "否") : val ? "Yes" : "No";
   }
   if (Array.isArray(val)) return val.join(", ");
-  if (key === "context_length" && typeof val === "number" && val >= 1000) {
+  if ((key === "context_length" || key === "max_output_tokens") && typeof val === "number" && val >= 1000) {
     return `${Math.round(val / 1000)}K tokens`;
   }
   if (
-    ["registration", "renewal", "transfer", "tco_3yr", "input_per_1m", "output_per_1m", "cache_read_1m", "blended_per_1m", "cost_per_gb", "community_price", "secure_price", "hourly_usd", "price_usd"].includes(key) &&
+    ["registration", "renewal", "transfer", "tco_3yr", "input_per_1m", "output_per_1m", "cache_read_1m", "cache_write_1m", "blended_per_1m", "cost_per_gb", "community_price", "secure_price", "spot_price", "ondemand_price", "hourly_usd", "price_usd"].includes(key) &&
     typeof val === "number"
   ) {
     return `$${val < 0.01 && val > 0 ? val.toFixed(4) : val.toFixed(2)}`;
@@ -261,4 +299,39 @@ export function formatBandwidth(gb?: number, mbps?: number, locale?: SupportedLo
   }
   if (!parts.length) return "";
   return locale === "zh" ? parts.join(" · ") : parts.join(" · ");
+}
+
+const UPDATED_PREFIX: Record<SupportedLocale, string> = {
+  zh: "更新于",
+  en: "Updated",
+  ja: "更新",
+  ko: "업데이트",
+  es: "Actualizado",
+  de: "Stand",
+};
+
+/**
+ * Format an ISO timestamp into a clean human-readable local update stamp (e.g. "更新于 12-25 21:18").
+ */
+export function formatUpdatedAt(iso?: string | null, locale: SupportedLocale = "en"): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${UPDATED_PREFIX[locale] || UPDATED_PREFIX.en} ${stamp}`;
+}
+
+export function latestIso(timestamps: Array<string | undefined | null>): string {
+  let best = 0;
+  let bestIso = "";
+  for (const ts of timestamps) {
+    if (!ts) continue;
+    const ms = Date.parse(ts);
+    if (!Number.isNaN(ms) && ms > best) {
+      best = ms;
+      bestIso = ts;
+    }
+  }
+  return bestIso;
 }

@@ -133,19 +133,21 @@ func (c *HetznerAuctionConnector) Fetch(ctx context.Context, src config.SourceCo
 			IsEphemeral:          true,
 			SourceURL:            fmt.Sprintf("https://www.hetzner.com/sb/#search=%d", s.ID),
 			Specs: map[string]any{
-				"auction_id":    s.ID,
-				"cpu":           s.Hardware.CPU.Name,
-				"ram_gb":        ramGB,
-				"ecc":           s.Hardware.RAM.ECC,
-				"disk_gb":       diskGB,
+				"auction_id":     s.ID,
+				"cpu":            s.Hardware.CPU.Name,
+				"cpu_cores":      s.Hardware.CPU.CoreCount,
+				"ram_gb":         ramGB,
+				"ecc":            s.Hardware.RAM.ECC,
+				"disk_gb":        diskGB,
 				"disk_summary":   diskSummary,
 				"has_nvme":       len(s.Hardware.Storage.Details.NVMe) > 0,
 				"has_ipv4":       true,
 				"bandwidth_mbps": s.Details.Bandwidth,
-				"traffic":       s.Details.Traffic,
-				"price_usd":     usdPrice,
-				"fixed_price":   s.Prices.Fixed,
-				"reduce_next_s": s.Timer.ReduceNext,
+				"traffic":        s.Details.Traffic,
+				"specials":       s.Details.Specials,
+				"price_usd":      usdPrice,
+				"fixed_price":    s.Prices.Fixed,
+				"reduce_next_s":  s.Timer.ReduceNext,
 			},
 			Tags: tags,
 		})
@@ -285,13 +287,14 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 
 	var typesPayload struct {
 		Data []struct {
-			ID       string `json:"id"`
-			Label    string `json:"label"`
-			Class    string `json:"class"`
-			Disk     int    `json:"disk"`     // MB
-			Memory   int    `json:"memory"`   // MB
-			VCPUs    int    `json:"vcpus"`
-			Transfer int    `json:"transfer"` // raw value (API docs vs pricing page differ; stored raw)
+			ID         string `json:"id"`
+			Label      string `json:"label"`
+			Class      string `json:"class"`
+			Disk       int    `json:"disk"`        // MB
+			Memory     int    `json:"memory"`      // MB
+			VCPUs      int    `json:"vcpus"`
+			Transfer   int    `json:"transfer"`    // raw value (API docs vs pricing page differ; stored raw)
+			NetworkOut int    `json:"network_out"` // Mbps outbound port speed
 			Price    struct {
 				Hourly  float64  `json:"hourly"`
 				Monthly *float64 `json:"monthly"`
@@ -412,15 +415,16 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				IsEphemeral:          false,
 				SourceURL:            "https://www.linode.com/pricing/",
 				Specs: map[string]any{
-					"plan_id":      t.ID,
-					"class":        t.Class,
-					"vcpu":         t.VCPUs,
-					"ram_gb":       ramGB,
-					"disk_gb":      diskGB,
-					"bandwidth_gb": t.Transfer,
-					"has_ipv4":     true,
-					"hourly_usd":   hourly,
-					"transfer_raw": t.Transfer,
+					"plan_id":         t.ID,
+					"class":           t.Class,
+					"vcpu":            t.VCPUs,
+					"ram_gb":          ramGB,
+					"disk_gb":         diskGB,
+					"bandwidth_gb":    t.Transfer,
+					"port_speed_mbps": t.NetworkOut,
+					"has_ipv4":        true,
+					"hourly_usd":      hourly,
+					"transfer_raw":    t.Transfer,
 				},
 				Tags: []string{"vps", t.Class},
 			})
@@ -553,6 +557,7 @@ func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*m
 					"vcpu":         p.VCPUCount,
 					"ram_gb":       ramGB,
 					"disk_gb":      p.Disk * maxInt1(p.DiskCount),
+					"disk_count":   maxInt1(p.DiskCount),
 					"bandwidth_gb": p.Bandwidth,
 					"has_nvme":     hasNVMe,
 					"ipv6_only":    isIPv6Only,
@@ -689,6 +694,7 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 					"plan_code":      s.PlanCode,
 					"cpu":            strings.TrimSpace(s.CPUDetails.Brand + " " + s.CPUDetails.Model),
 					"vcpu":           s.CPUDetails.Cores,
+					"cpu_threads":    s.CPUDetails.Threads,
 					"ram_gb":         ramGB,
 					"ram_raw":        ramName,
 					"ecc":            strings.Contains(strings.ToLower(ramName), "ecc"),

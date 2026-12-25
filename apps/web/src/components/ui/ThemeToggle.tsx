@@ -5,14 +5,19 @@ type ThemeMode = "light" | "system" | "dark";
 const STORAGE_KEY = "cloudtape-theme";
 
 function applyTheme(mode: ThemeMode) {
+  const root = document.documentElement;
   const resolved =
     mode === "light" || mode === "dark"
       ? mode
       : window.matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark"
       : "light";
-  document.documentElement.setAttribute("data-theme", resolved);
-  document.documentElement.style.colorScheme = resolved;
+  root.setAttribute("data-theme-switching", "");
+  root.setAttribute("data-theme", resolved);
+  root.style.colorScheme = resolved;
+  // Force style flush while transitions are disabled so every element snaps cleanly in one frame.
+  void root.offsetHeight;
+  window.requestAnimationFrame(() => root.removeAttribute("data-theme-switching"));
 }
 
 interface ThemeToggleProps {

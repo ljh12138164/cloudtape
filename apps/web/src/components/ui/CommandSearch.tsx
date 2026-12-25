@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CornerDownLeft, Flame, Globe, Layers, Scale, Search, Server, X } from "lucide-react";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+import { ProviderMark } from "./ProviderMark";
 
 export interface CommandSearchLabels {
   dialogAria: string;
@@ -34,6 +36,20 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
   const [results, setResults] = useState<OfferDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const mStr = MARKET_STRINGS[locale];
+
+  const offerMarket = (o?: OfferDTO): string => {
+    if (!o) return "vps";
+    if (o.category === "ai") return o.sub_category === "gpu-cloud" ? "gpu" : "llm";
+    if (o.category === "esim") return "esim";
+    if (o.category === "cloud") return "domains";
+    return "vps";
+  };
+
+  const offerMarketLabel = (o: OfferDTO): string => {
+    const mk = offerMarket(o) as keyof typeof mStr.tabs;
+    return mStr.tabs[mk] || o.category.toUpperCase();
+  };
 
   const quickLinks = [
     { label: labels.navRadar, hint: "/radar", href: localizePath("/radar", locale), Icon: Server },
@@ -67,7 +83,7 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
       setLoading(true);
       try {
         const res = await fetch(
-          `/api/v1/offers?q=${encodeURIComponent(trimmed)}&stock=in_stock&sort=price_asc&limit=8`,
+          `/api/v1/offers?q=${encodeURIComponent(trimmed)}&stock=in_stock&group_sku=1&sort=relevance&limit=10`,
           { signal: ctrl.signal },
         );
         if (!res.ok) return;
@@ -92,6 +108,8 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
   const trimmed = query.trim();
   const showQuick = !trimmed;
   const totalCount = showQuick ? quickLinks.length : results.length;
+  const topMarket = offerMarket(results[0]);
+  const radarAllHref = `${localizePath("/radar", locale)}?market=${topMarket}&q=${encodeURIComponent(trimmed)}&sort=relevance`;
 
   const openEntry = (idx: number) => {
     if (showQuick) {
@@ -112,7 +130,7 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
       }
     } else if (trimmed) {
       onClose();
-      window.location.href = `${localizePath("/radar", locale)}?q=${encodeURIComponent(trimmed)}`;
+      window.location.href = radarAllHref;
     }
   };
 
@@ -204,12 +222,16 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
                   onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => openEntry(idx)}
                 >
-                  <span style={{ minWidth: 0, textAlign: "left" }}>
-                    <span className="plan-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {o.title}
-                    </span>
-                    <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                  <span className="plan-cell" style={{ textAlign: "left" }}>
+                    <ProviderMark slug={o.provider_slug} name={o.provider_name} size="sm" />
+                    <span className="plan-cell-body">
+                      <span className="plan-title" style={{ display: "flex", alignItems: "center", gap: "6px", overflow: "hidden" }}>
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.title}</span>
+                        <span className="tag-badge" style={{ flexShrink: 0 }}>{offerMarketLabel(o)}</span>
+                      </span>
+                      <span className="plan-sub mono" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {o.provider_name} · {o.datacenter || o.region.toUpperCase()} · {summarizeSpecs(o)}
+                      </span>
                     </span>
                   </span>
                   <span className="mono" style={{ fontWeight: 800, whiteSpace: "nowrap", flexShrink: 0 }}>
@@ -220,7 +242,7 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
               ))}
               <a
                 className="cmd-all-link"
-                href={`${localizePath("/radar", locale)}?q=${encodeURIComponent(trimmed)}`}
+                href={radarAllHref}
               >
                 <span>{labels.viewAllRadar}</span>
                 <CornerDownLeft size={13} aria-hidden="true" />
@@ -232,7 +254,7 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
               <a
                 className="inspect-link"
                 style={{ marginTop: "8px" }}
-                href={`${localizePath("/radar", locale)}?q=${encodeURIComponent(trimmed)}`}
+                href={radarAllHref}
               >
                 {labels.viewAllRadar} →
               </a>

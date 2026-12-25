@@ -42,15 +42,21 @@ func parseOpenRouterJSON(providerSlug string, body []byte) ([]model.RawOffer, er
 			IsOpenWeight  bool   `json:"is_open_weight"`
 			Architecture  struct {
 				Modality         string   `json:"modality"`
+				InputModalities  []string `json:"input_modalities"`
 				OutputModalities []string `json:"output_modalities"`
 			} `json:"architecture"`
-			Pricing struct {
-				Prompt         string `json:"prompt"`
-				Completion     string `json:"completion"`
-				InputCacheRead string `json:"input_cache_read"`
-				Request        string `json:"request"`
-				Image          string `json:"image"`
-				Audio          string `json:"audio"`
+			TopProvider struct {
+				MaxCompletionTokens int `json:"max_completion_tokens"`
+			} `json:"top_provider"`
+			SupportedParameters []string `json:"supported_parameters"`
+			Pricing             struct {
+				Prompt          string `json:"prompt"`
+				Completion      string `json:"completion"`
+				InputCacheRead  string `json:"input_cache_read"`
+				InputCacheWrite string `json:"input_cache_write"`
+				Request         string `json:"request"`
+				Image           string `json:"image"`
+				Audio           string `json:"audio"`
 			} `json:"pricing"`
 		} `json:"data"`
 	}
@@ -63,6 +69,7 @@ func parseOpenRouterJSON(providerSlug string, body []byte) ([]model.RawOffer, er
 		inPer1M := parseFloatAny(m.Pricing.Prompt) * 1_000_000
 		outPer1M := parseFloatAny(m.Pricing.Completion) * 1_000_000
 		cachePer1M := parseFloatAny(m.Pricing.InputCacheRead) * 1_000_000
+		cacheWritePer1M := parseFloatAny(m.Pricing.InputCacheWrite) * 1_000_000
 		reqPrice := parseFloatAny(m.Pricing.Request)
 		imgPrice := parseFloatAny(m.Pricing.Image)
 		audPrice := parseFloatAny(m.Pricing.Audio)
@@ -97,6 +104,50 @@ func parseOpenRouterJSON(providerSlug string, body []byte) ([]model.RawOffer, er
 			tags = append(tags, "free")
 		}
 
+		supportsReasoning, supportsTools, supportsJSON := false, false, false
+		for _, sp := range m.SupportedParameters {
+			switch strings.ToLower(sp) {
+			case "reasoning", "include_reasoning", "reasoning_effort":
+				supportsReasoning = true
+			case "tools", "tool_choice":
+				supportsTools = true
+			case "structured_outputs", "response_format":
+				supportsJSON = true
+			}
+		}
+
+		specs := map[string]any{
+			"model_id":       m.ID,
+			"context_length": m.ContextLength,
+			"input_per_1m":   inPer1M,
+			"output_per_1m":  outPer1M,
+			"cache_read_1m":  cachePer1M,
+			"is_open_weight": m.IsOpenWeight,
+			"is_free":        isFree,
+			"blended_per_1m": blended,
+		}
+		if cacheWritePer1M > 0 {
+			specs["cache_write_1m"] = cacheWritePer1M
+		}
+		if m.Architecture.Modality != "" {
+			specs["modality"] = m.Architecture.Modality
+		}
+		if len(m.Architecture.InputModalities) > 0 {
+			specs["input_modalities"] = m.Architecture.InputModalities
+		}
+		if m.TopProvider.MaxCompletionTokens > 0 {
+			specs["max_output_tokens"] = m.TopProvider.MaxCompletionTokens
+		}
+		if supportsReasoning {
+			specs["supports_reasoning"] = true
+		}
+		if supportsTools {
+			specs["supports_tools"] = true
+		}
+		if supportsJSON {
+			specs["supports_json"] = true
+		}
+
 		offers = append(offers, model.RawOffer{
 			ProviderSlug:         providerSlug,
 			Category:             model.CategoryAI,
@@ -116,17 +167,8 @@ func parseOpenRouterJSON(providerSlug string, body []byte) ([]model.RawOffer, er
 			StockStatus:          model.StockInStock,
 			IsEphemeral:          false,
 			SourceURL:            "https://openrouter.ai/" + m.ID,
-			Specs: map[string]any{
-				"model_id":       m.ID,
-				"context_length": m.ContextLength,
-				"input_per_1m":   inPer1M,
-				"output_per_1m":  outPer1M,
-				"cache_read_1m":  cachePer1M,
-				"is_open_weight": m.IsOpenWeight,
-				"is_free":        isFree,
-				"blended_per_1m": blended,
-			},
-			Tags: tags,
+			Specs:                specs,
+			Tags:                 tags,
 		})
 	}
 	return offers, nil
@@ -397,6 +439,23 @@ func (c *RunPodConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 			unitVRAM = ptrFloat(price / float64(g.MemoryInGB))
 		}
 
+		rpSpecs := map[string]any{
+			"gpu_type":        g.DisplayName,
+			"vram_gb":         g.MemoryInGB,
+			"num_gpus":        1,
+			"community_price": g.CommunityPrice,
+			"secure_price":    g.SecurePrice,
+			"stock_label":     rawStock,
+		}
+		if g.LowestPrice != nil {
+			if g.LowestPrice.MinimumBidPrice != nil && *g.LowestPrice.MinimumBidPrice > 0 {
+				rpSpecs["spot_price"] = *g.LowestPrice.MinimumBidPrice
+			}
+			if g.LowestPrice.UninterruptablePrice != nil && *g.LowestPrice.UninterruptablePrice > 0 {
+				rpSpecs["ondemand_price"] = *g.LowestPrice.UninterruptablePrice
+			}
+		}
+
 		offers = append(offers, model.RawOffer{
 			ProviderSlug:         src.Slug,
 			Category:             model.CategoryAI,
@@ -416,15 +475,8 @@ func (c *RunPodConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 			StockStatus:          stock,
 			IsEphemeral:          false,
 			SourceURL:            "https://www.runpod.io/pricing",
-			Specs: map[string]any{
-				"gpu_type":        g.DisplayName,
-				"vram_gb":         g.MemoryInGB,
-				"num_gpus":        1,
-				"community_price": g.CommunityPrice,
-				"secure_price":    g.SecurePrice,
-				"stock_label":     rawStock,
-			},
-			Tags: []string{"gpu", "runpod"},
+			Specs:                rpSpecs,
+			Tags:                 []string{"gpu", "runpod"},
 		})
 	}
 	res.Offers = offers

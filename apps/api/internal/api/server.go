@@ -24,6 +24,7 @@ type ReadStore interface {
 	GetMeta(ctx context.Context, schedulerMode string) (*model.MetaResponse, error)
 	QueryOffers(ctx context.Context, f db.OfferFilter) ([]model.Offer, int, error)
 	GetOffersByIDs(ctx context.Context, ids []int64) ([]model.Offer, error)
+	GetOfferHistoryStats(ctx context.Context, ids []int64) (map[int64]db.OfferHistoryStat, error)
 	GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error)
 	GetOfferByProviderSlug(ctx context.Context, provider, slug string) (*model.Offer, []model.OfferHistory, error)
 	GetAuctions(ctx context.Context, limit int) ([]model.Offer, error)
@@ -210,20 +211,27 @@ func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	f := db.OfferFilter{
-		Category:     q.Get("category"),
-		SubCategory:  q.Get("sub_category"),
-		Provider:     q.Get("provider"),
-		Region:       q.Get("region"),
-		Stock:        q.Get("stock"),
-		BillingCycle: q.Get("billing_cycle"),
-		Query:        strings.TrimSpace(q.Get("q")),
+		Category:        q.Get("category"),
+		SubCategory:     q.Get("sub_category"),
+		Provider:        q.Get("provider"),
+		Region:          q.Get("region"),
+		Stock:           q.Get("stock"),
+		BillingCycle:    q.Get("billing_cycle"),
+		Query:           strings.TrimSpace(q.Get("q")),
+		NVMeOnly:        parseQueryBool(q.Get("nvme_only")),
+		RouteOnly:       parseQueryBool(q.Get("route_only")),
+		NoSetupFee:      parseQueryBool(q.Get("no_setup")),
+		OpenWeightOnly:  parseQueryBool(q.Get("open_weight")),
+		HasCacheOnly:    parseQueryBool(q.Get("has_cache")),
+		ChannelType:     strings.TrimSpace(q.Get("channel")),
+		SMSOnly:         parseQueryBool(q.Get("sms_only")),
 		FreeOnly:        parseQueryBool(q.Get("free_only")),
 		HideFree:        parseQueryBool(q.Get("hide_free")),
 		ExcludeIPv6Only: parseQueryBool(q.Get("exclude_ipv6")),
 		GroupSKU:        parseQueryBool(q.Get("group_sku")),
 		Sort:            q.Get("sort"),
-		Limit:        parseQueryInt(q.Get("limit"), 50),
-		Offset:       parseQueryInt(q.Get("offset"), 0),
+		Limit:           parseQueryInt(q.Get("limit"), 50),
+		Offset:          parseQueryInt(q.Get("offset"), 0),
 	}
 	if v := parseQueryFloatPtr(q.Get("max_usd")); v != nil {
 		f.MaxUSD = v
@@ -234,8 +242,17 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 	if v := parseQueryFloatPtr(q.Get("min_ram_gb")); v != nil && *v > 0 {
 		f.MinRAMGB = v
 	}
+	if v := parseQueryFloatPtr(q.Get("min_disk_gb")); v != nil && *v > 0 {
+		f.MinDiskGB = v
+	}
+	if v := parseQueryInt(q.Get("min_ctx_k"), 0); v > 0 {
+		f.MinCtxK = &v
+	}
 	if v := parseQueryFloatPtr(q.Get("min_vram_gb")); v != nil && *v > 0 {
 		f.MinVRAMGB = v
+	}
+	if v := parseQueryInt(q.Get("gpu_count"), 0); v > 0 {
+		f.GPUCount = &v
 	}
 	if v := parseQueryFloatPtr(q.Get("min_data_gb")); v != nil && *v > 0 {
 		f.MinDataGB = v
@@ -467,8 +484,16 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 			missing = append(missing, id)
 		}
 	}
+	historyStats, hErr := s.store.GetOfferHistoryStats(r.Context(), ids)
+	if hErr != nil || historyStats == nil {
+		historyStats = map[int64]db.OfferHistoryStat{}
+	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "missing_ids": missing})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":         items,
+		"missing_ids":   missing,
+		"history_stats": historyStats,
+	})
 }
 
 func (s *Server) handleIndexNowKey(w http.ResponseWriter, r *http.Request) {

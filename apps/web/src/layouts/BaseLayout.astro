@@ -13,12 +13,14 @@ import Head from "@/components/Head.astro";
 import { CompareBar } from "@/components/ui/CompareBar";
 import { HeaderControls } from "@/components/ui/HeaderControls";
 import { DICT } from "@/i18n/dict";
+import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import {
   LOCALE_CONFIGS,
   feedHref,
   localizePath,
   type SupportedLocale,
 } from "@/i18n/locales";
+import { getProviderBrand } from "@/lib/providerBrands";
 
 interface Props {
   locale: SupportedLocale;
@@ -33,7 +35,49 @@ interface Props {
 
 const { locale, strippedPath, activeNav, title, description, jsonLd, noindex = false, disableAutoLang = false } = Astro.props;
 const t = DICT[locale];
+const mStr = MARKET_STRINGS[locale];
 const locCfg = LOCALE_CONFIGS[locale];
+const radarPath = localizePath("/radar", locale);
+const providerBase = localizePath("/providers", locale);
+
+const RAIL_PROVIDERS = [
+  { slug: "vultr", name: "Vultr" },
+  { slug: "linode", name: "Linode" },
+  { slug: "bandwagonhost", name: "Bandwagon" },
+  { slug: "hetzner_auction", name: "Hetzner SB" },
+  { slug: "hetzner_dedicated", name: "Hetzner" },
+  { slug: "ovh_eco", name: "OVH Eco" },
+];
+
+const controlLabels = {
+  searchShortcut: t.nav.searchShortcut,
+  searchHint: mStr.homeSearchPh,
+  langLabel: t.nav.langLabel,
+  langMenuAria: t.nav.langMenuAria,
+  themeAria: t.nav.themeAria,
+  themeLight: t.nav.themeLight,
+  themeSystem: t.nav.themeSystem,
+  themeDark: t.nav.themeDark,
+  search: {
+    ...t.search,
+    navRadar: t.nav.radar,
+    navAuctions: t.nav.auctions,
+    navCollections: t.nav.collections,
+    navCompare: t.nav.compare,
+    navAlerts: t.nav.alerts,
+    navMcp: t.nav.mcp,
+  },
+};
+
+const RAIL_LABELS: Record<SupportedLocale, [string, string, string]> = {
+  zh: ["总览", "分类", "商家"],
+  en: ["Overview", "Markets", "Providers"],
+  ja: ["概要", "カテゴリ", "提供元"],
+  ko: ["개요", "분류", "공급사"],
+  es: ["Resumen", "Mercados", "Proveedores"],
+  de: ["Übersicht", "Märkte", "Anbieter"],
+};
+const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
 ---
 <!doctype html>
 <html lang={locCfg.htmlLang} data-locale={locale} data-no-autolang={disableAutoLang ? "true" : undefined}>
@@ -48,69 +92,119 @@ const locCfg = LOCALE_CONFIGS[locale];
     />
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar-inner">
-        <a class="brand-link" href={localizePath("/", locale)}>
-          <img class="brand-icon" src="/favicon.svg" width="26" height="26" alt="" />
-          <span>{t.brand}</span>
-          {locale === "zh" && <span class="brand-sub-tag">{t.brandEn}</span>}
-        </a>
+    <header class="global-topbar">
+      <div class="global-topbar-row">
+        <div class="topbar-brand-slot">
+          <a class="brand-link" href={localizePath("/", locale)}>
+            <img class="brand-icon" src="/favicon.svg" width="24" height="24" alt="" />
+            <span>{t.brand}</span>
+          </a>
+        </div>
 
-        <nav class="nav-links" aria-label="Primary">
-          <a class:list={["nav-link", activeNav === "radar" && "active"]} href={localizePath("/radar", locale)}>{t.nav.radar}</a>
-          <a class:list={["nav-link", activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
-          <a class:list={["nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
-          <a class:list={["nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
-          <a class:list={["nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
+        <nav class="topbar-nav" aria-label="Utility navigation">
+          <a class:list={["topbar-nav-link", activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
+          <a class:list={["topbar-nav-link", activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
+          <a class:list={["topbar-nav-link", activeNav === "collections" && "active"]} href={localizePath("/collections", locale)}>{t.nav.collections}</a>
+          <a class:list={["topbar-nav-link", activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
+          <a class:list={["topbar-nav-link", activeNav === "mcp" && "active"]} href={localizePath("/mcp-guide", locale)}>MCP / RSS</a>
         </nav>
 
         <HeaderControls
           client:load
           locale={locale}
           strippedPath={strippedPath}
-          labels={{
-            searchShortcut: t.nav.searchShortcut,
-            langLabel: t.nav.langLabel,
-            langMenuAria: t.nav.langMenuAria,
-            themeAria: t.nav.themeAria,
-            themeLight: t.nav.themeLight,
-            themeSystem: t.nav.themeSystem,
-            themeDark: t.nav.themeDark,
-            search: {
-              ...t.search,
-              navRadar: t.nav.radar,
-              navAuctions: t.nav.auctions,
-              navCollections: t.nav.collections,
-              navCompare: t.nav.compare,
-              navAlerts: t.nav.alerts,
-              navMcp: t.nav.mcp,
-            },
-          }}
+          labels={controlLabels}
         />
       </div>
+
+      <nav class="mobile-nav" aria-label="Mobile navigation">
+        <a class:list={[activeNav === "home" && "active"]} href={localizePath("/", locale)}>{lblOverview}</a>
+        <a class:list={[activeNav === "radar" && "active"]} href={radarPath}>{t.nav.radar}</a>
+        <a class:list={[activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>{t.nav.auctions}</a>
+        <a class:list={[activeNav === "alerts" && "active"]} href={localizePath("/alerts", locale)}>{t.nav.alerts}</a>
+        <a class:list={[activeNav === "compare" && "active"]} href={localizePath("/compare", locale)}>{t.nav.compare}</a>
+        <a class:list={[activeNav === "providers" && "active"]} href={providerBase}>{t.nav.providers}</a>
+      </nav>
     </header>
 
-    <main class="main-wrap">
-      <slot />
-    </main>
+    <div class="app-shell">
+      <aside class="sidebar-rail" aria-label="Market navigation">
+        <nav class="rail-group" aria-label={grpMarkets}>
+          <div class="rail-label">{grpMarkets}</div>
+          <a class:list={["rail-item", activeNav === "home" && "active"]} href={localizePath("/", locale)}>
+            <span class="rail-item-left">{lblOverview}</span>
+          </a>
+          <a class:list={["rail-item", strippedPath === "/radar" && "active"]} data-rail-market="vps" href={`${radarPath}?market=vps`}>
+            <span class="rail-item-left">{mStr.tabs.vps}</span>
+            <span class="rail-count" id="rail-cnt-vps">—</span>
+          </a>
+          <a class:list={["rail-item", activeNav === "auctions" && "active"]} href={localizePath("/auctions", locale)}>
+            <span class="rail-item-left">{t.nav.auctions}</span>
+            <span class="rail-count" id="rail-cnt-auc">—</span>
+          </a>
+          <a class="rail-item" data-rail-market="llm" href={`${radarPath}?market=llm`}>
+            <span class="rail-item-left">{mStr.tabs.llm}</span>
+            <span class="rail-count" id="rail-cnt-llm">—</span>
+          </a>
+          <a class="rail-item" data-rail-market="gpu" href={`${radarPath}?market=gpu`}>
+            <span class="rail-item-left">{mStr.tabs.gpu}</span>
+            <span class="rail-count" id="rail-cnt-gpu">—</span>
+          </a>
+          <a class="rail-item" data-rail-market="esim" href={`${radarPath}?market=esim`}>
+            <span class="rail-item-left">{mStr.tabs.esim}</span>
+            <span class="rail-count" id="rail-cnt-esim">—</span>
+          </a>
+          <a class="rail-item" data-rail-market="domains" href={`${radarPath}?market=domains`}>
+            <span class="rail-item-left">{mStr.tabs.domains}</span>
+            <span class="rail-count" id="rail-cnt-cloud">—</span>
+          </a>
+        </nav>
 
-    <footer class="site-footer">
-      <div class="footer-inner">
-        <span>{t.pages.disclaimer}</span>
-        <div class="footer-links">
-          <a href={localizePath("/providers", locale)}>{t.nav.providers}</a>
-          <a href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
-          <a href={localizePath("/about", locale)}>{t.pages.footerAbout}</a>
-          <a href={localizePath("/mcp-guide", locale)}>{t.pages.footerMcp}</a>
-          <a href={feedHref("rss", locale)} target="_blank" rel="noopener">{t.pages.footerRss}</a>
-          <a href={feedHref("atom", locale)} target="_blank" rel="noopener">{t.pages.footerAtom}</a>
-          <a href="/llms.txt" target="_blank" rel="noopener">{t.pages.footerLlms}</a>
-          <a href={locale === "en" ? "/llms-full.txt" : `/llms-full.txt?lang=${locale}`} target="_blank" rel="noopener">{t.pages.footerLlmsFull}</a>
-          <a href="/data/latest.json" target="_blank" rel="noopener">{t.pages.footerJson}</a>
-          <a href="/sitemap.xml" target="_blank" rel="noopener">{t.pages.footerSitemap}</a>
-        </div>
+        <nav class="rail-group" aria-label={grpProviders}>
+          <div class="rail-label">{grpProviders}</div>
+          {RAIL_PROVIDERS.map((p) => {
+            const b = getProviderBrand(p.slug, p.name);
+            const isProvActive = strippedPath === `/providers/${p.slug}`;
+            return (
+              <a class:list={["rail-item", isProvActive && "active"]} href={`${providerBase}${p.slug}/`}>
+                <span class="rail-item-left">
+                  <span class="prov-dot" style={`background:${b.bg};`} aria-hidden="true"></span>
+                  <span>{p.name}</span>
+                </span>
+                <span class="rail-count" id={`rail-prov-${p.slug}`}>—</span>
+              </a>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <div class="app-main">
+        <main class="main-wrap">
+          <slot />
+        </main>
+
+        <footer class="site-footer">
+          <div class="footer-inner">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span>{t.pages.disclaimer}</span>
+              <span class="update-stamp" id="global-updated-stamp" style="display:none;"><span class="update-dot" aria-hidden="true"></span><span id="global-updated-text"></span></span>
+            </div>
+            <div class="footer-links">
+              <a href={providerBase}>{t.nav.providers}</a>
+              <a href={localizePath("/regions/jp", locale)}>{t.nav.regions}</a>
+              <a href={localizePath("/about", locale)}>{t.pages.footerAbout}</a>
+              <a href={localizePath("/mcp-guide", locale)}>{t.pages.footerMcp}</a>
+              <a href={feedHref("rss", locale)} target="_blank" rel="noopener">{t.pages.footerRss}</a>
+              <a href={feedHref("atom", locale)} target="_blank" rel="noopener">{t.pages.footerAtom}</a>
+              <a href="/llms.txt" target="_blank" rel="noopener">{t.pages.footerLlms}</a>
+              <a href={locale === "en" ? "/llms-full.txt" : `/llms-full.txt?lang=${locale}`} target="_blank" rel="noopener">{t.pages.footerLlmsFull}</a>
+              <a href="/data/latest.json" target="_blank" rel="noopener">{t.pages.footerJson}</a>
+              <a href="/sitemap.xml" target="_blank" rel="noopener">{t.pages.footerSitemap}</a>
+            </div>
+          </div>
+        </footer>
       </div>
-    </footer>
+    </div>
 
     <CompareBar
       client:load
@@ -121,5 +215,76 @@ const locCfg = LOCALE_CONFIGS[locale];
         barClear: t.compare.barClear,
       }}
     />
+
+    <script is:inline define:vars={{ isRadarPage: strippedPath === "/radar", updPrefix: locale === "zh" ? "更新于" : locale === "ja" ? "更新" : locale === "ko" ? "업데이트" : locale === "es" ? "Actualizado" : locale === "de" ? "Stand" : "Updated" }}>
+      (() => {
+        const syncRailMarket = (mk) => {
+          if (!isRadarPage) return;
+          const active = mk || new URLSearchParams(window.location.search).get("market") || "vps";
+          document.querySelectorAll("[data-rail-market]").forEach((el) => {
+            el.classList.toggle("active", el.getAttribute("data-rail-market") === active);
+          });
+        };
+        syncRailMarket();
+        window.addEventListener("cloudtape:market-change", (e) => syncRailMarket(e.detail));
+        if (isRadarPage) {
+          document.querySelectorAll("[data-rail-market]").forEach((el) => {
+            el.addEventListener("click", (e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              const mk = el.getAttribute("data-rail-market");
+              if (!mk) return;
+              e.preventDefault();
+              syncRailMarket(mk);
+              window.dispatchEvent(new CustomEvent("cloudtape:select-market", { detail: mk }));
+            });
+          });
+        }
+
+        const set = (id, v) => {
+          const el = document.getElementById(id);
+          if (el && v != null) el.textContent = String(v);
+        };
+        fetch("/api/v1/meta")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((m) => {
+            if (!m) return;
+            if (typeof m.live_auctions === "number") set("rail-cnt-auc", m.live_auctions);
+            if (m.last_updated_at) {
+              const d = new Date(m.last_updated_at);
+              if (!Number.isNaN(d.getTime())) {
+                const pad = (n) => String(n).padStart(2, "0");
+                const stamp = `${updPrefix} ${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                set("global-updated-text", stamp);
+                const wrap = document.getElementById("global-updated-stamp");
+                if (wrap) wrap.style.display = "inline-flex";
+              }
+            }
+            if (Array.isArray(m.categories)) {
+              for (const c of m.categories) {
+                if (c.category === "vps") set("rail-cnt-vps", c.in_stock_count);
+                if (c.category === "esim") set("rail-cnt-esim", c.in_stock_count);
+                if (c.category === "cloud") set("rail-cnt-cloud", c.in_stock_count);
+              }
+            }
+          })
+          .catch(() => {});
+        fetch("/api/v1/providers")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (!d || !Array.isArray(d.providers)) return;
+            let llmSum = 0;
+            let gpuSum = 0;
+            for (const p of d.providers) {
+              const cnt = Number(p.in_stock_count || 0);
+              set(`rail-prov-${p.slug}`, cnt || p.active_count || "—");
+              if (p.slug === "openrouter" || p.slug === "deepinfra") llmSum += cnt;
+              if (p.slug === "runpod" || p.slug === "shadeform") gpuSum += cnt;
+            }
+            if (llmSum > 0) set("rail-cnt-llm", llmSum);
+            if (gpuSum > 0) set("rail-cnt-gpu", gpuSum);
+          })
+          .catch(() => {});
+      })();
+    </script>
   </body>
 </html>
