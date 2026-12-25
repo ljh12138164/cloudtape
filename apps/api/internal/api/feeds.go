@@ -83,9 +83,13 @@ func (s *Server) collectFeedEntries(ctx context.Context, r *http.Request) ([]fee
 		region = ""
 	}
 	maxUSD := parseQueryFloatPtr(q.Get("max_usd"))
+	eventType := strings.TrimSpace(q.Get("event_type"))
+	if eventType == "all" {
+		eventType = ""
+	}
 
 	includeAuctions := parseQueryBool(q.Get("include_auctions"))
-	events, err := s.store.GetRecentAlerts(ctx, category, provider, region, maxUSD, 50, includeAuctions)
+	events, err := s.store.GetRecentAlerts(ctx, category, provider, region, eventType, maxUSD, 50, 0, includeAuctions)
 	if err != nil {
 		return nil, time.Time{}, meta, err
 	}
@@ -107,8 +111,8 @@ func (s *Server) collectFeedEntries(ctx context.Context, r *http.Request) ([]fee
 		})
 	}
 
-	// If no/few transition alerts exist yet, supplement with latest verified in-stock offers matching the filter
-	if len(entries) < 8 {
+	// If no/few transition alerts exist yet and caller did not pin a specific event_type, supplement with in-stock offers
+	if eventType == "" && len(entries) < 8 {
 		offers, _, qErr := s.store.QueryOffers(ctx, db.OfferFilter{
 			Category: category,
 			Provider: provider,
@@ -331,7 +335,7 @@ func (s *Server) handleLLMsTxt(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(fmt.Sprintf("- Full Catalog Index: %s/llms-full.txt (supports ?lang=en|zh|ja|ko|es|de)\n", origin))
 	b.WriteString(fmt.Sprintf("- MCP Streamable HTTP: `%s/mcp` (read-only, no API key required)\n", origin))
 	b.WriteString(fmt.Sprintf("- MCP Server Card: %s/mcp/server-card\n", origin))
-	b.WriteString(fmt.Sprintf("- RSS 2.0 Feed: %s/rss.xml (supports ?category=&region=&provider=&max_usd=&lang=)\n", origin))
+	b.WriteString(fmt.Sprintf("- RSS 2.0 Feed: %s/rss.xml (supports ?category=&region=&provider=&event_type=&max_usd=&include_auctions=&lang=)\n", origin))
 	b.WriteString(fmt.Sprintf("- Atom 1.0 Feed: %s/atom.xml (alias: /feed.atom)\n", origin))
 	b.WriteString(fmt.Sprintf("- Latest JSON Snapshot: %s/data/latest.json\n", origin))
 	b.WriteString(fmt.Sprintf("- Sitemap Index: %s/sitemap.xml\n", origin))

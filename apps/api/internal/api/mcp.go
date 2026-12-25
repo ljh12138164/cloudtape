@@ -301,20 +301,41 @@ func mcpToolDefinitions() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "search_offers",
-			"description": "Search live cloud offers across VPS/dedicated servers, AI GPU/LLM APIs, global eSIM plans, and domains/cloud storage.",
+			"description": "Search live cloud offers across VPS/dedicated servers, AI GPU/LLM APIs, global eSIM plans, and domains/cloud storage with structured hardware, pricing, and sorting filters.",
 			"annotations": ann,
 			"inputSchema": map[string]any{
 				"type":                 "object",
 				"additionalProperties": false,
 				"properties": map[string]any{
-					"category": map[string]any{"type": "string", "enum": []string{"vps", "ai", "esim", "cloud"}, "description": "Market channel"},
-					"q":        map[string]any{"type": "string", "maxLength": 100, "description": "Keyword matching title, provider, datacenter, or specs"},
-					"region":   map[string]any{"type": "string", "enum": []string{"us-west", "us-east", "eu", "jp", "sg", "hk", "au", "global"}},
-					"provider": map[string]any{"type": "string", "maxLength": 64, "description": "Provider slug, e.g. hetzner_auction, vultr, openrouter, porkbun"},
-					"stock":    map[string]any{"type": "string", "enum": []string{"in_stock", "all"}, "default": "in_stock"},
-					"max_usd":  map[string]any{"type": "number", "minimum": 0, "description": "Upper price cap in USD"},
-					"sort":     map[string]any{"type": "string", "enum": []string{"price_asc", "price_desc", "unit_asc", "updated_desc"}, "default": "price_asc"},
-					"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+					"category":      map[string]any{"type": "string", "enum": []string{"vps", "ai", "esim", "cloud"}, "description": "Market channel"},
+					"sub_category":  map[string]any{"type": "string", "enum": []string{"vps_only", "dedicated", "llm-api", "gpu-cloud", "domain", "infra"}, "description": "Optional sub-market"},
+					"q":             map[string]any{"type": "string", "maxLength": 100, "description": "Keyword matching title, provider, datacenter, or specs (supports Chinese/English aliases & intents)"},
+					"region":        map[string]any{"type": "string", "enum": []string{"us-west", "us-east", "eu", "jp", "sg", "hk", "au", "global"}},
+					"provider":      map[string]any{"type": "string", "maxLength": 64, "description": "Provider slug, e.g. hetzner_auction, vultr, openrouter, porkbun, cloudflare_registrar"},
+					"stock":         map[string]any{"type": "string", "enum": []string{"in_stock", "all"}, "default": "in_stock"},
+					"billing_cycle": map[string]any{"type": "string", "enum": []string{"monthly", "quarterly", "semiannual", "annual"}},
+					"max_usd":       map[string]any{"type": "number", "minimum": 0, "description": "Upper price cap in USD"},
+					"min_cpu":       map[string]any{"type": "integer", "minimum": 1, "description": "Minimum vCPU / physical cores"},
+					"min_ram_gb":    map[string]any{"type": "number", "minimum": 0, "description": "Minimum RAM in GB"},
+					"min_disk_gb":   map[string]any{"type": "number", "minimum": 0, "description": "Minimum disk in GB"},
+					"nvme_only":     map[string]any{"type": "boolean", "description": "Only NVMe SSD offers"},
+					"route_only":    map[string]any{"type": "boolean", "description": "Only CN2/9929/optimized network routes"},
+					"no_setup":      map[string]any{"type": "boolean", "description": "Zero one-time setup fee"},
+					"exclude_ipv6":  map[string]any{"type": "boolean", "description": "Exclude IPv6-only plans without IPv4"},
+					"group_sku":     map[string]any{"type": "boolean", "description": "Deduplicate multi-datacenter VPS plans by SKU"},
+					"min_ctx_k":     map[string]any{"type": "integer", "minimum": 1, "description": "Minimum LLM context length in K tokens"},
+					"open_weight":   map[string]any{"type": "boolean", "description": "Only open-weight LLM models"},
+					"has_cache":     map[string]any{"type": "boolean", "description": "Only LLM models with prompt cache pricing"},
+					"free_only":     map[string]any{"type": "boolean", "description": "Only free LLM tiers"},
+					"hide_free":     map[string]any{"type": "boolean", "description": "Hide free LLM tiers"},
+					"min_vram_gb":   map[string]any{"type": "number", "minimum": 0, "description": "Minimum GPU VRAM in GB"},
+					"gpu_count":     map[string]any{"type": "integer", "minimum": 1, "description": "Exact GPU count (e.g. 1, 2, 4, 8)"},
+					"min_data_gb":   map[string]any{"type": "number", "minimum": 0, "description": "Minimum eSIM data pack in GB"},
+					"min_days":      map[string]any{"type": "integer", "minimum": 1, "description": "Minimum eSIM validity days"},
+					"channel":       map[string]any{"type": "string", "enum": []string{"b2c", "b2b"}, "description": "eSIM retail (b2c) or wholesale (b2b) channel"},
+					"sms_only":      map[string]any{"type": "boolean", "description": "Only eSIM plans supporting SMS"},
+					"sort":          map[string]any{"type": "string", "enum": []string{"relevance", "price_asc", "price_desc", "unit_asc", "ram_desc", "disk_desc", "vram_desc", "output_asc", "input_asc", "ctx_desc", "renewal_asc", "tco3_asc", "updated_desc"}, "default": "price_asc"},
+					"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
 				},
 			},
 		},
@@ -340,11 +361,13 @@ func mcpToolDefinitions() []map[string]any {
 				"type":                 "object",
 				"additionalProperties": false,
 				"properties": map[string]any{
-					"q":         map[string]any{"type": "string", "maxLength": 80, "description": "Filter by CPU model, datacenter (FSN1/HEL1/NBG1), or disk"},
-					"nvme_only": map[string]any{"type": "boolean", "default": false},
-					"ecc_only":  map[string]any{"type": "boolean", "default": false},
-					"max_eur":   map[string]any{"type": "number", "minimum": 0},
-					"limit":     map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+					"q":           map[string]any{"type": "string", "maxLength": 80, "description": "Filter by CPU model, datacenter (FSN1/HEL1/NBG1), or disk"},
+					"nvme_only":   map[string]any{"type": "boolean", "default": false},
+					"ecc_only":    map[string]any{"type": "boolean", "default": false},
+					"min_ram_gb":  map[string]any{"type": "number", "minimum": 0},
+					"min_disk_gb": map[string]any{"type": "number", "minimum": 0},
+					"max_eur":     map[string]any{"type": "number", "minimum": 0},
+					"limit":       map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
 				},
 			},
 		},
@@ -356,11 +379,13 @@ func mcpToolDefinitions() []map[string]any {
 				"type":                 "object",
 				"additionalProperties": false,
 				"properties": map[string]any{
-					"category": map[string]any{"type": "string", "enum": []string{"vps", "ai", "esim", "cloud"}},
-					"region":   map[string]any{"type": "string", "enum": []string{"us-west", "us-east", "eu", "jp", "sg", "hk", "au", "global"}},
-					"provider": map[string]any{"type": "string", "maxLength": 64},
-					"max_usd":  map[string]any{"type": "number", "minimum": 0},
-					"limit":    map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+					"category":         map[string]any{"type": "string", "enum": []string{"vps", "ai", "esim", "cloud"}},
+					"region":           map[string]any{"type": "string", "enum": []string{"us-west", "us-east", "eu", "jp", "sg", "hk", "au", "global"}},
+					"provider":         map[string]any{"type": "string", "maxLength": 64},
+					"event_type":       map[string]any{"type": "string", "enum": []string{"price_drop", "price_up", "price_rise", "restock", "new", "out_of_stock"}},
+					"include_auctions": map[string]any{"type": "boolean", "default": false},
+					"max_usd":          map[string]any{"type": "number", "minimum": 0},
+					"limit":            map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
 				},
 			},
 		},
@@ -440,14 +465,35 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 	switch name {
 	case "search_offers":
 		var args struct {
-			Category string   `json:"category"`
-			Q        string   `json:"q"`
-			Region   string   `json:"region"`
-			Provider string   `json:"provider"`
-			Stock    string   `json:"stock"`
-			MaxUSD   *float64 `json:"max_usd"`
-			Sort     string   `json:"sort"`
-			Limit    int      `json:"limit"`
+			Category     string   `json:"category"`
+			SubCategory  string   `json:"sub_category"`
+			Q            string   `json:"q"`
+			Region       string   `json:"region"`
+			Provider     string   `json:"provider"`
+			Stock        string   `json:"stock"`
+			BillingCycle string   `json:"billing_cycle"`
+			MaxUSD       *float64 `json:"max_usd"`
+			MinCPU       *int     `json:"min_cpu"`
+			MinRAMGB     *float64 `json:"min_ram_gb"`
+			MinDiskGB    *float64 `json:"min_disk_gb"`
+			NVMeOnly     bool     `json:"nvme_only"`
+			RouteOnly    bool     `json:"route_only"`
+			NoSetup      bool     `json:"no_setup"`
+			ExcludeIPv6  bool     `json:"exclude_ipv6"`
+			GroupSKU     bool     `json:"group_sku"`
+			MinCtxK      *int     `json:"min_ctx_k"`
+			OpenWeight   bool     `json:"open_weight"`
+			HasCache     bool     `json:"has_cache"`
+			FreeOnly     bool     `json:"free_only"`
+			HideFree     bool     `json:"hide_free"`
+			MinVRAMGB    *float64 `json:"min_vram_gb"`
+			GPUCount     *int     `json:"gpu_count"`
+			MinDataGB    *float64 `json:"min_data_gb"`
+			MinDays      *int     `json:"min_days"`
+			Channel      string   `json:"channel"`
+			SMSOnly      bool     `json:"sms_only"`
+			Sort         string   `json:"sort"`
+			Limit        int      `json:"limit"`
 		}
 		if len(rawArgs) > 0 {
 			if err := json.Unmarshal(rawArgs, &args); err != nil {
@@ -461,17 +507,42 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 			args.Limit = 10
 		}
 		if args.Sort == "" {
-			args.Sort = "price_asc"
+			if strings.TrimSpace(args.Q) != "" {
+				args.Sort = "relevance"
+			} else {
+				args.Sort = "price_asc"
+			}
 		}
 		items, total, err := s.store.QueryOffers(readCtx, db.OfferFilter{
-			Category: args.Category,
-			Query:    strings.TrimSpace(args.Q),
-			Region:   args.Region,
-			Provider: args.Provider,
-			Stock:    args.Stock,
-			MaxUSD:   args.MaxUSD,
-			Sort:     args.Sort,
-			Limit:    args.Limit,
+			Category:        args.Category,
+			SubCategory:     args.SubCategory,
+			Query:           strings.TrimSpace(args.Q),
+			Region:          args.Region,
+			Provider:        args.Provider,
+			Stock:           args.Stock,
+			BillingCycle:    args.BillingCycle,
+			MaxUSD:          args.MaxUSD,
+			MinCPU:          args.MinCPU,
+			MinRAMGB:        args.MinRAMGB,
+			MinDiskGB:       args.MinDiskGB,
+			NVMeOnly:        args.NVMeOnly,
+			RouteOnly:       args.RouteOnly,
+			NoSetupFee:      args.NoSetup,
+			ExcludeIPv6Only: args.ExcludeIPv6,
+			GroupSKU:        args.GroupSKU,
+			MinCtxK:         args.MinCtxK,
+			OpenWeightOnly:  args.OpenWeight,
+			HasCacheOnly:    args.HasCache,
+			FreeOnly:        args.FreeOnly,
+			HideFree:        args.HideFree,
+			MinVRAMGB:       args.MinVRAMGB,
+			GPUCount:        args.GPUCount,
+			MinDataGB:       args.MinDataGB,
+			MinDays:         args.MinDays,
+			ChannelType:     args.Channel,
+			SMSOnly:         args.SMSOnly,
+			Sort:            args.Sort,
+			Limit:           args.Limit,
 		})
 		if err != nil {
 			return mcpToolErr("Failed to query offers.")
@@ -513,18 +584,26 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 			}
 			return mcpToolErr("Failed to load offer detail.")
 		}
+		variants, _ := s.store.GetOfferVariants(readCtx, offer)
+		varOut := make([]map[string]any, 0, len(variants))
+		for _, v := range variants {
+			varOut = append(varOut, presentMCPOffer(v, origin))
+		}
 		return mcpToolResult(map[string]any{
-			"offer":   presentMCPOffer(*offer, origin),
-			"history": history,
+			"offer":    presentMCPOffer(*offer, origin),
+			"history":  history,
+			"variants": varOut,
 		})
 
 	case "list_auctions":
 		var args struct {
-			Q        string   `json:"q"`
-			NVMeOnly bool     `json:"nvme_only"`
-			ECCOnly  bool     `json:"ecc_only"`
-			MaxEUR   *float64 `json:"max_eur"`
-			Limit    int      `json:"limit"`
+			Q         string   `json:"q"`
+			NVMeOnly  bool     `json:"nvme_only"`
+			ECCOnly   bool     `json:"ecc_only"`
+			MinRAMGB  *float64 `json:"min_ram_gb"`
+			MinDiskGB *float64 `json:"min_disk_gb"`
+			MaxEUR    *float64 `json:"max_eur"`
+			Limit     int      `json:"limit"`
 		}
 		if len(rawArgs) > 0 {
 			if err := json.Unmarshal(rawArgs, &args); err != nil {
@@ -534,7 +613,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 		if args.Limit <= 0 || args.Limit > 20 {
 			args.Limit = 10
 		}
-		items, err := s.store.GetAuctions(readCtx, 150)
+		items, err := s.store.GetAuctions(readCtx, 250)
 		if err != nil {
 			return mcpToolErr("Failed to query live auctions.")
 		}
@@ -548,6 +627,16 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 			}
 			if args.ECCOnly {
 				if v, _ := o.Specs["ecc"].(bool); !v {
+					continue
+				}
+			}
+			if args.MinRAMGB != nil && *args.MinRAMGB > 0 {
+				if r, _ := o.Specs["ram_gb"].(float64); r < *args.MinRAMGB {
+					continue
+				}
+			}
+			if args.MinDiskGB != nil && *args.MinDiskGB > 0 {
+				if d, _ := o.Specs["disk_gb"].(float64); d < *args.MinDiskGB {
 					continue
 				}
 			}
@@ -572,11 +661,13 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 
 	case "list_alerts":
 		var args struct {
-			Category string   `json:"category"`
-			Region   string   `json:"region"`
-			Provider string   `json:"provider"`
-			MaxUSD   *float64 `json:"max_usd"`
-			Limit    int      `json:"limit"`
+			Category        string   `json:"category"`
+			Region          string   `json:"region"`
+			Provider        string   `json:"provider"`
+			EventType       string   `json:"event_type"`
+			IncludeAuctions bool     `json:"include_auctions"`
+			MaxUSD          *float64 `json:"max_usd"`
+			Limit           int      `json:"limit"`
 		}
 		if len(rawArgs) > 0 {
 			if err := json.Unmarshal(rawArgs, &args); err != nil {
@@ -586,7 +677,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 		if args.Limit <= 0 || args.Limit > 20 {
 			args.Limit = 10
 		}
-		items, err := s.store.GetRecentAlerts(readCtx, args.Category, args.Provider, args.Region, args.MaxUSD, args.Limit, args.Provider == "hetzner_auction")
+		items, err := s.store.GetRecentAlerts(readCtx, args.Category, args.Provider, args.Region, args.EventType, args.MaxUSD, args.Limit, 0, args.IncludeAuctions || args.Provider == "hetzner_auction")
 		if err != nil {
 			return mcpToolErr("Failed to query alerts.")
 		}

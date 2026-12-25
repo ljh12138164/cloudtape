@@ -206,6 +206,8 @@ func (c *HetznerDedicatedConnector) Fetch(ctx context.Context, src config.Source
 		}
 
 		ramGB := int(extractFirstFloat(ramStr))
+		diskGB := parseTotalDiskGB(storage)
+		cpuCores := parseCPUCores(cpu)
 		var unitUSD *float64
 		if ramGB > 0 && usdMonth > 0 {
 			unitUSD = ptrFloat(usdMonth / float64(ramGB))
@@ -221,6 +223,24 @@ func (c *HetznerDedicatedConnector) Fetch(ctx context.Context, src config.Source
 		}
 		if hasNVMe {
 			tags = append(tags, "nvme")
+		}
+
+		specs := map[string]any{
+			"cpu":          cpu,
+			"ram_gb":       ramGB,
+			"ram_raw":      ramStr,
+			"ecc":          hasECC,
+			"has_nvme":     hasNVMe,
+			"has_ipv4":     true,
+			"disk_summary": storage,
+			"gpu":          gpu,
+			"price_usd":    usdMonth,
+		}
+		if diskGB > 0 {
+			specs["disk_gb"] = diskGB
+		}
+		if cpuCores > 0 {
+			specs["cpu_cores"] = cpuCores
 		}
 
 		offers = append(offers, model.RawOffer{
@@ -244,18 +264,8 @@ func (c *HetznerDedicatedConnector) Fetch(ctx context.Context, src config.Source
 			StockStatus:          model.StockInStock,
 			IsEphemeral:          false,
 			SourceURL:            pageURL,
-			Specs: map[string]any{
-				"cpu":          cpu,
-				"ram_gb":       ramGB,
-				"ram_raw":      ramStr,
-				"ecc":          hasECC,
-				"has_nvme":     hasNVMe,
-				"has_ipv4":     true,
-				"disk_summary": storage,
-				"gpu":          gpu,
-				"price_usd":    usdMonth,
-			},
-			Tags: tags,
+			Specs:                specs,
+			Tags:                 tags,
 		})
 	}
 	res.Offers = offers
@@ -636,6 +646,7 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 		ramName := strings.TrimSpace(s.RAM.Name)
 		storageName := strings.TrimSpace(s.Storage.Name)
 		ramGB := int(extractFirstFloat(ramName))
+		diskGB := parseTotalDiskGB(storageName)
 		for dc, avail := range s.AvailabilityByDatacenter {
 			monthlyRaw := s.Price.Monthly
 			setupRaw := s.Price.Setup
@@ -666,9 +677,23 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				title = fmt.Sprintf("OVHcloud %s (%s)", s.Name, specLabel)
 			}
 
-			var unitUSD *float64
-			if ramGB > 0 {
-				unitUSD = ptrFloat((monthlyEUR * 1.08) / float64(ramGB))
+			specs := map[string]any{
+				"plan_code":      s.PlanCode,
+				"cpu":            strings.TrimSpace(s.CPUDetails.Brand + " " + s.CPUDetails.Model),
+				"vcpu":           s.CPUDetails.Cores,
+				"cpu_threads":    s.CPUDetails.Threads,
+				"ram_gb":         ramGB,
+				"ram_raw":        ramName,
+				"ecc":            strings.Contains(strings.ToLower(ramName), "ecc"),
+				"has_nvme":       strings.Contains(strings.ToLower(storageName), "nvme"),
+				"has_ipv4":       true,
+				"disk_summary":   storageName,
+				"bandwidth_mbps": s.BandwidthMbps,
+				"raw_avail":      avail,
+				"subsidiary":     "FR",
+			}
+			if diskGB > 0 {
+				specs["disk_gb"] = diskGB
 			}
 
 			offers = append(offers, model.RawOffer{
@@ -685,27 +710,13 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				SetupFee:        setupEUR,
 				PriceBasis:      "month",
 				BillingCycle:    "monthly",
-				UnitMetricUSD:   unitUSD,
+				// UnitMetricUSD is computed from live FX rates in Store.ReconcileSnapshot.
 				UnitMetricLabel: "$/GB RAM",
 				StockStatus:     stock,
 				IsEphemeral:     false,
 				SourceURL:       fmt.Sprintf("https://eco.ovhcloud.com/en/?display=list&search=%s", s.Name),
-				Specs: map[string]any{
-					"plan_code":      s.PlanCode,
-					"cpu":            strings.TrimSpace(s.CPUDetails.Brand + " " + s.CPUDetails.Model),
-					"vcpu":           s.CPUDetails.Cores,
-					"cpu_threads":    s.CPUDetails.Threads,
-					"ram_gb":         ramGB,
-					"ram_raw":        ramName,
-					"ecc":            strings.Contains(strings.ToLower(ramName), "ecc"),
-					"has_nvme":       strings.Contains(strings.ToLower(storageName), "nvme"),
-					"has_ipv4":       true,
-					"disk_summary":   storageName,
-					"bandwidth_mbps": s.BandwidthMbps,
-					"raw_avail":      avail,
-					"subsidiary":     "FR",
-				},
-				Tags: []string{"dedicated", "ovh-eco"},
+				Specs:           specs,
+				Tags:            []string{"dedicated", "ovh-eco"},
 			})
 		}
 	}

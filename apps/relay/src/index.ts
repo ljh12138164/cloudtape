@@ -8,6 +8,7 @@ export interface Env {
 
 const ALLOWED_HOSTS = new Set([
   "bandwagonhost.com",
+  "bwh81.net",
   "www.airalo.com",
   "app.esimaccess.com",
   "console.vast.ai",

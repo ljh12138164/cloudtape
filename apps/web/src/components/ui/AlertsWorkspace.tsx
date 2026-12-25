@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Rss } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
@@ -11,6 +11,7 @@ import { UiSelect } from "./UiSelect";
 
 export interface AlertEventDTO {
   id: number;
+  offer_id?: number;
   event_type: string;
   offer_title: string;
   provider_slug?: string;
@@ -24,72 +25,129 @@ export interface AlertEventDTO {
   recorded_at: string;
 }
 
+interface ProviderBrief {
+  slug: string;
+  name: string;
+  category: string;
+}
+
 interface AlertsWorkspaceProps {
   locale: SupportedLocale;
   t: Dictionary;
+  planBase: string;
+  providers: ProviderBrief[];
   initialEvents: AlertEventDTO[];
 }
 
-export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspaceProps) {
+function fmtLocalTime(iso?: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).replace("T", " ").slice(0, 16);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents }: AlertsWorkspaceProps) {
   const [format, setFormat] = useState<"rss" | "atom">("rss");
   const [eventFilter, setEventFilter] = useState<string>("all");
   const [category, setCategory] = useState<string>("all");
+  const [provider, setProvider] = useState<string>("all");
   const [region, setRegion] = useState<string>("all");
   const [maxUsd, setMaxUsd] = useState<string>("");
   const [includeAuctions, setIncludeAuctions] = useState<boolean>(false);
   const [events, setEvents] = useState<AlertEventDTO[]>(initialEvents);
   const [loading, setLoading] = useState<boolean>(initialEvents.length === 0);
+  const [hasMore, setHasMore] = useState<boolean>(initialEvents.length >= 60);
+  const [offset, setOffset] = useState<number>(0);
   const [origin, setOrigin] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
   const [updatedLabel, setUpdatedLabel] = useState<string>("");
   const mStr = MARKET_STRINGS[locale];
+  const urlReadyRef = useRef(false);
+  const reqSeqRef = useRef(0);
+  const pageSize = 60;
 
   useEffect(() => {
     setOrigin(window.location.origin);
+    const p = new URLSearchParams(window.location.search);
+    if (p.get("event_type")) setEventFilter(p.get("event_type")!);
+    if (p.get("category")) setCategory(p.get("category")!);
+    if (p.get("provider")) setProvider(p.get("provider")!);
+    if (p.get("region")) setRegion(p.get("region")!);
+    if (p.get("max_usd")) setMaxUsd(p.get("max_usd")!);
+    if (p.get("include_auctions") === "1") setIncludeAuctions(true);
+    urlReadyRef.current = true;
   }, []);
+
+  useEffect(() => {
+    if (!urlReadyRef.current) return;
+    const p = new URLSearchParams();
+    if (eventFilter !== "all") p.set("event_type", eventFilter);
+    if (category !== "all") p.set("category", category);
+    if (provider !== "all") p.set("provider", provider);
+    if (region !== "all") p.set("region", region);
+    if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
+    if (includeAuctions) p.set("include_auctions", "1");
+    const qs = p.toString();
+    const next = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (next !== window.location.pathname + window.location.search) {
+      window.history.replaceState({}, "", next);
+    }
+  }, [eventFilter, category, provider, region, maxUsd, includeAuctions]);
 
   useEffect(() => {
     setUpdatedLabel(formatUpdatedAt(latestIso(events.map((e) => e.recorded_at)), locale));
   }, [events, locale]);
 
-  useEffect(() => {
-    const p = new URLSearchParams();
-    p.set("limit", "100");
-    if (category !== "all") p.set("category", category);
-    if (region !== "all") p.set("region", region);
-    if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
-    if (includeAuctions) p.set("include_auctions", "1");
-    const ctrl = new AbortController();
-    setLoading(true);
-    fetch(`/api/v1/alerts?${p.toString()}`, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { items?: AlertEventDTO[] } | null) => {
-        if (!ctrl.signal.aborted && d && Array.isArray(d.items)) setEvents(d.items);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [category, region, maxUsd, includeAuctions]);
+  const loadAlerts = useCallback(
+    async (nextOffset: number, append: boolean) => {
+      const seq = ++reqSeqRef.current;
+      const p = new URLSearchParams();
+      p.set("limit", String(pageSize));
+      p.set("offset", String(nextOffset));
+      if (category !== "all") p.set("category", category);
+      if (provider !== "all") p.set("provider", provider);
+      if (region !== "all") p.set("region", region);
+      if (eventFilter !== "all") p.set("event_type", eventFilter);
+      if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
+      if (includeAuctions || provider === "hetzner_auction") p.set("include_auctions", "1");
+      setLoading(true);
+      try {
+        const r = await fetch(`/api/v1/alerts?${p.toString()}`);
+        if (!r.ok || seq !== reqSeqRef.current) return;
+        const d = (await r.json()) as { items?: AlertEventDTO[] };
+        if (seq !== reqSeqRef.current) return;
+        const list = Array.isArray(d.items) ? d.items : [];
+        setEvents((prev) => (append ? [...prev, ...list] : list));
+        setOffset(nextOffset);
+        setHasMore(list.length >= pageSize);
+      } catch {
+      } finally {
+        if (seq === reqSeqRef.current) setLoading(false);
+      }
+    },
+    [category, provider, region, eventFilter, maxUsd, includeAuctions],
+  );
 
-  const filteredEvents = useMemo(() => {
-    if (eventFilter === "all") return events;
-    return events.filter((ev) => {
-      if (eventFilter === "price_up") return ev.event_type === "price_up" || ev.event_type === "price_rise";
-      if (eventFilter === "out_of_stock") return ev.event_type === "out_of_stock" || ev.event_type === "removed";
-      return ev.event_type === eventFilter;
-    });
-  }, [events, eventFilter]);
+  useEffect(() => {
+    void loadAlerts(0, false);
+  }, [loadAlerts]);
+
+  const visibleProviders = useMemo(() => {
+    if (category === "all") return providers;
+    return providers.filter((p) => p.category === category);
+  }, [providers, category]);
 
   const buildFeedPath = () => {
     const base = format === "rss" ? "/rss.xml" : "/atom.xml";
     const p = new URLSearchParams();
     if (locale !== DEFAULT_LOCALE) p.set("lang", locale);
     if (category !== "all") p.set("category", category);
+    if (provider !== "all") p.set("provider", provider);
     if (region !== "all") p.set("region", region);
+    if (eventFilter !== "all") p.set("event_type", eventFilter);
     if (maxUsd.trim()) p.set("max_usd", maxUsd.trim());
-    if (includeAuctions) p.set("include_auctions", "1");
+    if (includeAuctions || provider === "hetzner_auction") p.set("include_auctions", "1");
     const qs = p.toString();
     return qs ? `${base}?${qs}` : base;
   };
@@ -123,6 +181,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
   const eventTabs = [
     { key: "all", label: t.filters.all },
     { key: "price_drop", label: t.events.price_drop },
+    { key: "price_up", label: t.events.price_up },
     { key: "restock", label: t.events.restock },
     { key: "new", label: t.events.new },
     { key: "out_of_stock", label: t.events.out_of_stock },
@@ -138,7 +197,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
 
   return (
     <>
-      <section className="sticky-filter-bar" aria-label="Alert filters">
+      <section className="sticky-filter-bar" aria-label={t.pages.alertsTitle}>
         <div className="alerts-toolbar-row">
           <div className="chip-grid" role="tablist" aria-label={t.table.event}>
             {eventTabs.map((tab) => (
@@ -163,7 +222,7 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
               </span>
             )}
             <span className="tag-badge tag-blue mono">
-              {loading ? <span className="sk sk-pill" style={{ width: "48px", height: "13px" }} /> : `${filteredEvents.length} ${t.table.eventsUnit}`}
+              {loading && !events.length ? <span className="sk sk-pill" style={{ width: "48px", height: "13px" }} /> : `${events.length} ${t.table.eventsUnit}`}
             </span>
           </div>
         </div>
@@ -177,7 +236,10 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                 role="tab"
                 aria-selected={category === tab.key}
                 className={category === tab.key ? "chip-btn active" : "chip-btn"}
-                onClick={() => setCategory(tab.key)}
+                onClick={() => {
+                  setCategory(tab.key);
+                  setProvider("all");
+                }}
               >
                 {tab.label}
               </button>
@@ -185,15 +247,19 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
           </div>
 
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className={includeAuctions ? "chip-btn active" : "chip-btn"}
-              aria-pressed={includeAuctions}
-              onClick={() => setIncludeAuctions((v) => !v)}
-            >
-              {mStr.includeAuctions}
-            </button>
-            <div style={{ width: "145px" }}>
+            <div style={{ minWidth: "132px" }}>
+              <UiSelect
+                id="ab-prov"
+                ariaLabel={t.filters.providers}
+                value={provider}
+                onValueChange={setProvider}
+                options={[
+                  { value: "all", label: `${t.filters.providers}: ${t.filters.all}` },
+                  ...visibleProviders.map((p) => ({ value: p.slug, label: p.name })),
+                ]}
+              />
+            </div>
+            <div style={{ minWidth: "126px" }}>
               <UiSelect
                 id="ab-reg"
                 ariaLabel={t.filters.region}
@@ -208,45 +274,56 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
             <input
               id="ab-max"
               className="text-input mono"
-              style={{ width: "148px", height: "32px", fontSize: "12px" }}
+              style={{ width: "136px", height: "32px", fontSize: "12px" }}
               type="number"
               min="0"
               value={maxUsd}
               onChange={(e) => setMaxUsd(e.target.value)}
               placeholder={t.filters.maxPrice}
             />
+            <button
+              type="button"
+              className={includeAuctions ? "chip-btn active" : "chip-btn"}
+              aria-pressed={includeAuctions}
+              onClick={() => setIncludeAuctions((v) => !v)}
+            >
+              {mStr.includeAuctions}
+            </button>
           </div>
         </div>
       </section>
 
       <section className="panel-box">
         <div className="table-wrap">
-          <table className={`spec-table${loading && filteredEvents.length > 0 ? " table-refreshing" : ""}`}>
+          <table className={`spec-table${loading && events.length > 0 ? " table-refreshing" : ""}`}>
             <thead>
               <tr>
                 <th>{t.table.event}</th>
                 <th>{t.table.planProvider}</th>
                 <th className="col-hide-sm">{t.table.region}</th>
                 <th className="col-num">{t.table.price}</th>
-                <th className="col-num">{t.table.timeUtc}</th>
+                <th className="col-num">{t.table.timeUtc.replace(/\s*\(UTC\)/i, "")}</th>
               </tr>
             </thead>
             <tbody>
-              {loading && filteredEvents.length === 0 ? (
+              {loading && events.length === 0 ? (
                 <TableSkeletonRows rows={7} cols={5} hideCols={[2]} />
-              ) : filteredEvents.length > 0 ? (
-                filteredEvents.map((ev) => {
+              ) : events.length > 0 ? (
+                events.map((ev) => {
                   const badgeCls =
                     ev.event_type === "price_drop"
                       ? "tag-drop"
                       : ev.event_type === "restock" || ev.event_type === "new"
                       ? "tag-restock"
+                      : ev.event_type === "price_rise" || ev.event_type === "price_up"
+                      ? "tag-amber"
                       : "";
                   const hasDelta = ev.old_price != null && ev.old_price > 0 && ev.old_price !== ev.new_price;
                   const pctDiff = hasDelta ? Math.round(((ev.new_price - ev.old_price!) / ev.old_price!) * 100) : null;
                   const price = hasDelta
                     ? `${formatCurrency(ev.old_price!, ev.currency)} → ${formatCurrency(ev.new_price, ev.currency)}`
                     : formatCurrency(ev.new_price, ev.currency);
+                  const hasDetail = Boolean(ev.offer_id && ev.provider_slug !== "hetzner_auction");
                   return (
                     <tr key={ev.id}>
                       <td>
@@ -256,16 +333,23 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                         <div className="plan-cell">
                           <ProviderMark slug={ev.provider_slug} name={ev.provider_name} size="sm" />
                           <div className="plan-cell-body">
-                            <a
-                              className="plan-title"
-                              style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
-                              href={ev.source_url}
-                              target="_blank"
-                              rel="noopener"
-                            >
-                              <span>{ev.offer_title}</span>
-                              <ArrowUpRight size={12} style={{ color: "var(--accent)", flexShrink: 0 }} aria-hidden="true" />
-                            </a>
+                            <span className="plan-title" style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                              {hasDetail ? (
+                                <a href={`${planBase}?id=${ev.offer_id}`}>{ev.offer_title}</a>
+                              ) : (
+                                <a href={ev.source_url} target="_blank" rel="noopener">{ev.offer_title}</a>
+                              )}
+                              <a
+                                href={ev.source_url}
+                                target="_blank"
+                                rel="noopener"
+                                title={t.drawer.verifyCta}
+                                aria-label={t.drawer.verifyCta}
+                                style={{ color: "var(--ink-muted)", display: "inline-flex", alignItems: "center" }}
+                              >
+                                <ArrowUpRight size={12} aria-hidden="true" />
+                              </a>
+                            </span>
                             <span className="plan-sub">
                               {ev.provider_name} · {t.cats[ev.category as keyof Dictionary["cats"]] || ev.category}
                             </span>
@@ -279,15 +363,19 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
                         <span>{price}</span>
                         {pctDiff !== null && pctDiff !== 0 && (
                           <span
-                            className={`tag-badge ${pctDiff < 0 ? "tag-drop" : ""}`}
+                            className={`tag-badge ${pctDiff < 0 ? "tag-drop" : "tag-amber"}`}
                             style={{ marginLeft: "6px" }}
                           >
                             {pctDiff > 0 ? `+${pctDiff}%` : `${pctDiff}%`}
                           </span>
                         )}
                       </td>
-                      <td className="mono col-num" style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
-                        {String(ev.recorded_at || "").replace("T", " ").slice(0, 16)}
+                      <td
+                        className="mono col-num"
+                        style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}
+                        title={`${String(ev.recorded_at || "").replace("T", " ").slice(0, 19)} UTC`}
+                      >
+                        {fmtLocalTime(ev.recorded_at)}
                       </td>
                     </tr>
                   );
@@ -302,6 +390,15 @@ export function AlertsWorkspace({ locale, t, initialEvents }: AlertsWorkspacePro
             </tbody>
           </table>
         </div>
+
+        {hasMore && (
+          <div className="table-footer">
+            <span>{events.length} {t.table.eventsUnit}</span>
+            <button type="button" className="btn-ghost" disabled={loading} onClick={() => void loadAlerts(offset + pageSize, true)}>
+              {loading ? t.table.loading : t.table.loadMore}
+            </button>
+          </div>
+        )}
       </section>
 
       <details className="rss-details">

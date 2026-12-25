@@ -635,7 +635,11 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
   };
 
   const handleCopyMarkdown = async () => {
-    const md = formatCompareMatrixMarkdown(offers, visibleRows, window.location.href);
+    const md = formatCompareMatrixMarkdown(offers, visibleRows, window.location.href, {
+      title: `${t.brand} · ${t.compare.title}`,
+      fieldCol: t.compare.fieldCol,
+      sourcePrefix: mStr.sourcePrefix,
+    });
     try {
       await navigator.clipboard.writeText(md);
       setMdCopied(true);

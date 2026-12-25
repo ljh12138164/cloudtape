@@ -74,10 +74,21 @@ function escapeMdCell(s: string): string {
 export function formatOffersMarkdownTable(
   title: string,
   offers: OfferDTO[],
-  headers: { plan: string; provider: string; region: string; specs: string; stock: string; price: string },
+  headers: {
+    plan: string;
+    provider: string;
+    region: string;
+    specs: string;
+    stock: string;
+    price: string;
+    sourcePrefix?: string;
+    stockLabels?: Record<string, string>;
+  },
   sourceUrl: string,
   locale?: string,
 ): string {
+  const srcPrefix = headers.sourcePrefix || (locale === "zh" ? "来源" : "Source");
+  const stockTxt = (st: string) => headers.stockLabels?.[st] || st;
   const lines = [
     `## ${title}`,
     "",
@@ -85,10 +96,10 @@ export function formatOffersMarkdownTable(
     "| --- | --- | --- | --- | --- | --- |",
     ...offers.map((o) => {
       const price = `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`;
-      return `| [${escapeMdCell(o.title)}](${o.source_url}) | ${escapeMdCell(o.provider_name)} | ${escapeMdCell(o.datacenter || o.region.toUpperCase())} | ${escapeMdCell(summarizeSpecs(o))} | ${escapeMdCell(o.stock_status)} | ${escapeMdCell(price)} |`;
+      return `| [${escapeMdCell(o.title)}](${o.source_url}) | ${escapeMdCell(o.provider_name)} | ${escapeMdCell(o.datacenter || o.region.toUpperCase())} | ${escapeMdCell(summarizeSpecs(o))} | ${escapeMdCell(stockTxt(o.stock_status))} | ${escapeMdCell(price)} |`;
     }),
     "",
-    `Source: ${sourceUrl}`,
+    `${srcPrefix}: ${sourceUrl}`,
   ];
   return lines.join("\n");
 }
@@ -97,17 +108,21 @@ export function formatCompareMatrixMarkdown(
   offers: OfferDTO[],
   rows: Array<{ label: string; values: string[] }>,
   sourceUrl: string,
+  meta?: { title?: string; fieldCol?: string; sourcePrefix?: string },
 ): string {
-  const head = ["Field", ...offers.map((o) => `${o.provider_name} · ${o.title}`)];
+  const fieldCol = meta?.fieldCol || "Field";
+  const heading = meta?.title || "CloudTape Comparison";
+  const srcPrefix = meta?.sourcePrefix || "Source";
+  const head = [fieldCol, ...offers.map((o) => `${o.provider_name} · ${o.title}`)];
   const sep = head.map(() => "---");
   const lines = [
-    `# CloudTape Comparison`,
+    `# ${heading}`,
     "",
     `| ${head.map(escapeMdCell).join(" | ")} |`,
     `| ${sep.join(" | ")} |`,
     ...rows.map((r) => `| ${escapeMdCell(r.label)} | ${r.values.map(escapeMdCell).join(" | ")} |`),
     "",
-    `Source: ${sourceUrl}`,
+    `${srcPrefix}: ${sourceUrl}`,
   ];
   return lines.join("\n");
 }

@@ -196,8 +196,142 @@ const EN_SPEC_LABELS: Record<string, string> = {
   per_tb_monthly: "Per TB Monthly ($)",
 };
 
+const BOOL_LABELS: Record<SupportedLocale, [string, string]> = {
+  zh: ["是", "否"],
+  en: ["Yes", "No"],
+  ja: ["はい", "いいえ"],
+  ko: ["예", "아니오"],
+  es: ["Sí", "No"],
+  de: ["Ja", "Nein"],
+};
+
+const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, string>>> = {
+  ja: {
+    vcpu: "vCPU",
+    cpu: "CPU",
+    cpu_cores: "物理コア",
+    ram_gb: "メモリ (GB)",
+    ecc: "ECC メモリ",
+    disk_gb: "ストレージ (GB)",
+    disk_summary: "ストレージ構成",
+    has_nvme: "NVMe SSD",
+    bandwidth_gb: "転送量 (GB)",
+    bandwidth_mbps: "帯域 (Mbps)",
+    port_speed_mbps: "ポート速度 (Mbps)",
+    has_ipv4: "IPv4 込み",
+    ipv6_only: "IPv6 専用",
+    route: "回線経路",
+    sku_dcs: "在庫拠点",
+    sku_cycles: "請求周期",
+    hourly_usd: "時間単価 (USD)",
+    context_length: "コンテキスト長",
+    max_output_tokens: "最大出力トークン",
+    input_per_1m: "入力 ($/1M)",
+    output_per_1m: "出力 ($/1M)",
+    blended_per_1m: "3:1 平均 ($/1M)",
+    cache_read_1m: "キャッシュ読込 ($/1M)",
+    is_open_weight: "オープンウェイト",
+    data_gb: "データ量 (GB)",
+    days: "有効日数",
+    cost_per_gb: "GB 単価 ($)",
+    operators: "キャリア",
+    registration: "初年度登録 ($)",
+    renewal: "更新料 ($/年)",
+    transfer: "移管 ($)",
+    tco_3yr: "3年総額 ($)",
+    free_tier: "無料枠",
+    egress_fee: "転送料",
+  },
+  ko: {
+    vcpu: "vCPU",
+    cpu: "CPU",
+    cpu_cores: "물리 코어",
+    ram_gb: "메모리 (GB)",
+    ecc: "ECC 메모리",
+    disk_gb: "디스크 (GB)",
+    disk_summary: "스토리지",
+    has_nvme: "NVMe SSD",
+    bandwidth_gb: "월 트래픽 (GB)",
+    bandwidth_mbps: "대역폭 (Mbps)",
+    port_speed_mbps: "포트 속도 (Mbps)",
+    has_ipv4: "IPv4 포함",
+    ipv6_only: "IPv6 전용",
+    route: "네트워크 회선",
+    sku_dcs: "재고 리전",
+    sku_cycles: "결제 주기",
+    hourly_usd: "시간당 (USD)",
+    context_length: "컨텍스트 길이",
+    max_output_tokens: "최대 출력 토큰",
+    input_per_1m: "입력 ($/1M)",
+    output_per_1m: "출력 ($/1M)",
+    blended_per_1m: "3:1 평균 ($/1M)",
+    cache_read_1m: "캐시 읽기 ($/1M)",
+    is_open_weight: "오픈 가중치",
+    data_gb: "데이터 (GB)",
+    days: "유효 기간(일)",
+    cost_per_gb: "GB당 단가 ($)",
+    operators: "통신사",
+    registration: "첫해 등록 ($)",
+    renewal: "갱신가 ($/년)",
+    transfer: "이전 ($)",
+    tco_3yr: "3년 총액 ($)",
+    free_tier: "무료 한도",
+    egress_fee: "아웃바운드 비용",
+  },
+  es: {
+    ram_gb: "RAM (GB)",
+    disk_gb: "Disco (GB)",
+    disk_summary: "Almacenamiento",
+    bandwidth_gb: "Tráfico (GB)",
+    has_ipv4: "IPv4 pública",
+    ipv6_only: "Solo IPv6",
+    route: "Ruta de red",
+    sku_dcs: "Centros en stock",
+    sku_cycles: "Ciclos de pago",
+    hourly_usd: "Por hora (USD)",
+    context_length: "Contexto",
+    input_per_1m: "Entrada ($/1M)",
+    output_per_1m: "Salida ($/1M)",
+    data_gb: "Datos (GB)",
+    days: "Validez (días)",
+    cost_per_gb: "Coste por GB ($)",
+    operators: "Operadores",
+    registration: "Registro ($/año)",
+    renewal: "Renovación ($/año)",
+    transfer: "Transferencia ($)",
+    tco_3yr: "Total 3 años ($)",
+    free_tier: "Capa gratuita",
+    egress_fee: "Salida",
+  },
+  de: {
+    cpu_cores: "Physische Kerne",
+    disk_gb: "Speicher (GB)",
+    disk_summary: "Speicher",
+    bandwidth_gb: "Traffic (GB)",
+    has_ipv4: "Öffentliche IPv4",
+    ipv6_only: "Nur IPv6",
+    route: "Netzwerkroute",
+    sku_dcs: "Verfügbare RZs",
+    sku_cycles: "Laufzeiten",
+    hourly_usd: "Stundensatz (USD)",
+    context_length: "Kontextfenster",
+    data_gb: "Datenvolumen (GB)",
+    days: "Laufzeit (Tage)",
+    cost_per_gb: "Preis pro GB ($)",
+    operators: "Mobilfunknetze",
+    registration: "Registrierung ($/Jahr)",
+    renewal: "Verlängerung ($/Jahr)",
+    transfer: "Transfer ($)",
+    tco_3yr: "3-Jahres-Summe ($)",
+    free_tier: "Free-Tier",
+    egress_fee: "Egress-Gebühr",
+  },
+};
+
 export function getSpecLabelMap(locale: SupportedLocale): Record<string, string> {
-  return locale === "zh" ? ZH_SPEC_LABELS : EN_SPEC_LABELS;
+  if (locale === "zh") return ZH_SPEC_LABELS;
+  const ov = LOCALE_SPEC_OVERRIDES[locale];
+  return ov ? { ...EN_SPEC_LABELS, ...ov } : EN_SPEC_LABELS;
 }
 
 export function formatSpecKey(key: string, locale: SupportedLocale): string {
@@ -208,7 +342,8 @@ export function formatSpecKey(key: string, locale: SupportedLocale): string {
 export function formatSpecValue(key: string, val: unknown, locale: SupportedLocale): string {
   if (val === undefined || val === null || val === "") return "—";
   if (typeof val === "boolean") {
-    return locale === "zh" ? (val ? "是" : "否") : val ? "Yes" : "No";
+    const pair = BOOL_LABELS[locale] || BOOL_LABELS.en;
+    return val ? pair[0] : pair[1];
   }
   if (Array.isArray(val)) return val.join(", ");
   if ((key === "context_length" || key === "max_output_tokens") && typeof val === "number" && val >= 1000) {

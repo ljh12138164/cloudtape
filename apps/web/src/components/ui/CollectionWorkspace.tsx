@@ -4,7 +4,8 @@ import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, type OfferDTO } from "@/lib/api";
-import { formatBandwidth, formatDatacenter, formatUpdatedAt, latestIso } from "@/lib/specLabels";
+import { useCnyPreference } from "@/lib/cnyStore";
+import { formatBandwidth, formatCNY, formatDatacenter, formatUpdatedAt, latestIso, toApproxCNY } from "@/lib/specLabels";
 import { applyCollectionFilter, getCollectionBySlug } from "@/lib/collections";
 import {
   COMPARE_EVENT,
@@ -32,6 +33,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState(false);
   const [updatedLabel, setUpdatedLabel] = useState("");
+  const { showCny, toggleCny, fxRates } = useCnyPreference(locale === "zh");
 
   useEffect(() => {
     const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
@@ -98,6 +100,13 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
         specs: t.table.specs,
         stock: t.table.stock,
         price: t.table.price,
+        sourcePrefix: mStr.sourcePrefix,
+        stockLabels: {
+          in_stock: t.table.inStock,
+          low_stock: t.table.lowStock,
+          out_of_stock: t.table.outOfStock,
+          unknown: t.table.unknown,
+        },
       },
       window.location.href,
       locale,
@@ -107,6 +116,13 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {}
+  };
+
+  const renderApproxCny = (amount: number, currency: string, suffix: string) => {
+    if (!showCny || amount <= 0) return null;
+    const cny = toApproxCNY(amount, currency, fxRates);
+    if (cny == null) return null;
+    return <span className="price-sub">≈ {formatCNY(cny)}{suffix}</span>;
   };
 
   const renderActions = (o: OfferDTO) => {
@@ -154,7 +170,10 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
             </span>
           )}
         </div>
-        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" className={showCny ? "chip-btn active" : "chip-btn"} aria-pressed={showCny} onClick={toggleCny}>
+            {showCny ? mStr.cnyHint : mStr.cnyBtn}
+          </button>
           <button type="button" className="btn-ghost btn-compact" onClick={handleCopyMarkdown}>
             {copied ? <Check size={12.5} aria-hidden="true" /> : <Copy size={12.5} aria-hidden="true" />}
             <span>{copied ? t.collections.copiedMd : t.collections.copyMd}</span>
@@ -287,6 +306,7 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                         <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{formatCycle(o.price_basis, o.billing_cycle, locale)}</span>
                         {firstYr != null && <span className="price-sub">+ {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYrShort} {formatCurrency(firstYr, o.currency)})</span>}
                         {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>}
+                        {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, mStr.perMo)}
                       </td>
                       {renderActions(o)}
                     </tr>
@@ -340,7 +360,10 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                       <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{s.interconnect || "—"}</td>
                       <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{host}</td>
                       <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{o.datacenter || "—"}</td>
-                      <td className="col-num"><span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perHr}</span></td>
+                      <td className="col-num">
+                        <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perHr}</span>
+                        {renderApproxCny(o.price_amount, o.currency, mStr.perHr)}
+                      </td>
                       {renderActions(o)}
                     </tr>
                   );
@@ -372,7 +395,10 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                         {s.speed && <span className="price-sub">{String(s.speed)}</span>}
                       </td>
                       <td className="mono col-num" style={{ fontSize: "12px", fontWeight: 700 }}>{perGb}</td>
-                      <td className="col-num"><span className="price-main">{formatCurrency(o.price_amount, o.currency)}</span></td>
+                      <td className="col-num">
+                        <span className="price-main">{formatCurrency(o.price_amount, o.currency)}</span>
+                        {renderApproxCny(o.price_amount, o.currency, "")}
+                      </td>
                       {renderActions(o)}
                     </tr>
                   );
@@ -405,7 +431,10 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
                       {ratio != null ? <span className={ratio >= 2.5 ? "tag-badge tag-warn" : ratio >= 1.5 ? "tag-badge tag-amber" : "tag-badge"}>{ratio.toFixed(1)}×</span> : "—"}
                     </td>
                     <td className="mono col-hide-sm col-num" style={{ fontSize: "12px" }}>{trn != null ? `$${trn.toFixed(2)}` : "—"}</td>
-                    <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700 }}>{tco3 != null ? `$${tco3.toFixed(2)}` : "—"}</td>
+                    <td className="mono col-num" style={{ fontSize: "13px", fontWeight: 700 }}>
+                      {tco3 != null ? `$${tco3.toFixed(2)}` : "—"}
+                      {tco3 != null && renderApproxCny(tco3, "USD", "")}
+                    </td>
                     {renderActions(o)}
                   </tr>
                 );

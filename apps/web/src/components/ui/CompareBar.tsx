@@ -16,6 +16,7 @@ interface CompareBarProps {
     barCount: string;
     barCompare: string;
     barClear: string;
+    removeLabel: string;
   };
 }
 
@@ -39,7 +40,25 @@ export function CompareBar({ locale, labels }: CompareBarProps) {
     };
   }, []);
 
-  if (hiddenOnRoute || !items.length) return null;
+  const visible = !hiddenOnRoute && items.length > 0;
+
+  useEffect(() => {
+    document.body.classList.toggle("has-compare-bar", visible);
+    const badge = document.getElementById("nav-compare-cnt");
+    if (badge) {
+      if (items.length > 0) {
+        badge.textContent = String(items.length);
+        badge.style.display = "inline-flex";
+      } else {
+        badge.style.display = "none";
+      }
+    }
+    return () => {
+      document.body.classList.remove("has-compare-bar");
+    };
+  }, [visible, items.length]);
+
+  if (!visible) return null;
 
   const idsParam = items.map((x) => x.id).join(",");
   const compareHref = `${localizePath("/compare", locale)}?ids=${encodeURIComponent(idsParam)}`;
@@ -62,7 +81,7 @@ export function CompareBar({ locale, labels }: CompareBarProps) {
               <button
                 type="button"
                 className="compare-chip-x"
-                aria-label={`Remove ${it.title}`}
+                aria-label={`${labels.removeLabel}: ${it.title}`}
                 onClick={() => setItems(removeCompareId(it.id))}
               >
                 <X size={12} aria-hidden="true" />

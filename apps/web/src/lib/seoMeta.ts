@@ -297,6 +297,16 @@ export const REGION_SEO: Record<string, RegionSeoMeta> = {
     enDesc: "Compare live European VPS and budget dedicated servers across Hetzner Germany/Finland auctions, OVHcloud Eco France, Vultr FRA, and Linode EU.",
     enGuide: "Europe offers unmatched bare-metal price-to-performance via Hetzner (FSN1, NBG1, HEL1) and OVHcloud Eco (GRA, RBX, SBG) alongside major Frankfurt cloud VPS regions.",
   },
+  au: {
+    zhTitle: "澳大利亚 VPS 与出境 eSIM 实时比价 — 悉尼机房现货",
+    zhH1: "澳大利亚机房实时比价（悉尼）",
+    zhDesc: "对比悉尼机房当前有货的 VPS（Akamai Linode）与澳大利亚旅行流量 eSIM，按美元原币价和每 GB 单价排序。",
+    zhGuide: "澳大利亚（悉尼）节点覆盖大洋洲本地访客与澳新业务，同时本页汇总 Airalo 与 eSIM Access 的澳洲流量包，可按渠道区分查看。",
+    enTitle: "Australia VPS & Travel eSIM Price Comparison — Sydney In-Stock Plans",
+    enH1: "Australia Cloud, VPS & eSIM Pricing (Sydney)",
+    enDesc: "Compare live in-stock Sydney VPS plans and Australia travel eSIM data packs sorted by price and $/GB.",
+    enGuide: "Sydney (ap-southeast) serves Oceania workloads with low local latency. Compare verified in-stock VPS plans and Australia travel eSIM packs below.",
+  },
 };
 
 export function getProviderSeo(slug: string) {

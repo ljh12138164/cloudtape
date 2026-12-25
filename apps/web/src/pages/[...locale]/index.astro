@@ -15,7 +15,7 @@ import {
   type MetaDTO,
   type OfferDTO,
 } from "@/lib/api";
-import { getProviderBrand } from "@/lib/providerBrands";
+import { PROVIDER_BRANDS, getProviderBrand } from "@/lib/providerBrands";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -26,7 +26,7 @@ const t = DICT[locale];
 const mStr = MARKET_STRINGS[locale];
 const radarPath = localizePath("/radar", locale);
 
-const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await Promise.all([
+const [meta, vpsRes, aiRes, gpuRes, esimRes, cloudRes, auctionsRes, alertsRes] = await Promise.all([
   fetchBuildJSON<MetaDTO>("/api/v1/meta", {
     service: "CloudTape",
     generated_at: new Date().toISOString(),
@@ -40,6 +40,7 @@ const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await P
   }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=8", { items: [] }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&sub_category=llm-api&hide_free=1&stock=in_stock&sort=output_asc&limit=8", { items: [] }),
+  fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=ai&sub_category=gpu-cloud&stock=in_stock&sort=price_asc&limit=8", { items: [] }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=esim&stock=in_stock&min_data_gb=1&sort=unit_asc&limit=8", { items: [] }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/offers?category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=8", { items: [] }),
   fetchBuildJSON<{ items: OfferDTO[] }>("/api/v1/auctions?limit=5", { items: [] }),
@@ -49,6 +50,7 @@ const [meta, vpsRes, aiRes, esimRes, cloudRes, auctionsRes, alertsRes] = await P
 const samples = {
   vps: vpsRes.items || [],
   ai: aiRes.items || [],
+  gpu: gpuRes.items || [],
   esim: esimRes.items || [],
   cloud: cloudRes.items || [],
 };
@@ -289,7 +291,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
     </div>
   </section>
 
-  <script is:inline define:vars={{ evMap, providersLabel: t.home.statSources, offersLabel: t.home.statOffers, inStockLabel: t.kpi.inStock, matrixProvidersLabel: t.home.matrixProviders, fixedPriceLabel: t.pages.fixedPrice, perMo: mStr.perMo, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit, syncCopy: mStr.sync }}>
+  <script is:inline define:vars={{ evMap, brands: PROVIDER_BRANDS, providersLabel: t.home.statSources, offersLabel: t.home.statOffers, inStockLabel: t.kpi.inStock, matrixProvidersLabel: t.home.matrixProviders, fixedPriceLabel: t.pages.fixedPrice, perMo: mStr.perMo, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit, syncCopy: mStr.sync }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
@@ -382,7 +384,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
           box.innerHTML = d.items.slice(0, 5).map((ev) => {
             const cls = ev.event_type === "price_drop" ? "tag-drop" : (ev.event_type === "restock" || ev.event_type === "new") ? "tag-restock" : "";
             const label = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
-            const abbr = String(ev.provider_name || "CL").slice(0, 2).toUpperCase();
+            const abbr = (brands[ev.provider_slug] && brands[ev.provider_slug].abbr) || String(ev.provider_name || "CL").slice(0, 2).toUpperCase();
             return `<a class="showcase-row" href="${esc(ev.source_url)}" target="_blank" rel="noopener">
               <div class="plan-cell">
                 <span class="prov-mark prov-mark-sm" aria-hidden="true">${esc(abbr)}</span>

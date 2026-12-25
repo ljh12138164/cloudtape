@@ -58,10 +58,10 @@ const jsonLd = [
 
   <div class="about-grid">
     {sections.map((s) => (
-      <article class="principle-card" style="border:1px solid var(--border);">
-        <span class="principle-code">{s.code}</span>
-        <h2 class="principle-title">{s.title}</h2>
-        <p class="principle-desc">{s.body}</p>
+      <article class="about-card">
+        <span class="about-code mono">{s.code}</span>
+        <h2>{s.title}</h2>
+        <p>{s.body}</p>
       </article>
     ))}
   </div>

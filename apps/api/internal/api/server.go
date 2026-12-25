@@ -27,8 +27,9 @@ type ReadStore interface {
 	GetOfferHistoryStats(ctx context.Context, ids []int64) (map[int64]db.OfferHistoryStat, error)
 	GetOfferByID(ctx context.Context, id int64) (*model.Offer, []model.OfferHistory, error)
 	GetOfferByProviderSlug(ctx context.Context, provider, slug string) (*model.Offer, []model.OfferHistory, error)
+	GetOfferVariants(ctx context.Context, offer *model.Offer) ([]model.Offer, error)
 	GetAuctions(ctx context.Context, limit int) ([]model.Offer, error)
-	GetRecentAlerts(ctx context.Context, category, provider, region string, maxUSD *float64, limit int, includeAuctions bool) ([]model.OfferHistory, error)
+	GetRecentAlerts(ctx context.Context, category, provider, region, eventType string, maxUSD *float64, limit, offset int, includeAuctions bool) ([]model.OfferHistory, error)
 	GetProvidersStatus(ctx context.Context) ([]model.ProviderStatus, []model.ScanRun, error)
 }
 
@@ -128,7 +129,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
-	events, err := s.store.GetRecentAlerts(r.Context(), "", "", "", nil, 12, false)
+	events, err := s.store.GetRecentAlerts(r.Context(), "", "", "", "", nil, 12, 0, false)
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -233,6 +234,20 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 		Limit:           parseQueryInt(q.Get("limit"), 50),
 		Offset:          parseQueryInt(q.Get("offset"), 0),
 	}
+	if rawIDs := strings.TrimSpace(q.Get("ids")); rawIDs != "" {
+		seen := map[int64]bool{}
+		for _, part := range strings.Split(rawIDs, ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if err != nil || id <= 0 || seen[id] {
+				continue
+			}
+			seen[id] = true
+			f.IDs = append(f.IDs, id)
+			if len(f.IDs) >= 30 {
+				break
+			}
+		}
+	}
 	if v := parseQueryFloatPtr(q.Get("max_usd")); v != nil {
 		f.MaxUSD = v
 	}
@@ -290,8 +305,12 @@ func (s *Server) handleOfferDetail(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	variants, _ := s.store.GetOfferVariants(r.Context(), offer)
+	if variants == nil {
+		variants = []model.Offer{}
+	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
-	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history})
+	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history, "variants": variants})
 }
 
 func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
@@ -306,12 +325,16 @@ func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	variants, _ := s.store.GetOfferVariants(r.Context(), offer)
+	if variants == nil {
+		variants = []model.Offer{}
+	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history})
+	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history, "variants": variants})
 }
 
 func (s *Server) handleAuctions(w http.ResponseWriter, r *http.Request) {
-	limit := parseQueryInt(r.URL.Query().Get("limit"), 150)
+	limit := parseQueryInt(r.URL.Query().Get("limit"), 250)
 	items, err := s.store.GetAuctions(r.Context(), limit)
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
@@ -324,14 +347,15 @@ func (s *Server) handleAuctions(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := parseQueryInt(q.Get("limit"), 60)
+	offset := parseQueryInt(q.Get("offset"), 0)
 	includeAuctions := parseQueryBool(q.Get("include_auctions"))
-	items, err := s.store.GetRecentAlerts(r.Context(), q.Get("category"), q.Get("provider"), q.Get("region"), parseQueryFloatPtr(q.Get("max_usd")), limit, includeAuctions)
+	items, err := s.store.GetRecentAlerts(r.Context(), q.Get("category"), q.Get("provider"), q.Get("region"), q.Get("event_type"), parseQueryFloatPtr(q.Get("max_usd")), limit, offset, includeAuctions)
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=30")
-	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "limit": limit, "offset": offset, "items": items})
 }
 
 func parseQueryBool(raw string) bool {
@@ -380,10 +404,21 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "provider not found"})
 		return
 	}
+	q := r.URL.Query()
+	limit := parseQueryInt(q.Get("limit"), 60)
+	offset := parseQueryInt(q.Get("offset"), 0)
+	groupSKU := found.Category == model.CategoryVPS
+	if raw := strings.TrimSpace(q.Get("group_sku")); raw != "" {
+		groupSKU = parseQueryBool(raw)
+	}
 	items, total, err := s.store.QueryOffers(r.Context(), db.OfferFilter{
 		Provider: slug,
-		GroupSKU: found.Category == model.CategoryVPS,
-		Limit:    100,
+		Query:    strings.TrimSpace(q.Get("q")),
+		Stock:    q.Get("stock"),
+		Sort:     q.Get("sort"),
+		GroupSKU: groupSKU,
+		Limit:    limit,
+		Offset:   offset,
 	})
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
@@ -393,6 +428,8 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"provider": found,
 		"total":    total,
+		"limit":    limit,
+		"offset":   offset,
 		"offers":   items,
 	})
 }
@@ -543,7 +580,7 @@ func (s *Server) handleLocaleSitemap(w http.ResponseWriter, r *http.Request, loc
 	staticPaths := []string{
 		"/", "/radar/", "/auctions/", "/alerts/", "/providers/",
 		"/collections/", "/compare/", "/about/", "/mcp-guide/",
-		"/regions/us-west/", "/regions/us-east/", "/regions/eu/", "/regions/jp/", "/regions/sg/", "/regions/hk/",
+		"/regions/us-west/", "/regions/us-east/", "/regions/eu/", "/regions/jp/", "/regions/sg/", "/regions/hk/", "/regions/au/",
 	}
 
 	var b strings.Builder

@@ -15,7 +15,7 @@ import { ProviderMark } from "./ProviderMark";
 
 interface HomeShowcaseProps {
   locale: SupportedLocale;
-  samples: Record<"vps" | "ai" | "esim" | "cloud", OfferDTO[]>;
+  samples: Record<"vps" | "ai" | "gpu" | "esim" | "cloud", OfferDTO[]>;
   radarBase: string;
   planBase: string;
   labels: {
@@ -34,9 +34,10 @@ interface HomeShowcaseProps {
   };
 }
 
-const CHANNELS: Array<{ key: "vps" | "ai" | "esim" | "cloud"; market: string; query: string }> = [
+const CHANNELS: Array<{ key: "vps" | "ai" | "gpu" | "esim" | "cloud"; market: string; query: string }> = [
   { key: "vps", market: "vps", query: "category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=8" },
   { key: "ai", market: "llm", query: "category=ai&sub_category=llm-api&hide_free=1&stock=in_stock&sort=output_asc&limit=8" },
+  { key: "gpu", market: "gpu", query: "category=ai&sub_category=gpu-cloud&stock=in_stock&sort=price_asc&limit=8" },
   { key: "esim", market: "esim", query: "category=esim&stock=in_stock&min_data_gb=1&sort=unit_asc&limit=8" },
   { key: "cloud", market: "domains", query: "category=cloud&sub_category=domain&stock=in_stock&sort=renewal_asc&limit=8" },
 ];
@@ -85,7 +86,9 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
   const current = CHANNELS[activeIdx]!;
   const rows = samples[current.key] || [];
   const chKey = current.key;
-  const colSpan = chKey === "vps" ? 8 : chKey === "esim" ? 7 : 6;
+  const colSpan = chKey === "vps" ? 8 : chKey === "esim" || chKey === "gpu" ? 7 : 6;
+  const tabLabel = (k: typeof current.key) =>
+    k === "vps" ? mStr.tabs.vps : k === "ai" ? mStr.tabs.llm : k === "gpu" ? mStr.tabs.gpu : k === "esim" ? mStr.tabs.esim : mStr.tabs.domains;
 
   const openOffer = (o: OfferDTO) => {
     if (o.is_ephemeral) window.open(o.source_url, "_blank", "noopener");
@@ -112,7 +115,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
               className={idx === activeIdx ? "wb-tab active" : "wb-tab"}
               onClick={() => setActiveIdx(idx)}
             >
-              {labels.cats[ch.key]}
+              {tabLabel(ch.key)}
             </button>
           ))}
         </div>
@@ -146,6 +149,17 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                   <th className="col-num">{mStr.cols.in1m}</th>
                   <th className="col-num">{mStr.cols.out1m}</th>
                   <th className="col-hide-sm col-num">{mStr.cols.blended}</th>
+                  <th className="col-num col-actions"></th>
+                </tr>
+              )}
+              {chKey === "gpu" && (
+                <tr>
+                  <th>{labels.planProvider}</th>
+                  <th>{mStr.cols.vram}</th>
+                  <th className="col-hide-sm">{mStr.cols.interconnect}</th>
+                  <th className="col-hide-sm">{mStr.cols.hostSpec}</th>
+                  <th>{labels.stock}</th>
+                  <th className="col-num">{mStr.cols.hourly}</th>
                   <th className="col-num col-actions"></th>
                 </tr>
               )}
@@ -292,6 +306,28 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                         </td>
                         <td className="mono col-hide-sm col-num" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>
                           {blended != null ? `$${blended < 0.01 ? blended.toFixed(4) : blended.toFixed(2)}` : "—"}
+                        </td>
+                        {actionCell}
+                      </tr>
+                    );
+                  }
+
+                  if (chKey === "gpu") {
+                    const hostSpec = [s.vcpu ? `${s.vcpu}C` : "", s.ram_gb ? `${s.ram_gb}G RAM` : ""].filter(Boolean).join(" · ") || "—";
+                    return (
+                      <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openOffer(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
+                        {planCell}
+                        <td className="mono" style={{ fontSize: "12.5px", fontWeight: 700, whiteSpace: "nowrap" }}>{s.vram_gb ? `${s.vram_gb} GB` : "—"}</td>
+                        <td className="mono col-hide-sm" style={{ fontSize: "12px", whiteSpace: "nowrap" }}>{s.interconnect || "—"}</td>
+                        <td className="mono col-hide-sm" style={{ fontSize: "12px" }}>{hostSpec}</td>
+                        <td>
+                          <span className="stock-pill stock-in">
+                            <span className="stock-dot" />
+                            {labels.inStock}
+                          </span>
+                        </td>
+                        <td className="col-num">
+                          <span className="price-main">{formatCurrency(o.price_amount, o.currency)}{mStr.perHr}</span>
                         </td>
                         {actionCell}
                       </tr>

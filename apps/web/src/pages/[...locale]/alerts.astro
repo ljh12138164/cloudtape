@@ -3,8 +3,8 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import { AlertsWorkspace, type AlertEventDTO } from "@/components/ui/AlertsWorkspace";
 import { DICT } from "@/i18n/dict";
 import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
-import { fetchBuildJSON } from "@/lib/api";
-import { buildBreadcrumbJsonLd } from "@/lib/seoMeta";
+import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
+import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -12,7 +12,14 @@ export function getStaticPaths() {
 
 const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
-const initial = await fetchBuildJSON<{ items: AlertEventDTO[] }>("/api/v1/alerts?limit=60", { items: [] });
+const [initial, providersRes] = await Promise.all([
+  fetchBuildJSON<{ items: AlertEventDTO[] }>("/api/v1/alerts?limit=60", { items: [] }),
+  fetchBuildJSON<{ providers: ProviderDTO[] }>("/api/v1/providers", { providers: [] }),
+]);
+const providers = (providersRes.providers?.length
+  ? providersRes.providers
+  : Object.entries(PROVIDER_SEO).map(([slug, m]) => ({ slug, name: m.name, category: m.category }))
+).map((p) => ({ slug: p.slug, name: p.name, category: p.category }));
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const jsonLd = [
@@ -49,5 +56,12 @@ const jsonLd = [
     </div>
   </div>
 
-  <AlertsWorkspace client:load locale={locale} t={t} initialEvents={initial.items || []} />
+  <AlertsWorkspace
+    client:load
+    locale={locale}
+    t={t}
+    planBase={localizePath("/plan", locale)}
+    providers={providers}
+    initialEvents={initial.items || []}
+  />
 </BaseLayout>
