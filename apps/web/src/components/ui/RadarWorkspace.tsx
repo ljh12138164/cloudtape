@@ -111,7 +111,7 @@ export function RadarWorkspace({
   const [savedOnly, setSavedOnly] = useState<boolean>(false);
   const [watchIds, setWatchIds] = useState<number[]>([]);
   const [rssCopied, setRssCopied] = useState<boolean>(false);
-  const [crossMarkets, setCrossMarkets] = useState<Array<{ market: MarketKey; count: number }>>([]);
+  const [crossMarkets, setCrossMarkets] = useState<Array<{ market: MarketKey; sub?: "domain" | "infra"; label: string; count: number }>>([]);
 
   const [items, setItems] = useState<OfferDTO[]>(initialOffers);
   const [loadedKey, setLoadedKey] = useState<string>("vps:main");
@@ -142,7 +142,11 @@ export function RadarWorkspace({
 
   useEffect(() => {
     const syncCmp = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
-    const syncWatch = (ids?: number[]) => setWatchIds(ids ?? readWatchlistIds());
+    const syncWatch = (ids?: number[]) => {
+      const next = ids ?? readWatchlistIds();
+      setWatchIds(next);
+      if (next.length === 0) setSavedOnly(false);
+    };
     syncCmp();
     syncWatch();
     const onCmp = (e: Event) => syncCmp((e as CustomEvent<CompareEntry[]>).detail);
@@ -399,25 +403,33 @@ export function RadarWorkspace({
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { items?: OfferDTO[] } | null) => {
         if (ctrl.signal.aborted || !d || !Array.isArray(d.items)) return;
-        const buckets = new Map<MarketKey, number>();
+        const buckets = new Map<string, { market: MarketKey; sub?: "domain" | "infra"; label: string; count: number }>();
         for (const o of d.items) {
-          const mk: MarketKey =
-            o.category === "ai"
-              ? o.sub_category === "gpu-cloud"
-                ? "gpu"
-                : "llm"
-              : o.category === "esim"
-              ? "esim"
-              : o.category === "cloud"
-              ? "domains"
-              : "vps";
-          if (mk !== market) buckets.set(mk, (buckets.get(mk) || 0) + 1);
+          let mk: MarketKey = "vps";
+          let sub: "domain" | "infra" | undefined;
+          let label = mStr.tabs.vps;
+          if (o.category === "ai") {
+            mk = o.sub_category === "gpu-cloud" ? "gpu" : "llm";
+            label = mStr.tabs[mk];
+          } else if (o.category === "esim") {
+            mk = "esim";
+            label = mStr.tabs.esim;
+          } else if (o.category === "cloud") {
+            mk = "domains";
+            sub = o.sub_category === "domain" ? "domain" : "infra";
+            label = mStr.cloudSubs[sub];
+          }
+          if (mk === market && (mk !== "domains" || sub === cloudSub)) continue;
+          const bKey = sub ? `${mk}:${sub}` : mk;
+          const existing = buckets.get(bKey);
+          if (existing) existing.count++;
+          else buckets.set(bKey, { market: mk, sub, label, count: 1 });
         }
-        setCrossMarkets(Array.from(buckets.entries()).map(([mk, count]) => ({ market: mk, count })));
+        setCrossMarkets(Array.from(buckets.values()));
       })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [loading, items.length, debouncedQuery, market]);
+  }, [loading, items.length, debouncedQuery, market, cloudSub, mStr]);
 
   const closeDrawer = useCallback(() => {
     setDrawerOpen(false);
@@ -809,7 +821,7 @@ export function RadarWorkspace({
                 <span>{updatedLabel}</span>
               </span>
             )}
-            {watchIds.length > 0 && (
+            {(watchIds.length > 0 || savedOnly) && (
               <button
                 type="button"
                 className={savedOnly ? "chip-btn active" : "chip-btn"}
@@ -1642,9 +1654,9 @@ export function RadarWorkspace({
                       {crossMarkets.length > 0 && (
                         <div style={{ marginTop: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
                           <span style={{ fontSize: "12px" }}>{mStr.crossMarketHint}:</span>
-                          {crossMarkets.map(({ market: mk, count }) => (
+                          {crossMarkets.map(({ market: mk, sub, label, count }) => (
                             <button
-                              key={mk}
+                              key={sub ? `${mk}:${sub}` : mk}
                               type="button"
                               className="chip-btn active"
                               onClick={() => {
@@ -1652,13 +1664,14 @@ export function RadarWorkspace({
                                 setItems([]);
                                 setLoading(true);
                                 setMarket(mk);
+                                if (sub) setCloudSub(sub);
                                 setProvider("");
                                 setQueryInput(keepQ);
                                 setDebouncedQuery(keepQ);
                                 setSort("relevance");
                               }}
                             >
-                              {mStr.tabs[mk]} ({count}+) →
+                              {label} ({count}+) →
                             </button>
                           ))}
                         </div>

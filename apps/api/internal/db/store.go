@@ -24,12 +24,13 @@ type Store struct {
 }
 
 type ReconcileSummary struct {
-	FetchedCount  int
-	InStockCount  int
-	ChangesCount  int
-	Guarded       bool
-	GuardReason   string
-	PreviousCount int
+	FetchedCount        int
+	InStockCount        int
+	ChangesCount        int
+	PendingRestockCount int
+	Guarded             bool
+	GuardReason         string
+	PreviousCount       int
 }
 
 type OfferFilter struct {
@@ -261,6 +262,7 @@ func (s *Store) ReconcileSnapshot(
 	seen := make(map[string]struct{}, len(offers))
 	inStock := 0
 	changes := 0
+	pendingRestocks := 0
 
 	for _, o := range offers {
 		if o.OfferKey == "" || o.Title == "" {
@@ -373,6 +375,7 @@ func (s *Store) ReconcileSnapshot(
 				// First observation of restock: keep stock as previous until next fresh cycle confirms
 				effectiveStock = prev.stock
 				nextPending = model.StockInStock
+				pendingRestocks++
 			}
 		} else if (prev.stock == model.StockInStock || prev.stock == model.StockLowStock) && o.StockStatus == model.StockOutOfStock {
 			if eventType == "" {
@@ -456,6 +459,7 @@ func (s *Store) ReconcileSnapshot(
 
 	summary.InStockCount = inStock
 	summary.ChangesCount = changes
+	summary.PendingRestockCount = pendingRestocks
 	return summary, nil
 }
 
@@ -741,13 +745,11 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		return fmt.Sprintf("CASE WHEN (o.specs->>'%s') ~ '^[0-9]+(\\.[0-9]+)?$' THEN (o.specs->>'%s')::numeric ELSE 0 END", key, key)
 	}
 	if f.MaxUSD != nil {
-		if strings.EqualFold(strings.TrimSpace(f.SubCategory), "domain") {
-			where = append(where, fmt.Sprintf("COALESCE(NULLIF(%s, 0), o.price_amount) <= $%d", numSpec("renewal"), idx))
-		} else if strings.EqualFold(strings.TrimSpace(f.SubCategory), "llm-api") {
-			where = append(where, fmt.Sprintf("o.price_amount <= $%d", idx))
-		} else {
-			where = append(where, fmt.Sprintf("o.normalized_monthly_usd IS NOT NULL AND o.normalized_monthly_usd <= $%d", idx))
-		}
+		where = append(where, fmt.Sprintf(`(CASE
+			WHEN o.sub_category = 'domain' THEN COALESCE(NULLIF(%s, 0), o.price_amount)
+			WHEN o.sub_category = 'llm-api' THEN o.price_amount
+			ELSE o.normalized_monthly_usd
+		END) <= $%d`, numSpec("renewal"), idx))
 		args = append(args, *f.MaxUSD)
 		idx++
 	}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, Plus, RefreshCw, RotateCcw, Search } from "lucide-react";
 import type { Dictionary } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
@@ -41,8 +41,8 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
   const [q, setQ] = useState("");
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
   const [updatedLabel, setUpdatedLabel] = useState("");
+  const [urlReady, setUrlReady] = useState(false);
   const { showCny, toggleCny, fxRates } = useCnyPreference(locale === "zh");
-  const urlReadyRef = useRef(false);
 
   useEffect(() => {
     const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
@@ -66,11 +66,11 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
     if (p.get("dropping") === "1") setDroppingOnly(true);
     const s = p.get("sort");
     if (s === "price_asc" || s === "drop_asc" || s === "ram_desc" || s === "disk_desc") setSort(s);
-    urlReadyRef.current = true;
+    setUrlReady(true);
   }, []);
 
   useEffect(() => {
-    if (!urlReadyRef.current) return;
+    if (!urlReady) return;
     const p = new URLSearchParams();
     if (q.trim()) p.set("q", q.trim());
     if (dc !== "all") p.set("dc", dc);
@@ -87,7 +87,7 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
     if (next !== window.location.pathname + window.location.search) {
       window.history.replaceState({}, "", next);
     }
-  }, [q, dc, cpuBrand, minRam, minDisk, maxEur, nvmeOnly, eccOnly, droppingOnly, sort]);
+  }, [urlReady, q, dc, cpuBrand, minRam, minDisk, maxEur, nvmeOnly, eccOnly, droppingOnly, sort]);
 
   const fetchAuctions = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);

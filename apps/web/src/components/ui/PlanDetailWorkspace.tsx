@@ -130,8 +130,13 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
   }
 
   const { offer, history, variants = [] } = data;
-  const formattedPrice = `${formatCurrency(offer.price_amount, offer.currency)}${formatCycle(offer.price_basis, offer.billing_cycle, locale)}`;
-  const cnyPrice = showCny ? toApproxCNY(offer.normalized_monthly_usd ?? offer.price_amount, offer.normalized_monthly_usd != null ? "USD" : offer.currency, fxRates) : null;
+  const cycleSuffix = formatCycle(offer.price_basis, offer.billing_cycle, locale);
+  const formattedPrice = `${formatCurrency(offer.price_amount, offer.currency)}${cycleSuffix}`;
+  const cnyPrice = showCny ? toApproxCNY(offer.price_amount, offer.currency, fxRates) : null;
+  const lastSeenDate = new Date(offer.last_seen_at);
+  const lastSeenUtc = Number.isNaN(lastSeenDate.getTime())
+    ? String(offer.last_seen_at || "—")
+    : `${lastSeenDate.toISOString().replace("T", " ").slice(0, 19)} UTC`;
   const inCompare = compareIds.has(offer.id);
   const cmpDisabled = !inCompare && compareIds.size >= MAX_COMPARE_ITEMS;
   const isSaved = watchIds.has(offer.id);
@@ -163,7 +168,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
               <h1 className="page-title">{offer.title}</h1>
               <p className="page-desc mono" style={{ marginTop: "3px" }}>
                 {offer.provider_name} · {formatDatacenter(offer.datacenter, t.regions[offer.region] || offer.region.toUpperCase(), locale)} · {formattedPrice}
-                {cnyPrice != null ? ` (≈ ${formatCNY(cnyPrice)})` : ""}
+                {cnyPrice != null ? ` (≈ ${formatCNY(cnyPrice)}${cycleSuffix})` : ""}
               </p>
             </div>
           </div>
@@ -254,7 +259,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
             )}
             <div className="kv-row">
               <span className="kv-k">{t.drawer.lastSeen}</span>
-              <span className="kv-v">{new Date(offer.last_seen_at).toISOString().replace("T", " ").slice(0, 19)} UTC</span>
+              <span className="kv-v">{lastSeenUtc}</span>
             </div>
           </div>
 

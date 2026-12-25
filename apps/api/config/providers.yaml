@@ -76,7 +76,7 @@ sources:
     website_url: https://bwh81.net/vps-hosting.php
     source_url: https://bwh81.net/order/catalog.json
     relay: none
-    interval_minutes: 15
+    interval_minutes: 10
     stagger_seconds: 70
     ephemeral: false
     enabled: true

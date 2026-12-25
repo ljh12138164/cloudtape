@@ -60,15 +60,17 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
   const [hasMore, setHasMore] = useState<boolean>(initialEvents.length >= 60);
   const [offset, setOffset] = useState<number>(0);
   const [origin, setOrigin] = useState<string>("");
+  const [mounted, setMounted] = useState<boolean>(false);
+  const [urlReady, setUrlReady] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [updatedLabel, setUpdatedLabel] = useState<string>("");
   const mStr = MARKET_STRINGS[locale];
-  const urlReadyRef = useRef(false);
   const reqSeqRef = useRef(0);
   const pageSize = 60;
 
   useEffect(() => {
     setOrigin(window.location.origin);
+    setMounted(true);
     const p = new URLSearchParams(window.location.search);
     if (p.get("event_type")) setEventFilter(p.get("event_type")!);
     if (p.get("category")) setCategory(p.get("category")!);
@@ -76,11 +78,11 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
     if (p.get("region")) setRegion(p.get("region")!);
     if (p.get("max_usd")) setMaxUsd(p.get("max_usd")!);
     if (p.get("include_auctions") === "1") setIncludeAuctions(true);
-    urlReadyRef.current = true;
+    setUrlReady(true);
   }, []);
 
   useEffect(() => {
-    if (!urlReadyRef.current) return;
+    if (!urlReady) return;
     const p = new URLSearchParams();
     if (eventFilter !== "all") p.set("event_type", eventFilter);
     if (category !== "all") p.set("category", category);
@@ -93,7 +95,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
     if (next !== window.location.pathname + window.location.search) {
       window.history.replaceState({}, "", next);
     }
-  }, [eventFilter, category, provider, region, maxUsd, includeAuctions]);
+  }, [urlReady, eventFilter, category, provider, region, maxUsd, includeAuctions]);
 
   useEffect(() => {
     setUpdatedLabel(formatUpdatedAt(latestIso(events.map((e) => e.recorded_at)), locale));
@@ -130,8 +132,9 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
   );
 
   useEffect(() => {
+    if (!urlReady) return;
     void loadAlerts(0, false);
-  }, [loadAlerts]);
+  }, [urlReady, loadAlerts]);
 
   const visibleProviders = useMemo(() => {
     if (category === "all") return providers;
@@ -375,7 +378,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                         style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}
                         title={`${String(ev.recorded_at || "").replace("T", " ").slice(0, 19)} UTC`}
                       >
-                        {fmtLocalTime(ev.recorded_at)}
+                        {mounted ? fmtLocalTime(ev.recorded_at) : String(ev.recorded_at || "").replace("T", " ").slice(0, 16)}
                       </td>
                     </tr>
                   );

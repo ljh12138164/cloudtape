@@ -386,6 +386,7 @@ func mcpToolDefinitions() []map[string]any {
 					"include_auctions": map[string]any{"type": "boolean", "default": false},
 					"max_usd":          map[string]any{"type": "number", "minimum": 0},
 					"limit":            map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "default": 10},
+					"offset":           map[string]any{"type": "integer", "minimum": 0, "default": 0},
 				},
 			},
 		},
@@ -668,6 +669,7 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 			IncludeAuctions bool     `json:"include_auctions"`
 			MaxUSD          *float64 `json:"max_usd"`
 			Limit           int      `json:"limit"`
+			Offset          int      `json:"offset"`
 		}
 		if len(rawArgs) > 0 {
 			if err := json.Unmarshal(rawArgs, &args); err != nil {
@@ -677,7 +679,10 @@ func (s *Server) executeMCPTool(ctx context.Context, origin, name string, rawArg
 		if args.Limit <= 0 || args.Limit > 20 {
 			args.Limit = 10
 		}
-		items, err := s.store.GetRecentAlerts(readCtx, args.Category, args.Provider, args.Region, args.EventType, args.MaxUSD, args.Limit, 0, args.IncludeAuctions || args.Provider == "hetzner_auction")
+		if args.Offset < 0 {
+			args.Offset = 0
+		}
+		items, err := s.store.GetRecentAlerts(readCtx, args.Category, args.Provider, args.Region, args.EventType, args.MaxUSD, args.Limit, args.Offset, args.IncludeAuctions || args.Provider == "hetzner_auction")
 		if err != nil {
 			return mcpToolErr("Failed to query alerts.")
 		}

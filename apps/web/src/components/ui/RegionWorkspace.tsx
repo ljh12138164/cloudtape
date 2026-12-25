@@ -47,14 +47,26 @@ export function RegionWorkspace({ region, regionLabel, locale, t, planBase, init
 
   useEffect(() => {
     const ctrl = new AbortController();
-    fetch(`/api/v1/offers?region=${encodeURIComponent(region)}&stock=in_stock&group_sku=1&sort=price_asc&limit=200`, {
-      signal: ctrl.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { items?: OfferDTO[] } | null) => {
-        if (!ctrl.signal.aborted && d && Array.isArray(d.items)) setItems(d.items);
+    const reg = encodeURIComponent(region);
+    Promise.all([
+      fetch(`/api/v1/offers?region=${reg}&category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=120`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { items?: OfferDTO[] } | null) => (Array.isArray(d?.items) ? d.items : []))
+        .catch(() => [] as OfferDTO[]),
+      fetch(`/api/v1/offers?region=${reg}&category=esim&min_data_gb=1&stock=in_stock&sort=unit_asc&limit=120`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { items?: OfferDTO[] } | null) => (Array.isArray(d?.items) ? d.items : []))
+        .catch(() => [] as OfferDTO[]),
+      fetch(`/api/v1/offers?region=${reg}&category=ai&sub_category=gpu-cloud&stock=in_stock&sort=price_asc&limit=60`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { items?: OfferDTO[] } | null) => (Array.isArray(d?.items) ? d.items : []))
+        .catch(() => [] as OfferDTO[]),
+    ])
+      .then(([vpsList, esimList, gpuList]) => {
+        if (ctrl.signal.aborted) return;
+        const merged = [...vpsList, ...esimList, ...gpuList];
+        if (merged.length > 0 || initialItems.length === 0) setItems(merged);
       })
-      .catch(() => {})
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
       });
