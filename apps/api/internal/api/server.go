@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"cloudtape/internal/config"
@@ -34,11 +35,14 @@ type ReadStore interface {
 }
 
 type Server struct {
-	cfg     *config.Config
-	store   ReadStore
-	logger  *slog.Logger
-	mux     *http.ServeMux
-	mcpGate chan struct{}
+	cfg          *config.Config
+	store        ReadStore
+	logger       *slog.Logger
+	mux          *http.ServeMux
+	mcpGate      chan struct{}
+	metaMu       sync.Mutex
+	metaCache    *model.MetaResponse
+	metaCacheExp time.Time
 }
 
 func New(cfg *config.Config, store ReadStore, logger *slog.Logger) *Server {
@@ -125,9 +129,30 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getMetaCached(ctx context.Context) (*model.MetaResponse, error) {
+	now := time.Now()
+	s.metaMu.Lock()
+	if s.metaCache != nil && now.Before(s.metaCacheExp) {
+		cached := s.metaCache
+		s.metaMu.Unlock()
+		return cached, nil
+	}
+	s.metaMu.Unlock()
+
 	mode := fmt.Sprintf("serial (max=%d, gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
-	meta, err := s.store.GetMeta(r.Context(), mode)
+	meta, err := s.store.GetMeta(ctx, mode)
+	if err != nil {
+		return nil, err
+	}
+	s.metaMu.Lock()
+	s.metaCache = meta
+	s.metaCacheExp = time.Now().Add(30 * time.Second)
+	s.metaMu.Unlock()
+	return meta, nil
+}
+
+func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
+	meta, err := s.getMetaCached(r.Context())
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return

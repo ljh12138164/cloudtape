@@ -314,8 +314,12 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
         return syncCopy.hrAgo.replace("{n}", String(Math.round(m / 60)));
       };
 
-      fetch("/api/v1/meta")
-        .then((r) => (r.ok ? r.json() : null))
+      const metaPromise =
+        window.__ctMetaPromise ||
+        (window.__ctMetaPromise = fetch("/api/v1/meta")
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null));
+      metaPromise
         .then((m) => {
           if (!m || typeof m.total_offers !== "number") return;
           const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.textContent = v; };

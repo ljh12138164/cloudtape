@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUpRight, Check, ChevronRight, Plus } from "lucide-react";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import type { SupportedLocale } from "@/i18n/locales";
@@ -50,6 +50,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
   const [loading, setLoading] = useState<boolean>(initialSamples.vps.length === 0);
   const [activeIdx, setActiveIdx] = useState(0);
   const [compareIds, setCompareIds] = useState<Set<number>>(new Set());
+  const fetchedChannelsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const sync = (list?: CompareEntry[]) => setCompareIds(new Set((list ?? readCompareList()).map((x) => x.id)));
@@ -60,30 +61,27 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
   }, []);
 
   useEffect(() => {
+    const ch = CHANNELS[activeIdx];
+    if (!ch || fetchedChannelsRef.current.has(ch.key)) return;
+    fetchedChannelsRef.current.add(ch.key);
     const ctrl = new AbortController();
-    Promise.all(
-      CHANNELS.map((ch) =>
-        fetch(`/api/v1/offers?${ch.query}`, { signal: ctrl.signal })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((d: { items?: OfferDTO[] } | null) => [ch.key, d?.items || null] as const)
-          .catch(() => [ch.key, null] as const),
-      ),
-    )
-      .then((results) => {
+    fetch(`/api/v1/offers?${ch.query}`, { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { items?: OfferDTO[] } | null) => {
         if (ctrl.signal.aborted) return;
-        setSamples((prev) => {
-          const next = { ...prev };
-          for (const [k, list] of results) {
-            if (list && list.length > 0) next[k] = list;
-          }
-          return next;
-        });
+        const list = d?.items;
+        if (list && list.length > 0) {
+          setSamples((prev) => ({ ...prev, [ch.key]: list }));
+        }
+      })
+      .catch(() => {
+        fetchedChannelsRef.current.delete(ch.key);
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, []);
+  }, [activeIdx]);
 
   const current = CHANNELS[activeIdx]!;
   const rows = samples[current.key] || [];

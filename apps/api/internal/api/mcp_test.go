@@ -27,11 +27,13 @@ type fakeStore struct {
 	lastIncAuctions  bool
 	lastEventType    string
 	lastAlertOffset  int
+	metaCalls        int
 }
 
 func (f *fakeStore) Ping(context.Context) error { return nil }
 
 func (f *fakeStore) GetMeta(_ context.Context, mode string) (*model.MetaResponse, error) {
+	f.metaCalls++
 	return &model.MetaResponse{
 		Service:       "CloudTape",
 		GeneratedAt:   time.Now().UTC(),
@@ -308,6 +310,16 @@ func TestRSSAtomLLMsAndSitemap(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms-full.txt?lang=zh", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "budget-vps-under-5") || !strings.Contains(rec.Body.String(), "Vultr 1 vCPU 1GB") {
 		t.Fatalf("unexpected /llms-full.txt response: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// /api/v1/meta + /llms.txt + /llms-full.txt share the 30s in-memory meta cache
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/meta", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected /api/v1/meta status: %d", rec.Code)
+	}
+	if fs := srv.store.(*fakeStore); fs.metaCalls != 1 {
+		t.Fatalf("expected shared meta cache (1 store call across llms.txt/llms-full.txt/meta), got %d", fs.metaCalls)
 	}
 
 	// /indexnow-key.txt

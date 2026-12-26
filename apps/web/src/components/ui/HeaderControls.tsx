@@ -67,7 +67,7 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
           type="button"
           className="ct-search-trigger"
           onClick={() => setCmdOpen(true)}
-          aria-label={`${labels.searchShortcut} (Ctrl+K)`}
+          aria-label={labels.searchHint || labels.searchShortcut}
           title={`${labels.searchShortcut} (Ctrl+K / /)`}
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
@@ -76,7 +76,7 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
               {labels.searchHint || labels.searchShortcut}
             </span>
           </span>
-          <kbd className="ct-kbd btn-text-hide-sm">⌘K</kbd>
+          <kbd className="ct-kbd btn-text-hide-sm" aria-hidden="true">⌘K</kbd>
         </button>
 
         <LocaleSwitcher

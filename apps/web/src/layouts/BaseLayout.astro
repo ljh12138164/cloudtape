@@ -1,12 +1,14 @@
 ---
-import "@fontsource/inter/400.css";
-import "@fontsource/inter/500.css";
-import "@fontsource/inter/600.css";
-import "@fontsource/inter/700.css";
-import "@fontsource/inter/800.css";
-import "@fontsource/jetbrains-mono/400.css";
-import "@fontsource/jetbrains-mono/600.css";
-import "@fontsource/jetbrains-mono/700.css";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "@fontsource/jetbrains-mono/latin-600.css";
+import "@fontsource/jetbrains-mono/latin-700.css";
+import interLatin400Url from "@fontsource/inter/files/inter-latin-400-normal.woff2?url";
+import interLatin600Url from "@fontsource/inter/files/inter-latin-600-normal.woff2?url";
+import monoLatin400Url from "@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url";
 import "@/styles/swiss-tape.css";
 
 import Head from "@/components/Head.astro";
@@ -93,6 +95,9 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
       jsonLd={jsonLd}
       noindex={noindex}
     />
+    <link rel="preload" as="font" type="font/woff2" href={interLatin400Url} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={interLatin600Url} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={monoLatin400Url} crossorigin />
   </head>
   <body>
     <header class="global-topbar">
@@ -219,7 +224,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
     </div>
 
     <CompareBar
-      client:load
+      client:idle
       locale={locale}
       labels={{
         barCount: t.compare.barCount,
@@ -229,7 +234,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
       }}
     />
 
-    <OutboundDisclaimerHost client:load labels={t.outbound} />
+    <OutboundDisclaimerHost client:idle labels={t.outbound} />
 
     <script is:inline define:vars={{ isRadarPage: strippedPath === "/radar", updPrefix: locale === "zh" ? "更新于" : locale === "ja" ? "更新" : locale === "ko" ? "업데이트" : locale === "es" ? "Actualizado" : locale === "de" ? "Stand" : "Updated" }}>
       (() => {
@@ -259,8 +264,12 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
           const el = document.getElementById(id);
           if (el && v != null) el.textContent = String(v);
         };
-        fetch("/api/v1/meta")
-          .then((r) => (r.ok ? r.json() : null))
+        const metaPromise =
+          window.__ctMetaPromise ||
+          (window.__ctMetaPromise = fetch("/api/v1/meta")
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null));
+        metaPromise
           .then((m) => {
             if (!m) return;
             if (typeof m.live_auctions === "number") set("rail-cnt-auc", m.live_auctions);

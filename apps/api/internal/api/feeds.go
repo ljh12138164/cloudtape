@@ -307,8 +307,7 @@ func (s *Server) handleAtomFeed(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLLMsTxt(w http.ResponseWriter, r *http.Request) {
 	origin := s.publicOrigin(r)
-	mode := fmt.Sprintf("serial (max=%d, gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
-	meta, _ := s.store.GetMeta(r.Context(), mode)
+	meta, _ := s.getMetaCached(r.Context())
 
 	var b strings.Builder
 	b.WriteString("# CloudTape\n\n")
@@ -356,8 +355,7 @@ func (s *Server) handleLLMsFullTxt(w http.ResponseWriter, r *http.Request) {
 	}
 	prefix := metaInfo.SitePrefix
 
-	mode := fmt.Sprintf("serial (max=%d, gap=%ds)", s.cfg.MaxConcurrency, int(s.cfg.GapBetweenJobs.Seconds()))
-	summary, _ := s.store.GetMeta(r.Context(), mode)
+	summary, _ := s.getMetaCached(r.Context())
 	providers, _, _ := s.store.GetProvidersStatus(r.Context())
 
 	var b strings.Builder
