@@ -1,10 +1,12 @@
 # CloudTape (云价带)
 
 Live, verifiable cloud infrastructure price & restock radar covering 4 markets in one Swiss Exchange Tape interface:
-1. **VPS & Dedicated** (Hetzner Auction + Regular, Akamai Linode, Vultr, OVHcloud Eco, BandwagonHost)
+1. **VPS & Dedicated** (Hetzner Auction + Regular, Akamai Linode, Vultr, OVHcloud Eco, BandwagonHost, Amazon Lightsail, Scaleway)
 2. **AI GPU & Inference API** (OpenRouter, DeepInfra, Shadeform 13-Cloud GPU, RunPod)
 3. **Global eSIM** (eSIM Access 3,200+ plans, Airalo popular destinations)
 4. **Domains & Cloud Infra** (Porkbun ICANN TLDs, Linode DB/Storage, Cloudflare R2 & D1)
+
+Lightsail and Scaleway publish catalog rates without live inventory. Select all stock states to see them. Hourly rates stay in their original currency and do not set a monthly price. Elastic Metal monthly rates and setup fees are listed separately.
 
 ## Monorepo Layout (Turborepo + pnpm)
 ```text
@@ -38,8 +40,10 @@ pnpm dev
 ```powershell
 pnpm check   # go vet + astro check
 pnpm test    # go test ./...
-pnpm build   # Go binary + 168-page static Astro dist
+pnpm build   # Go binary + 6-locale static Astro dist
 ```
+
+Set `CLOUDTAPE_TEST_DATABASE_URL` to a local test database to include the PostgreSQL catalog test in `go test ./...` from `apps/api`. The test uses temporary tables on one connection.
 
 ## Endpoints (`https://cloud.ljhboard.cn`)
 - **Web**: `/` (Homepage), `/radar` (Full filter radar), `/auctions`, `/collections` & `/collections/:slug` (Curated shortlists), `/compare` (Side-by-side compare + Markdown export), `/alerts` (RSS/Atom builder), `/providers`, `/regions/:region`, `/about`, `/mcp-guide` (MCP setup guide) — prefixed by `/zh`, `/ja`, `/ko`, `/es`, `/de` with automatic browser language detection and `⌘K` quick search.

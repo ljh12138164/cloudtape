@@ -40,3 +40,22 @@ In GitHub repo **Settings -> Environments -> `production`** (and optionally Repo
 - Secrets:
   - `DEPLOY_SSH_KEY`: private key matching `/home/cloudtape-deploy/.ssh/authorized_keys`
   - `DEPLOY_KNOWN_HOSTS`: output of `ssh-keyscan -H <DEPLOY_HOST>`
+
+## VPS coverage rollout and rollback
+
+Before deploying, take a database restore point. Save the active offer keys privately for comparing the two releases.
+
+```sql
+SELECT provider_slug, offer_key
+FROM offers
+WHERE is_active AND provider_slug IN ('linode', 'vultr', 'ovh_eco')
+ORDER BY 1, 2;
+```
+
+Keep the collector serial. Watch the first two runs per provider for the 45-second fetch deadline, the 96 MiB container limit and unexpected removals. Existing offer IDs should remain stable. Expect a burst of new listings on the first run. Lightsail and Scaleway should have zero confirmed stock.
+
+A code-only rollback can trigger `COUNT_DROP` when the previous connector returns less than half the expanded count. Keep the guard enabled.
+
+1. Pause collection and rehearse on a database copy. Compare the saved keys with a fresh snapshot from the previous connectors. Review any differences before changing data.
+2. In a transaction, retire only confirmed expansion-only rows for the affected providers. Set `is_active = false`, `stock_status = 'removed'` and `pending_stock_status = ''`. Preserve offer IDs and history. If removing Lightsail or Scaleway, also disable those providers and retire their rows. Removing a configuration entry alone leaves the database rows intact.
+3. Check row counts before committing. Resume the previous release and verify successful refreshes, preserved history and no spurious restocks.
