@@ -28,6 +28,7 @@ const ZH_SPEC_LABELS: Record<string, string> = {
   is_free: "免费限速档",
   channel_type: "销售渠道",
   hourly_usd: "小时单价 (USD)",
+  hourly_eur: "小时单价 (EUR)",
   price_usd: "美元折算价",
   fixed_price: "一口价",
   reduce_next_s: "下次降价 (秒)",
@@ -126,6 +127,7 @@ const EN_SPEC_LABELS: Record<string, string> = {
   is_free: "Free Tier",
   channel_type: "Channel Type",
   hourly_usd: "Hourly (USD)",
+  hourly_eur: "Hourly (EUR)",
   price_usd: "USD Equivalent",
   fixed_price: "Fixed Price",
   reduce_next_s: "Next Drop (sec)",
@@ -224,6 +226,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
     sku_dcs: "在庫拠点",
     sku_cycles: "請求周期",
     hourly_usd: "時間単価 (USD)",
+    hourly_eur: "時間単価 (EUR)",
     context_length: "コンテキスト長",
     max_output_tokens: "最大出力トークン",
     input_per_1m: "入力 ($/1M)",
@@ -260,6 +263,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
     sku_dcs: "재고 리전",
     sku_cycles: "결제 주기",
     hourly_usd: "시간당 (USD)",
+    hourly_eur: "시간당 (EUR)",
     context_length: "컨텍스트 길이",
     max_output_tokens: "최대 출력 토큰",
     input_per_1m: "입력 ($/1M)",
@@ -294,6 +298,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
     sku_dcs: "Centros en stock",
     sku_cycles: "Ciclos de pago",
     hourly_usd: "Por hora (USD)",
+    hourly_eur: "Por hora (EUR)",
     context_length: "Contexto",
     max_output_tokens: "Máx. tokens salida",
     input_per_1m: "Entrada ($/1M)",
@@ -328,6 +333,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
     sku_dcs: "Verfügbare RZs",
     sku_cycles: "Laufzeiten",
     hourly_usd: "Stundensatz (USD)",
+    hourly_eur: "Stundensatz (EUR)",
     context_length: "Kontextfenster",
     max_output_tokens: "Max. Output-Tokens",
     input_per_1m: "Input ($/1M)",
@@ -361,6 +367,9 @@ export function formatSpecKey(key: string, locale: SupportedLocale): string {
 
 export function formatSpecValue(key: string, val: unknown, locale: SupportedLocale): string {
   if (val === undefined || val === null || val === "") return "—";
+  if ((key === "hourly_usd" || key === "hourly_eur") && typeof val === "number") {
+    return `${key === "hourly_eur" ? "€" : "$"}${Number(val.toFixed(6))}`;
+  }
   if (typeof val === "boolean") {
     const pair = BOOL_LABELS[locale] || BOOL_LABELS.en;
     return val ? pair[0] : pair[1];
@@ -370,7 +379,7 @@ export function formatSpecValue(key: string, val: unknown, locale: SupportedLoca
     return `${Math.round(val / 1000)}K tokens`;
   }
   if (
-    ["registration", "renewal", "transfer", "tco_3yr", "input_per_1m", "output_per_1m", "cache_read_1m", "cache_write_1m", "blended_per_1m", "cost_per_gb", "community_price", "secure_price", "spot_price", "ondemand_price", "hourly_usd", "price_usd"].includes(key) &&
+    ["registration", "renewal", "transfer", "tco_3yr", "input_per_1m", "output_per_1m", "cache_read_1m", "cache_write_1m", "blended_per_1m", "cost_per_gb", "community_price", "secure_price", "spot_price", "ondemand_price", "price_usd"].includes(key) &&
     typeof val === "number"
   ) {
     return `$${val < 0.01 && val > 0 ? val.toFixed(4) : val.toFixed(2)}`;

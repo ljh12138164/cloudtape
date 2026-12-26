@@ -4,6 +4,7 @@ import { HomeShowcase } from "@/components/ui/HomeShowcase";
 import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import {
+  ALL_PROVIDER_SLUGS,
   localeStaticPaths,
   localizePath,
   type SupportedLocale,
@@ -58,7 +59,7 @@ const samples = {
 const cheapestIpv4 = (samples.vps || []).find(
   (o) => !(o.specs?.ipv6_only || (o.tags || []).includes("ipv6-only") || String(o.offer_key || "").toLowerCase().includes("-v6:")),
 );
-const totalProviders = (meta.categories || []).reduce((acc, c) => acc + (c.providers || 0), 0) || 16;
+const totalProviders = (meta.categories || []).reduce((acc, c) => acc + (c.providers || 0), 0) || ALL_PROVIDER_SLUGS.length;
 const catMap: Record<string, { inStock: number; providers: number }> = {};
 for (const c of meta.categories || []) {
   catMap[c.category] = { inStock: c.in_stock_count, providers: c.providers };
@@ -165,7 +166,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
     </div>
     <div class="summary-cell">
       <span class="summary-lbl">{lblInStockV4}</span>
-      <span class="summary-val" id="home-kpi-v4">{cheapestIpv4 ? `${formatCurrency(cheapestIpv4.price_amount, cheapestIpv4.currency)}${mStr.perMo}` : "—"}</span>
+      <span class="summary-val" id="home-kpi-v4">{cheapestIpv4 ? `${formatCurrency(cheapestIpv4.price_amount, cheapestIpv4.currency, cheapestIpv4.price_basis === "hour")}${formatCycle(cheapestIpv4.price_basis, cheapestIpv4.billing_cycle, locale)}` : "—"}</span>
       <span class="summary-sub" id="home-kpi-v4-sub">{cheapestIpv4 ? cheapestIpv4.title : "Vultr / Linode"}</span>
     </div>
     <div class="summary-cell">
@@ -292,7 +293,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
     </div>
   </section>
 
-  <script is:inline define:vars={{ evMap, brands: PROVIDER_BRANDS, providersLabel: t.home.statSources, offersLabel: t.home.statOffers, inStockLabel: t.kpi.inStock, matrixProvidersLabel: t.home.matrixProviders, fixedPriceLabel: t.pages.fixedPrice, perMo: mStr.perMo, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit, syncCopy: mStr.sync }}>
+  <script is:inline define:vars={{ totalProviders, evMap, brands: PROVIDER_BRANDS, providersLabel: t.home.statSources, offersLabel: t.home.statOffers, inStockLabel: t.kpi.inStock, matrixProvidersLabel: t.home.matrixProviders, fixedPriceLabel: t.pages.fixedPrice, perMo: mStr.perMo, perHr: mStr.perHr, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit, syncCopy: mStr.sync }}>
     (() => {
       const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const fmtCur = (amount, cur) => {
@@ -331,7 +332,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
           }
           const cats = Array.isArray(m.categories) ? m.categories : [];
           const provs = cats.reduce((acc, c) => acc + (c.providers || 0), 0);
-          set("home-kpi-sources", `${provs || 16} ${providersLabel} · ${Number(m.total_offers).toLocaleString()} ${offersLabel}`);
+          set("home-kpi-sources", `${provs || totalProviders} ${providersLabel} · ${Number(m.total_offers).toLocaleString()} ${offersLabel}`);
           for (const c of cats) {
             set(`home-mat-foot-${c.category}`, `${c.providers} ${matrixProvidersLabel} · ${Number(c.in_stock_count || 0).toLocaleString()} ${inStockLabel}`);
           }
@@ -345,7 +346,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
           if (!o) return;
           const v = document.getElementById("home-kpi-v4");
           const s = document.getElementById("home-kpi-v4-sub");
-          if (v) v.textContent = `${fmtCur(o.price_amount, o.currency)}${perMo}`;
+          if (v) v.textContent = `${fmtCur(o.price_amount, o.currency)}${o.price_basis === "hour" ? perHr : perMo}`;
           if (s) s.textContent = o.title;
         })
         .catch(() => {});

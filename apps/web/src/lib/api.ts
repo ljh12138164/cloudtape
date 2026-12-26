@@ -98,9 +98,10 @@ export async function fetchBuildJSON<T>(path: string, fallback: T): Promise<T> {
   return (data ?? fallback) as T;
 }
 
-export function formatCurrency(amount: number, currency: string): string {
+export function formatCurrency(amount: number, currency: string, hourly = false): string {
   const sym: Record<string, string> = { USD: "$", EUR: "€", CNY: "¥", GBP: "£", HKD: "HK$" };
   const prefix = sym[currency?.toUpperCase()] ?? `${currency} `;
+  if (hourly) return `${prefix}${Number(amount.toFixed(6))}`;
   if (amount === 0) return `${prefix}0`;
   if (amount < 0.01) return `${prefix}${amount.toFixed(4)}`;
   if (amount < 0.1) return `${prefix}${amount.toFixed(3)}`;

@@ -278,7 +278,7 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
                         </td>
                         <td className="col-num">
                           <span className="price-main">
-                            {formatCurrency(o.price_amount, o.currency)}
+                            {formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}
                             {formatCycle(o.price_basis, o.billing_cycle, locale)}
                           </span>
                           {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (

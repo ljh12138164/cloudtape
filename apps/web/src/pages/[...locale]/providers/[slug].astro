@@ -60,7 +60,7 @@ const pageDesc =
     ? seo.enDesc
     : t.providerNotes[slug] || provider?.notes || `${displayName} — ${t.pages.homeDesc}`;
 const guideText =
-  locale === "zh" && seo ? seo.zhGuide : seo?.enGuide || t.providerNotes[slug] || provider?.notes || "";
+  locale === "zh" && seo ? seo.zhGuide : locale === "en" && seo ? seo.enGuide : t.providerNotes[slug] || provider?.notes || "";
 const planBase = localizePath("/plan", locale);
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 

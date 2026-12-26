@@ -1112,7 +1112,7 @@ export function RadarWorkspace({
                 ariaLabel={mStr.billingCycle}
                 value={billingCycle}
                 onValueChange={setBillingCycle}
-                options={(["all", "monthly", "quarterly", "semiannual", "annual"] as const).map((c) => ({
+                options={(["all", "hourly", "monthly", "quarterly", "semiannual", "annual"] as const).map((c) => ({
                   value: c,
                   label: c === "all" ? `${mStr.billingCycle}: ${mStr.cycles.all}` : mStr.cycles[c],
                 }))}
@@ -1411,21 +1411,22 @@ export function RadarWorkspace({
                           </td>
                           <td className="col-num">
                             <span className="price-main">
-                              {formatCurrency(o.price_amount, o.currency)}
+                              {formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}
                               {formatCycle(o.price_basis, o.billing_cycle, locale)}
                             </span>
-                            {typeof s.hourly_usd === "number" && s.hourly_usd > 0 && (
-                              <span className="price-sub">${s.hourly_usd < 0.01 ? s.hourly_usd.toFixed(4) : s.hourly_usd.toFixed(3)}{mStr.perHr}</span>
+                            {o.price_basis !== "hour" && (s.hourly_usd > 0 || s.hourly_eur > 0) && (
+                              <span className="price-sub">{formatCurrency(s.hourly_usd ?? s.hourly_eur, s.hourly_usd ? "USD" : "EUR", true)}{mStr.perHr}</span>
                             )}
+                            {s.setup_fee_unknown && <span className="price-sub">{t.compare.setupFee} · {t.table.unknown}</span>}
                             {o.setup_fee > 0 && firstYrMonthly != null && (
                               <span className="price-sub">
                                 + {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYrShort} {formatCurrency(firstYrMonthly, o.currency)})
                               </span>
                             )}
-                            {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
+                            {o.price_basis !== "hour" && o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
                               <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
                             )}
-                            {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, mStr.perMo)}
+                            {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, o.price_basis === "hour" ? mStr.perHr : mStr.perMo)}
                           </td>
                           {renderRowActions(o)}
                         </tr>
@@ -1650,7 +1651,14 @@ export function RadarWorkspace({
                 ) : (
                   <tr>
                     <td colSpan={colCount} style={{ padding: "36px", textAlign: "center", color: "var(--ink-muted)" }}>
-                      <div>{t.table.empty}</div>
+                      {market === "vps" && inStockOnly && (provider === "lightsail" || provider === "scaleway") ? (
+                        <>
+                          <p>{t.providerNotes[provider]}</p>
+                          <button type="button" className="chip-btn" onClick={() => setInStockOnly(false)}>
+                            {t.filters.stock} · {t.filters.all}
+                          </button>
+                        </>
+                      ) : <div>{t.table.empty}</div>}
                       {crossMarkets.length > 0 && (
                         <div style={{ marginTop: "12px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", flexWrap: "wrap" }}>
                           <span style={{ fontSize: "12px" }}>{mStr.crossMarketHint}:</span>
@@ -1788,7 +1796,7 @@ export function RadarWorkspace({
                 <div className="filter-label" style={{ marginBottom: "8px" }}>{t.drawer.specsTitle}</div>
                 <div className="kv-list">
                   {Object.entries(detail.offer.specs || {})
-                    .filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && !v.length))
+                    .filter(([k, v]) => k !== "legacy_slug" && k !== "setup_fee_unknown" && v !== null && v !== "" && !(Array.isArray(v) && !v.length))
                     .map(([k, v]) => (
                       <div className="kv-row" key={k}>
                         <span className="kv-k">{formatSpecKey(k, locale)}</span>

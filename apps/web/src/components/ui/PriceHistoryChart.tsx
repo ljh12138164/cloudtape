@@ -108,7 +108,7 @@ export function PriceHistoryChart({
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11.5px", color: "var(--ink-muted)", marginTop: "6px", gap: "8px" }}>
         <span>{history.length ? `${history.length} ${t.table.eventsUnit}` : t.drawer.noHistory}</span>
         <strong className="mono" style={{ color: "var(--ink)", whiteSpace: "nowrap" }}>
-          {formatCurrency(offer.price_amount, offer.currency)}
+          {formatCurrency(offer.price_amount, offer.currency, offer.price_basis === "hour")}
           {formatCycle(offer.price_basis, offer.billing_cycle, locale)}
         </strong>
       </div>
@@ -213,7 +213,7 @@ export function OfferVariantsList({
         {variants.map((v) => {
           const isCur = v.id === currentId;
           const dcLabel = formatDatacenter(v.datacenter, t.regions[v.region] || v.region.toUpperCase(), locale);
-          const priceStr = `${formatCurrency(v.price_amount, v.currency)}${formatCycle(v.price_basis, v.billing_cycle, locale)}`;
+          const priceStr = `${formatCurrency(v.price_amount, v.currency, v.price_basis === "hour")}${formatCycle(v.price_basis, v.billing_cycle, locale)}`;
           const inner = (
             <>
               <span style={{ display: "inline-flex", alignItems: "center", gap: "7px", minWidth: 0 }}>

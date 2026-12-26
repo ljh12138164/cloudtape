@@ -235,6 +235,7 @@ export function getProviderPolicyRows(
   category: string,
   locale: SupportedLocale,
 ): ProviderPolicyItem[] {
+  if (!POLICIES[slug]) return [];
   const fields: PolicyFieldKey[] =
     category === "vps"
       ? ["payments", "kyc", "refund", "overage", "extras"]

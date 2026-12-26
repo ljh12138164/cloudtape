@@ -287,14 +287,16 @@ export function ProviderDetailWorkspace({
 
   return (
     <>
-      <section className="policy-strip" aria-label={mStr.compareMeta.secPolicy}>
-        {policyRows.map((row) => (
-          <div className="policy-cell" key={row.key}>
-            <span className="policy-lbl">{row.label}</span>
-            <span className="policy-val">{row.value}</span>
-          </div>
-        ))}
-      </section>
+      {policyRows.length > 0 && (
+        <section className="policy-strip" aria-label={mStr.compareMeta.secPolicy}>
+          {policyRows.map((row) => (
+            <div className="policy-cell" key={row.key}>
+              <span className="policy-lbl">{row.label}</span>
+              <span className="policy-val">{row.value}</span>
+            </div>
+          ))}
+        </section>
+      )}
 
       <div className="sticky-filter-bar" style={{ marginTop: "14px" }} aria-label={t.filters.search}>
         <div className="filter-bar-row">
@@ -514,19 +516,20 @@ export function ProviderDetailWorkspace({
                         </td>
                         <td className="col-num">
                           <span className="price-main">
-                            {formatCurrency(o.price_amount, o.currency)}
+                            {formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}
                             {formatCycle(o.price_basis, o.billing_cycle, locale)}
                           </span>
-                          {typeof s.hourly_usd === "number" && s.hourly_usd > 0 && (
-                            <span className="price-sub">${s.hourly_usd < 0.01 ? s.hourly_usd.toFixed(4) : s.hourly_usd.toFixed(3)}{mStr.perHr}</span>
+                          {o.price_basis !== "hour" && (s.hourly_usd > 0 || s.hourly_eur > 0) && (
+                            <span className="price-sub">{formatCurrency(s.hourly_usd ?? s.hourly_eur, s.hourly_usd ? "USD" : "EUR", true)}{mStr.perHr}</span>
                           )}
+                          {s.setup_fee_unknown && <span className="price-sub">{t.compare.setupFee} · {t.table.unknown}</span>}
                           {firstYr != null && (
                             <span className="price-sub">+ {formatCurrency(o.setup_fee, o.currency)} ({mStr.setupFirstYrShort} {formatCurrency(firstYr, o.currency)})</span>
                           )}
-                          {o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
+                          {o.price_basis !== "hour" && o.billing_cycle !== "monthly" && o.normalized_monthly_usd != null && (
                             <span className="price-sub">≈ ${o.normalized_monthly_usd.toFixed(2)}{mStr.perMo}</span>
                           )}
-                          {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, mStr.perMo)}
+                          {renderApproxCny(o.normalized_monthly_usd ?? o.price_amount, o.normalized_monthly_usd != null ? "USD" : o.currency, o.price_basis === "hour" ? mStr.perHr : mStr.perMo)}
                         </td>
                         {renderActions(o)}
                       </tr>
