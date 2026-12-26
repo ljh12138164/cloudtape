@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -283,7 +284,45 @@ func extractFirstFloat(s string) float64 {
 
 // ==================== 3. Akamai Linode (Types + Regional Availability) ====================
 
-type LinodeConnector struct{ Client *httpfetch.Client }
+type vpsClient interface {
+	Get(context.Context, string, string, map[string]string) (*httpfetch.Response, error)
+}
+
+// Secondary catalog requests share the source deadline. Never publish a partial
+// snapshot if a region or a page is missing.
+func readVPSPage(ctx context.Context, client vpsClient, src config.SourceConfig, res *model.FetchResult, endpoint string, dest any) error {
+	if err := politePause(ctx, 200*time.Millisecond); err != nil {
+		return err
+	}
+	resp, err := client.Get(ctx, endpoint, src.Relay, nil)
+	if err != nil {
+		return err
+	}
+	res.HTTPStatus = resp.StatusCode
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%s catalog HTTP %d", src.Slug, resp.StatusCode)
+	}
+	return json.Unmarshal(resp.Body, dest)
+}
+
+func vpsRegion(id string) string {
+	switch id {
+	case "ap-northeast":
+		return "jp"
+	case "ap-south":
+		return "sg"
+	case "ap-southeast":
+		return "au"
+	case "se-sto", "es-mad", "it-mil", "cdg", "lhr", "mad", "man", "mxp", "sto":
+		return "eu"
+	case "yto":
+		return "us-east" // Toronto follows ca-central.
+	default:
+		return normalizeRegion(id)
+	}
+}
+
+type LinodeConnector struct{ Client vpsClient }
 
 func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*model.FetchResult, error) {
 	tResp, err := c.Client.Get(ctx, "https://api.linode.com/v4/linode/types?page_size=500", src.Relay, nil)
@@ -296,16 +335,18 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 	}
 
 	var typesPayload struct {
-		Data []struct {
+		Pages   int `json:"pages"`
+		Results int `json:"results"`
+		Data    []struct {
 			ID         string `json:"id"`
 			Label      string `json:"label"`
 			Class      string `json:"class"`
-			Disk       int    `json:"disk"`        // MB
-			Memory     int    `json:"memory"`      // MB
+			Disk       int    `json:"disk"`   // MB
+			Memory     int    `json:"memory"` // MB
 			VCPUs      int    `json:"vcpus"`
 			Transfer   int    `json:"transfer"`    // raw value (API docs vs pricing page differ; stored raw)
 			NetworkOut int    `json:"network_out"` // Mbps outbound port speed
-			Price    struct {
+			Price      struct {
 				Hourly  float64  `json:"hourly"`
 				Monthly *float64 `json:"monthly"`
 			} `json:"price"`
@@ -320,28 +361,67 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 		return res, fmt.Errorf("parse linode types: %w", err)
 	}
 
-	// Fetch availability serially across all pages (usually 5 pages) with polite delay
-	availMap := make(map[string]bool)
-	regionSample := []string{"us-west", "us-east", "eu-central", "ap-northeast", "ap-south", "ap-southeast"}
-	for i, reg := range regionSample {
-		if i > 0 {
-			if err := politePause(ctx, 200*time.Millisecond); err != nil {
-				return res, err
+	if typesPayload.Pages != 1 || typesPayload.Results != len(typesPayload.Data) {
+		return res, fmt.Errorf("incomplete linode types")
+	}
+	var sites struct {
+		Data []struct {
+			ID           string   `json:"id"`
+			SiteType     string   `json:"site_type"`
+			Capabilities []string `json:"capabilities"`
+		} `json:"data"`
+		Pages   int `json:"pages"`
+		Results int `json:"results"`
+	}
+	if err := readVPSPage(ctx, c.Client, src, res, "https://api.linode.com/v4/regions?page_size=500", &sites); err != nil {
+		return res, err
+	}
+	if sites.Pages != 1 || sites.Results != len(sites.Data) {
+		return res, fmt.Errorf("incomplete linode regions")
+	}
+	var regions []string
+	for _, site := range sites.Data {
+		if site.SiteType == "core" && slices.Contains(site.Capabilities, "Linodes") {
+			regions = append(regions, site.ID)
+		}
+	}
+	if len(regions) == 0 {
+		return res, fmt.Errorf("no Linode core regions")
+	}
+
+	availMap := make(map[[2]string]bool)
+	pages, results := 1, 0
+	for i := 1; i <= pages; i++ {
+		var page struct {
+			Page    int `json:"page"`
+			Pages   int `json:"pages"`
+			Results int `json:"results"`
+			Data    []struct {
+				Plan      string `json:"plan"`
+				Region    string `json:"region"`
+				Available *bool  `json:"available"`
+			} `json:"data"`
+		}
+		endpoint := fmt.Sprintf("https://api.linode.com/v4/regions/availability?page_size=500&page=%d", i)
+		if err := readVPSPage(ctx, c.Client, src, res, endpoint, &page); err != nil {
+			return res, err
+		}
+		if i == 1 {
+			pages, results = page.Pages, page.Results
+		}
+		if page.Page != i || pages != page.Pages || pages < 1 || pages > 20 || page.Results != results || len(page.Data) == 0 {
+			return res, fmt.Errorf("invalid linode availability page %d", i)
+		}
+		for _, row := range page.Data {
+			key := [2]string{row.Plan, row.Region}
+			if _, dup := availMap[key]; dup || row.Plan == "" || row.Region == "" || row.Available == nil {
+				return res, fmt.Errorf("invalid linode availability entry on page %d", i)
 			}
+			availMap[key] = *row.Available
 		}
-		aResp, err := c.Client.Get(ctx, fmt.Sprintf("https://api.linode.com/v4/regions/%s/availability?page_size=500", reg), src.Relay, nil)
-		if err != nil || aResp.StatusCode != 200 {
-			continue
-		}
-		var rows []struct {
-			Plan      string `json:"plan"`
-			Available bool   `json:"available"`
-		}
-		if json.Unmarshal(aResp.Body, &rows) == nil {
-			for _, r := range rows {
-				availMap[r.Plan+"|"+reg] = r.Available
-			}
-		}
+	}
+	if len(availMap) != results {
+		return res, fmt.Errorf("incomplete linode availability")
 	}
 
 	var offers []model.RawOffer
@@ -363,15 +443,14 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 		ramGB := float64(t.Memory) / 1024.0
 		diskGB := t.Disk / 1024
 
-		for _, reg := range regionSample {
-			avail, known := availMap[t.ID+"|"+reg]
-			stock := model.StockUnknown
-			if known {
-				if avail {
-					stock = model.StockInStock
-				} else {
-					stock = model.StockOutOfStock
-				}
+		for _, reg := range regions {
+			avail, known := availMap[[2]string{t.ID, reg}]
+			if !known {
+				return res, fmt.Errorf("missing linode availability for %s in %s", t.ID, reg)
+			}
+			stock := model.StockOutOfStock
+			if avail {
+				stock = model.StockInStock
 			}
 
 			hourly := t.Price.Hourly
@@ -396,15 +475,6 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				unitUSD = ptrFloat(*normUSD / ramGB)
 			}
 
-			canonReg := normalizeRegion(reg)
-			if reg == "ap-northeast" {
-				canonReg = "jp"
-			} else if reg == "ap-south" {
-				canonReg = "sg"
-			} else if reg == "ap-southeast" {
-				canonReg = "au"
-			}
-
 			offers = append(offers, model.RawOffer{
 				ProviderSlug:         src.Slug,
 				Category:             model.CategoryVPS,
@@ -412,7 +482,7 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				OfferKey:             fmt.Sprintf("%s:%s", t.ID, reg),
 				Slug:                 slugify(t.ID + "-" + reg),
 				Title:                fmt.Sprintf("Linode %s", t.Label),
-				Region:               canonReg,
+				Region:               vpsRegion(reg),
 				Datacenter:           reg,
 				Currency:             "USD",
 				PriceAmount:          priceAmt,
@@ -446,7 +516,20 @@ func (c *LinodeConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 
 // ==================== 4. Vultr (Cloud + Bare Metal + Regional Availability) ====================
 
-type VultrConnector struct{ Client *httpfetch.Client }
+type VultrConnector struct{ Client vpsClient }
+
+type vultrMeta struct {
+	Total int `json:"total"`
+	Links struct {
+		Next string `json:"next"`
+	} `json:"links"`
+}
+
+func (m vultrMeta) complete(count int) bool {
+	return count > 0 && m.Total == count && m.Links.Next == ""
+}
+
+var vultrRegionID = regexp.MustCompile(`^[a-z0-9-]{2,16}$`)
 
 func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*model.FetchResult, error) {
 	pResp, err := c.Client.Get(ctx, "https://api.vultr.com/v2/plans?per_page=500", src.Relay, nil)
@@ -458,77 +541,114 @@ func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*m
 		return res, fmt.Errorf("vultr plans HTTP %d", pResp.StatusCode)
 	}
 
+	type vultrPlan struct {
+		GPUBrand        string   `json:"gpu_brand"`
+		DeployOnDemand  bool     `json:"deploy_ondemand"`
+		CPUModel        string   `json:"cpu_model"`
+		CPUManufacturer string   `json:"cpu_manufacturer"`
+		CPUCores        int      `json:"cpu_cores"`
+		CPUThreads      int      `json:"cpu_threads"`
+		ID              string   `json:"id"`
+		VCPUCount       int      `json:"vcpu_count"`
+		RAM             int      `json:"ram"`  // MB
+		Disk            int      `json:"disk"` // GB
+		DiskCount       int      `json:"disk_count"`
+		Bandwidth       int      `json:"bandwidth"` // GB
+		MonthlyCost     float64  `json:"monthly_cost"`
+		HourlyCost      float64  `json:"hourly_cost"`
+		Type            string   `json:"type"`
+		InvoiceType     string   `json:"invoice_type"`
+		Locations       []string `json:"locations"`
+		LocationCost    map[string]struct {
+			MonthlyCost float64 `json:"monthly_cost"`
+			HourlyCost  float64 `json:"hourly_cost"`
+		} `json:"location_cost"`
+	}
 	var plansPayload struct {
-		Plans []struct {
-			ID           string             `json:"id"`
-			VCPUCount    int                `json:"vcpu_count"`
-			RAM          int                `json:"ram"`  // MB
-			Disk         int                `json:"disk"` // GB
-			DiskCount    int                `json:"disk_count"`
-			Bandwidth    int                `json:"bandwidth"` // GB
-			MonthlyCost  float64            `json:"monthly_cost"`
-			HourlyCost   float64            `json:"hourly_cost"`
-			Type         string             `json:"type"`
-			InvoiceType  string   `json:"invoice_type"`
-			Locations    []string `json:"locations"`
-			LocationCost map[string]struct {
-				MonthlyCost float64 `json:"monthly_cost"`
-				HourlyCost  float64 `json:"hourly_cost"`
-			} `json:"location_cost"`
-		} `json:"plans"`
+		Plans []vultrPlan `json:"plans"`
+		Meta  vultrMeta   `json:"meta"`
 	}
 	if err := json.Unmarshal(pResp.Body, &plansPayload); err != nil {
 		return res, fmt.Errorf("parse vultr plans: %w", err)
 	}
 
-	// Check 5 key high-interest regions serially
-	keyRegions := []string{"lax", "ewr", "fra", "nrt", "sgp"}
+	if !plansPayload.Meta.complete(len(plansPayload.Plans)) {
+		return res, fmt.Errorf("incomplete vultr plans")
+	}
+	var sites struct {
+		Regions []struct {
+			ID string `json:"id"`
+		} `json:"regions"`
+		Meta vultrMeta `json:"meta"`
+	}
+	if err := readVPSPage(ctx, c.Client, src, res, "https://api.vultr.com/v2/regions?per_page=500", &sites); err != nil {
+		return res, err
+	}
+	if !sites.Meta.complete(len(sites.Regions)) {
+		return res, fmt.Errorf("incomplete vultr regions")
+	}
+	var bare struct {
+		Plans []vultrPlan `json:"plans_metal"`
+		Meta  vultrMeta   `json:"meta"`
+	}
+	if err := readVPSPage(ctx, c.Client, src, res, "https://api.vultr.com/v2/plans-metal?per_page=500", &bare); err != nil {
+		return res, err
+	}
+	if !bare.Meta.complete(len(bare.Plans)) {
+		return res, fmt.Errorf("incomplete vultr bare metal plans")
+	}
+
+	// A location advertised in plans alone is not evidence of regional stock.
 	availByRegion := make(map[string]map[string]bool)
-	for _, r := range keyRegions {
-		if err := politePause(ctx, 200*time.Millisecond); err != nil {
-			return res, err
-		}
-		aResp, err := c.Client.Get(ctx, fmt.Sprintf("https://api.vultr.com/v2/regions/%s/availability", r), src.Relay, nil)
-		if err != nil || aResp.StatusCode != 200 {
-			continue
+	for _, site := range sites.Regions {
+		r := site.ID
+		if !vultrRegionID.MatchString(r) || availByRegion[r] != nil {
+			return res, fmt.Errorf("invalid vultr region")
 		}
 		var ap struct {
 			AvailablePlans []string `json:"available_plans"`
 		}
-		if json.Unmarshal(aResp.Body, &ap) == nil {
-			set := make(map[string]bool, len(ap.AvailablePlans))
-			for _, id := range ap.AvailablePlans {
-				set[id] = true
-			}
-			availByRegion[r] = set
+		endpoint := fmt.Sprintf("https://api.vultr.com/v2/regions/%s/availability", r)
+		if err := readVPSPage(ctx, c.Client, src, res, endpoint, &ap); err != nil {
+			return res, err
 		}
+		if len(ap.AvailablePlans) == 0 {
+			return res, fmt.Errorf("empty vultr availability in %s", r)
+		}
+		set := make(map[string]bool, len(ap.AvailablePlans))
+		for _, id := range ap.AvailablePlans {
+			set[id] = true
+		}
+		availByRegion[r] = set
 	}
 
 	var offers []model.RawOffer
-	for _, p := range plansPayload.Plans {
-		if p.MonthlyCost <= 0 || strings.HasPrefix(p.ID, "vcg-") {
-			continue // skip free tier and GPU
+	for i, p := range append(plansPayload.Plans, bare.Plans...) {
+		if p.MonthlyCost <= 0 || !p.DeployOnDemand || p.GPUBrand != "none" || strings.HasPrefix(p.ID, "vcg-") {
+			continue
 		}
-		locSet := make(map[string]bool, len(p.Locations))
-		for _, l := range p.Locations {
-			locSet[l] = true
+		metal := i >= len(plansPayload.Plans)
+		if p.ID == "" || metal != strings.HasPrefix(p.ID, "vbm-") {
+			return res, fmt.Errorf("invalid vultr plan id")
 		}
 		ramGB := float64(p.RAM) / 1024.0
-		for _, reg := range keyRegions {
-			if !locSet[reg] {
+		for _, reg := range p.Locations {
+			av, listed := availByRegion[reg]
+			if !listed {
 				continue
 			}
-			price := p.MonthlyCost
-			if lc, ok := p.LocationCost[reg]; ok && lc.MonthlyCost > 0 {
-				price = lc.MonthlyCost
-			}
-			stock := model.StockUnknown
-			if av, ok := availByRegion[reg]; ok {
-				if av[p.ID] {
-					stock = model.StockInStock
-				} else {
-					stock = model.StockOutOfStock
+			price, hourly := p.MonthlyCost, p.HourlyCost
+			if lc, ok := p.LocationCost[reg]; ok {
+				if lc.MonthlyCost > 0 {
+					price = lc.MonthlyCost
 				}
+				if lc.HourlyCost > 0 {
+					hourly = lc.HourlyCost
+				}
+			}
+			stock := model.StockOutOfStock
+			if av[p.ID] {
+				stock = model.StockInStock
 			}
 			var unitUSD *float64
 			if ramGB > 0 {
@@ -537,20 +657,26 @@ func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*m
 			isIPv6Only := strings.HasSuffix(strings.ToLower(p.ID), "-v6")
 			hasNVMe := strings.EqualFold(p.Type, "vhp") || strings.EqualFold(p.Type, "vhf")
 			vTags := []string{"vps", p.Type}
+			subCategory := p.Type
+			if metal {
+				vTags = []string{"dedicated", "bare-metal"}
+				subCategory = "dedicated"
+				hasNVMe = strings.EqualFold(p.Type, "NVMe")
+			}
 			if isIPv6Only {
 				vTags = append(vTags, "ipv6-only")
 			}
 			if hasNVMe {
 				vTags = append(vTags, "nvme")
 			}
-			offers = append(offers, model.RawOffer{
+			offer := model.RawOffer{
 				ProviderSlug:         src.Slug,
 				Category:             model.CategoryVPS,
-				SubCategory:          p.Type,
+				SubCategory:          subCategory,
 				OfferKey:             fmt.Sprintf("%s:%s", p.ID, reg),
 				Slug:                 slugify(p.ID + "-" + reg),
 				Title:                fmt.Sprintf("Vultr %s (%s)", p.ID, strings.ToUpper(p.Type)),
-				Region:               normalizeRegion(reg),
+				Region:               vpsRegion(reg),
 				Datacenter:           strings.ToUpper(reg),
 				Currency:             "USD",
 				PriceAmount:          price,
@@ -572,11 +698,19 @@ func (c *VultrConnector) Fetch(ctx context.Context, src config.SourceConfig) (*m
 					"has_nvme":     hasNVMe,
 					"ipv6_only":    isIPv6Only,
 					"has_ipv4":     !isIPv6Only,
-					"hourly_usd":   p.HourlyCost,
+					"hourly_usd":   hourly,
 					"invoice_type": p.InvoiceType,
 				},
 				Tags: vTags,
-			})
+			}
+			if metal {
+				offer.Title = fmt.Sprintf("Vultr Bare Metal %s (%s)", p.ID, p.CPUModel)
+				delete(offer.Specs, "vcpu")
+				offer.Specs["cpu"] = strings.TrimSpace(p.CPUManufacturer + " " + p.CPUModel)
+				offer.Specs["cpu_cores"] = p.CPUCores
+				offer.Specs["cpu_threads"] = p.CPUThreads
+			}
+			offers = append(offers, offer)
 		}
 	}
 	res.Offers = offers
@@ -592,10 +726,9 @@ func maxInt1(v int) int {
 
 // ==================== 5. OVHcloud Eco Dedicated (FR, availability=all) ====================
 
-type OVHEcoConnector struct{ Client *httpfetch.Client }
+type OVHEcoConnector struct{ Client vpsClient }
 
 func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*model.FetchResult, error) {
-	// Pull first page of 50 Eco configurations with availability=all so stock transitions are tracked
 	url := src.SourceURL
 	resp, err := c.Client.Get(ctx, url, src.Relay, nil)
 	if err != nil {
@@ -606,47 +739,89 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 		return res, fmt.Errorf("ovh eco HTTP %d", resp.StatusCode)
 	}
 
-	var payload struct {
-		Servers []struct {
-			Name                     string            `json:"name"`
-			PlanCode                 string            `json:"planCode"`
-			CPU                      string            `json:"cpu"`
-			BandwidthMbps            int               `json:"bandwidthMbps"`
-			AvailabilityByDatacenter map[string]string `json:"availabilityByDatacenter"`
-			CPUDetails               struct {
-				Brand  string `json:"brand"`
-				Model  string `json:"model"`
-				Cores  int    `json:"cores"`
-				Threads int   `json:"threads"`
-			} `json:"cpuDetails"`
-			RAM struct {
-				Name     string `json:"name"`
-				PlanCode string `json:"planCode"`
-			} `json:"ram"`
-			Storage struct {
-				Name     string `json:"name"`
-				PlanCode string `json:"planCode"`
-			} `json:"storage"`
-			PricesByDatacenter map[string]struct {
-				Monthly float64 `json:"monthly"`
-				Setup   float64 `json:"setup"`
-			} `json:"pricesByDatacenter"`
-			Price struct {
-				Monthly float64 `json:"monthly"`
-				Setup   float64 `json:"setup"`
-			} `json:"price"`
-		} `json:"servers"`
-	}
-	if err := json.Unmarshal(resp.Body, &payload); err != nil {
+	var page ovhEcoPage
+	if err := json.Unmarshal(resp.Body, &page); err != nil {
 		return res, fmt.Errorf("parse ovh eco: %w", err)
 	}
-
+	total := page.Total
 	var offers []model.RawOffer
+	seen := make(map[[5]string]bool)
+	byKey := make(map[string]int)
+	for offset := 0; ; {
+		if page.Total != total || page.Count != len(page.Servers) || page.Count <= 0 || offset+page.Count > total {
+			return res, fmt.Errorf("incomplete ovh catalog at offset %d", offset)
+		}
+		for _, s := range page.Servers {
+			key := [5]string{s.PlanCode, s.RAM.PlanCode, s.Storage.PlanCode, s.BandwidthAddon.PlanCode, s.VrackAddon.PlanCode}
+			if seen[key] || key[0] == "" || key[1] == "" || key[2] == "" {
+				return res, fmt.Errorf("duplicate or incomplete ovh configuration at offset %d", offset)
+			}
+			seen[key] = true
+		}
+		offers = page.appendOffers(src, offers, byKey)
+		offset += page.Count
+		if offset == total {
+			break
+		}
+		page = ovhEcoPage{}
+		// The configured FR catalog already specifies the subsidiary and page size.
+		if err := readVPSPage(ctx, c.Client, src, res, fmt.Sprintf("%s&offset=%d", url, offset), &page); err != nil {
+			return res, err
+		}
+	}
+	res.Offers = offers
+	return res, nil
+}
+
+var ovhStorageUnits = strings.NewReplacer(",", ".", " Go", " GB", " To", " TB")
+
+type ovhEcoPage struct {
+	Count   int `json:"count"`
+	Total   int `json:"total"`
+	Servers []struct {
+		BandwidthAddon struct {
+			PlanCode string `json:"planCode"`
+		} `json:"bandwidthAddon"`
+		VrackAddon struct {
+			PlanCode string `json:"planCode"`
+		} `json:"vrackAddon"`
+		PrivateBandwidthMbps     int               `json:"privateBandwidthMbps"`
+		Name                     string            `json:"name"`
+		PlanCode                 string            `json:"planCode"`
+		CPU                      string            `json:"cpu"`
+		BandwidthMbps            int               `json:"bandwidthMbps"`
+		AvailabilityByDatacenter map[string]string `json:"availabilityByDatacenter"`
+		CPUDetails               struct {
+			Brand   string `json:"brand"`
+			Model   string `json:"model"`
+			Cores   int    `json:"cores"`
+			Threads int    `json:"threads"`
+		} `json:"cpuDetails"`
+		RAM struct {
+			Name     string `json:"name"`
+			PlanCode string `json:"planCode"`
+		} `json:"ram"`
+		Storage struct {
+			Name     string `json:"name"`
+			PlanCode string `json:"planCode"`
+		} `json:"storage"`
+		PricesByDatacenter map[string]struct {
+			Monthly float64 `json:"monthly"`
+			Setup   float64 `json:"setup"`
+		} `json:"pricesByDatacenter"`
+		Price struct {
+			Monthly float64 `json:"monthly"`
+			Setup   float64 `json:"setup"`
+		} `json:"price"`
+	} `json:"servers"`
+}
+
+func (payload *ovhEcoPage) appendOffers(src config.SourceConfig, offers []model.RawOffer, byKey map[string]int) []model.RawOffer {
 	for _, s := range payload.Servers {
 		ramName := strings.TrimSpace(s.RAM.Name)
 		storageName := strings.TrimSpace(s.Storage.Name)
 		ramGB := int(extractFirstFloat(ramName))
-		diskGB := parseTotalDiskGB(storageName)
+		diskGB := parseTotalDiskGB(ovhStorageUnits.Replace(storageName))
 		for dc, avail := range s.AvailabilityByDatacenter {
 			monthlyRaw := s.Price.Monthly
 			setupRaw := s.Price.Setup
@@ -671,6 +846,19 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 			}
 
 			offerKey := fmt.Sprintf("fr:%s:%s:%s:%s", s.PlanCode, s.RAM.PlanCode, s.Storage.PlanCode, dc)
+			// Keep the existing identity and history for each hardware/DC pair.
+			// Prefer an orderable configuration, then the lowest monthly and setup fees.
+			idx, found := byKey[offerKey]
+			if found {
+				prev := offers[idx]
+				if prev.StockStatus != stock {
+					if stock != model.StockInStock {
+						continue
+					}
+				} else if monthlyEUR > prev.PriceAmount || (monthlyEUR == prev.PriceAmount && setupEUR >= prev.SetupFee) {
+					continue
+				}
+			}
 			specLabel := strings.Trim(strings.Join([]string{ramName, storageName}, " / "), " /")
 			title := fmt.Sprintf("OVHcloud %s", s.Name)
 			if specLabel != "" {
@@ -678,38 +866,40 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 			}
 
 			specs := map[string]any{
-				"plan_code":      s.PlanCode,
-				"cpu":            strings.TrimSpace(s.CPUDetails.Brand + " " + s.CPUDetails.Model),
-				"vcpu":           s.CPUDetails.Cores,
-				"cpu_threads":    s.CPUDetails.Threads,
-				"ram_gb":         ramGB,
-				"ram_raw":        ramName,
-				"ecc":            strings.Contains(strings.ToLower(ramName), "ecc"),
-				"has_nvme":       strings.Contains(strings.ToLower(storageName), "nvme"),
-				"has_ipv4":       true,
-				"disk_summary":   storageName,
-				"bandwidth_mbps": s.BandwidthMbps,
-				"raw_avail":      avail,
-				"subsidiary":     "FR",
+				"plan_code":              s.PlanCode,
+				"legacy_slug":            slugify(s.Name + "-" + dc + "-" + s.RAM.PlanCode),
+				"cpu":                    strings.TrimSpace(s.CPUDetails.Brand + " " + s.CPUDetails.Model),
+				"vcpu":                   s.CPUDetails.Cores,
+				"cpu_threads":            s.CPUDetails.Threads,
+				"ram_gb":                 ramGB,
+				"ram_raw":                ramName,
+				"ecc":                    strings.Contains(strings.ToLower(ramName), "ecc"),
+				"has_nvme":               strings.Contains(strings.ToLower(storageName), "nvme"),
+				"has_ipv4":               true,
+				"disk_summary":           storageName,
+				"bandwidth_mbps":         s.BandwidthMbps,
+				"private_bandwidth_mbps": s.PrivateBandwidthMbps,
+				"raw_avail":              avail,
+				"subsidiary":             "FR",
 			}
 			if diskGB > 0 {
 				specs["disk_gb"] = diskGB
 			}
 
-			offers = append(offers, model.RawOffer{
-				ProviderSlug:    src.Slug,
-				Category:        model.CategoryVPS,
-				SubCategory:     "dedicated-eco",
-				OfferKey:        offerKey,
-				Slug:            slugify(s.Name + "-" + dc + "-" + s.RAM.PlanCode),
-				Title:           title,
-				Region:          normalizeRegion(dc),
-				Datacenter:      strings.ToUpper(dc),
-				Currency:        "EUR",
-				PriceAmount:     monthlyEUR,
-				SetupFee:        setupEUR,
-				PriceBasis:      "month",
-				BillingCycle:    "monthly",
+			offer := model.RawOffer{
+				ProviderSlug: src.Slug,
+				Category:     model.CategoryVPS,
+				SubCategory:  "dedicated-eco",
+				OfferKey:     offerKey,
+				Slug:         slugify(dc + "-" + s.PlanCode + "-" + s.RAM.PlanCode + "-" + s.Storage.PlanCode),
+				Title:        title,
+				Region:       normalizeRegion(dc),
+				Datacenter:   strings.ToUpper(dc),
+				Currency:     "EUR",
+				PriceAmount:  monthlyEUR,
+				SetupFee:     setupEUR,
+				PriceBasis:   "month",
+				BillingCycle: "monthly",
 				// UnitMetricUSD is computed from live FX rates in Store.ReconcileSnapshot.
 				UnitMetricLabel: "$/GB RAM",
 				StockStatus:     stock,
@@ -717,11 +907,16 @@ func (c *OVHEcoConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				SourceURL:       fmt.Sprintf("https://eco.ovhcloud.com/en/?display=list&search=%s", s.Name),
 				Specs:           specs,
 				Tags:            []string{"dedicated", "ovh-eco"},
-			})
+			}
+			if found {
+				offers[idx] = offer
+			} else {
+				byKey[offerKey] = len(offers)
+				offers = append(offers, offer)
+			}
 		}
 	}
-	res.Offers = offers
-	return res, nil
+	return offers
 }
 
 // ==================== 6. BandwagonHost (Official JSON Catalog) ====================

@@ -54,6 +54,32 @@ export const PROVIDER_SEO: Record<string, ProviderSeoMeta> = {
     enDesc: "Compare Hetzner AX, EX, SX, and GPU dedicated root servers with separated monthly EUR rent and one-time setup fees.",
     enGuide: "Hetzner's standard dedicated lines provide new hardware across German and Finnish datacenters with predictable monthly pricing and explicit one-time setup fees. Compare total first-year cost against auction stock before ordering.",
   },
+  lightsail: {
+    name: "Amazon Lightsail",
+    category: "vps",
+    websiteUrl: "https://aws.amazon.com/lightsail/pricing/",
+    zhTitle: "Amazon Lightsail 云主机小时价与地区对比",
+    zhH1: "Amazon Lightsail 套餐价格",
+    zhDesc: "按地区比较 Linux、Windows 与仅 IPv6 的 Lightsail 云主机小时价。目录不提供实时库存。",
+    zhGuide: "套餐按地区、系统和 IP 类型区分。美元小时价来自 AWS 公开目录，月费上限以 AWS 为准，库存未知。",
+    enTitle: "Amazon Lightsail hourly rates by region and OS",
+    enH1: "Amazon Lightsail bundle prices",
+    enDesc: "Compare regional Linux, Windows and IPv6-only Lightsail rates. The catalog does not report live availability.",
+    enGuide: "Compare USD hourly rates by region, operating system and IP type. Check AWS for monthly caps. Availability is unknown.",
+  },
+  scaleway: {
+    name: "Scaleway",
+    category: "vps",
+    websiteUrl: "https://www.scaleway.com/en/pricing/",
+    zhTitle: "Scaleway 云主机与 Elastic Metal 独服价格",
+    zhH1: "Scaleway 云主机与独服价格",
+    zhDesc: "对比 Scaleway 各可用区的云主机小时价、独服月租和安装费。库存未知。",
+    zhGuide: "云主机列出欧元小时价，磁盘和公网 IP 可能另收费。独服月租与安装费分列。目录不提供实时库存。",
+    enTitle: "Scaleway Instances and Elastic Metal pricing",
+    enH1: "Scaleway instance and bare-metal prices",
+    enDesc: "Compare Scaleway hourly rates, monthly rents and setup fees by zone. Availability is unknown.",
+    enGuide: "Disks and public IPs may cost extra for hourly instances. Elastic Metal monthly rents and setup fees are listed separately. Availability is unknown.",
+  },
   vultr: {
     name: "Vultr",
     category: "vps",
@@ -61,11 +87,11 @@ export const PROVIDER_SEO: Record<string, ProviderSeoMeta> = {
     zhTitle: "Vultr VPS 价格表与实时库存 — 东京 / 新加坡 / 洛杉矶机房现货",
     zhH1: "Vultr VPS 套餐价格与各机房现货",
     zhDesc: "实时核对 Vultr 常规云主机、高频 AMD/Intel VPS 与裸金属套餐在洛杉矶、纽约、法兰克福、东京、新加坡的月付价与库存。",
-    zhGuide: "Vultr 按小时计费、支持全球多机房一键切换，本页重点核验洛杉矶（LAX）、纽约（EWR）、法兰克福（FRA）、东京（NRT）和新加坡（SGP）5 个热门节点的实时可用性与区域差价。",
+    zhGuide: "按 Vultr 公布的机房列表核对云主机和裸金属套餐的区域价格与可用性。",
     enTitle: "Vultr VPS Pricing & Regional Availability (Tokyo, Singapore, US, EU)",
     enH1: "Vultr VPS & Bare-Metal Pricing",
     enDesc: "Live Vultr cloud compute and bare-metal plans cross-checked against regional availability in LAX, EWR, FRA, NRT, and SGP.",
-    enGuide: "Vultr offers hourly-billed Cloud Compute, High Frequency, and Bare Metal instances globally. Availability and location-specific price overrides are verified across Los Angeles, New Jersey, Frankfurt, Tokyo, and Singapore.",
+    enGuide: "Check cloud and bare-metal prices against availability across the regions published by Vultr.",
   },
   linode: {
     name: "Akamai Linode",
@@ -73,7 +99,7 @@ export const PROVIDER_SEO: Record<string, ProviderSeoMeta> = {
     websiteUrl: "https://www.linode.com/pricing/",
     zhTitle: "Akamai Linode VPS 套餐价格与机房现货 — 美西 / 欧洲 / 东京 / 新加坡",
     zhH1: "Akamai Linode VPS 价格与区域库存",
-    zhDesc: "汇总 Akamai Linode Nanode、共享 CPU、独享 CPU 与高内存方案在 6 大核心区域的月付价格与现货状态。",
+    zhDesc: "汇总 Akamai Linode Nanode、共享 CPU、独享 CPU 与高内存方案在各核心机房的区域价格与库存。",
     zhGuide: "Akamai Linode 以网络稳定和透明月封顶计费见长，入门 Nanode 1GB 仅 $5/月起。不同机房存在区域价格加成和售罄差异，本页已按机房拆分列出现货与美元月价。",
     enTitle: "Akamai Linode VPS Pricing & Regional Stock (Nanode to Dedicated)",
     enH1: "Akamai Linode VPS Plans & Availability",
@@ -308,6 +334,15 @@ export const REGION_SEO: Record<string, RegionSeoMeta> = {
     enGuide: "Sydney (ap-southeast) serves Oceania workloads with low local latency. Compare verified in-stock VPS plans and Australia travel eSIM packs below.",
   },
 };
+
+// CI builds against the previous API version, which may not list new providers yet.
+export function getProviderOptions(live: { slug: string; name: string; category: string }[]) {
+  const options = new Map(live.map(({ slug, name, category }) => [slug, { slug, name, category }]));
+  for (const [slug, { name, category }] of Object.entries(PROVIDER_SEO)) {
+    if (!options.has(slug)) options.set(slug, { slug, name, category });
+  }
+  return Array.from(options.values());
+}
 
 export function getProviderSeo(slug: string) {
   return PROVIDER_SEO[slug] || null;

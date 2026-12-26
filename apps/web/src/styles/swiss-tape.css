@@ -716,7 +716,7 @@ html[data-theme="dark"] .chip-btn.active { background: #27272a; color: #fafafa; 
 .showcase-row:last-child { border-bottom: none; }
 .showcase-row:hover { background: var(--bg-subtle); }
 
-.table-wrap { width: 100%; overflow-x: auto; }
+.table-wrap { position: relative; width: 100%; overflow-x: auto; }
 .spec-table {
   width: 100%;
   border-collapse: collapse;

@@ -75,6 +75,8 @@ export const ALL_PROVIDER_SLUGS = [
   "hetzner_dedicated",
   "linode",
   "vultr",
+  "lightsail",
+  "scaleway",
   "ovh_eco",
   "bandwagonhost",
   "openrouter",

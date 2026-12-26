@@ -21,7 +21,7 @@ export interface MarketStrings {
   aucDroppingOnly: string;
   aucSortDrop: string;
   billingCycle: string;
-  cycles: { all: string; monthly: string; quarterly: string; semiannual: string; annual: string };
+  cycles: { all: string; hourly: string; monthly: string; quarterly: string; semiannual: string; annual: string };
   groupSku: string;
   excludeIpv6: string;
   ipv6Badge: string;
@@ -191,7 +191,7 @@ const ZH: MarketStrings = {
   aucDroppingOnly: "仅降价中",
   aucSortDrop: "最快降价",
   billingCycle: "付款周期",
-  cycles: { all: "不限", monthly: "月付", quarterly: "季付", semiannual: "半年付", annual: "年付" },
+  cycles: { all: "不限", hourly: "按小时", monthly: "月付", quarterly: "季付", semiannual: "半年付", annual: "年付" },
   groupSku: "合并同款机房",
   excludeIpv6: "不要纯 IPv6",
   ipv6Badge: "仅 IPv6",
@@ -381,7 +381,7 @@ const EN: MarketStrings = {
   aucDroppingOnly: "Dropping only",
   aucSortDrop: "Next drop",
   billingCycle: "Billing Cycle",
-  cycles: { all: "Any", monthly: "Monthly", quarterly: "Quarterly", semiannual: "6-Month", annual: "Annual" },
+  cycles: { all: "Any", hourly: "Hourly", monthly: "Monthly", quarterly: "Quarterly", semiannual: "6-Month", annual: "Annual" },
   groupSku: "Group by SKU",
   excludeIpv6: "Exclude IPv6-only",
   ipv6Badge: "IPv6-only",
@@ -572,7 +572,7 @@ const JA: MarketStrings = {
   aucDroppingOnly: "値下げ中のみ",
   aucSortDrop: "次の値下げ順",
   billingCycle: "請求周期",
-  cycles: { all: "指定なし", monthly: "月額", quarterly: "3ヶ月", semiannual: "半年", annual: "年額" },
+  cycles: { all: "指定なし", hourly: "時間単位", monthly: "月額", quarterly: "3ヶ月", semiannual: "半年", annual: "年額" },
   groupSku: "モデル別に拠点を集約",
   excludeIpv6: "IPv6専用を除外",
   ipv6Badge: "IPv6専用",
@@ -757,7 +757,7 @@ const KO: MarketStrings = {
   aucDroppingOnly: "인하 중만",
   aucSortDrop: "다음 인하순",
   billingCycle: "결제 주기",
-  cycles: { all: "전체", monthly: "월간", quarterly: "분기", semiannual: "반기", annual: "연간" },
+  cycles: { all: "전체", hourly: "시간당", monthly: "월간", quarterly: "분기", semiannual: "반기", annual: "연간" },
   groupSku: "모델별 리전 묶기",
   excludeIpv6: "IPv6 전용 제외",
   ipv6Badge: "IPv6 전용",
@@ -942,7 +942,7 @@ const ES: MarketStrings = {
   aucDroppingOnly: "Solo bajando",
   aucSortDrop: "Próx. bajada",
   billingCycle: "Ciclo de pago",
-  cycles: { all: "Todos", monthly: "Mensual", quarterly: "Trimestral", semiannual: "Semestral", annual: "Anual" },
+  cycles: { all: "Todos", hourly: "Por hora", monthly: "Mensual", quarterly: "Trimestral", semiannual: "Semestral", annual: "Anual" },
   groupSku: "Agrupar por SKU",
   excludeIpv6: "Excluir solo IPv6",
   ipv6Badge: "Solo IPv6",
@@ -1126,7 +1126,7 @@ const DE: MarketStrings = {
   aucDroppingOnly: "Nur sinkend",
   aucSortDrop: "Nächster Drop",
   billingCycle: "Abrechnung",
-  cycles: { all: "Alle", monthly: "Monatlich", quarterly: "Quartal", semiannual: "Halbjährlich", annual: "Jährlich" },
+  cycles: { all: "Alle", hourly: "Stündlich", monthly: "Monatlich", quarterly: "Quartal", semiannual: "Halbjährlich", annual: "Jährlich" },
   groupSku: "Nach SKU gruppieren",
   excludeIpv6: "Ohne IPv6-only",
   ipv6Badge: "Nur IPv6",

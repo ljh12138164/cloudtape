@@ -13,6 +13,8 @@ const DEFAULT_BRAND: ProviderBrand = {
 };
 
 export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
+  lightsail: { abbr: "LS", bg: "#232f3e", fg: "#ffffff", shortName: "Lightsail" },
+  scaleway: { abbr: "SC", bg: "#4f0599", fg: "#ffffff", shortName: "Scaleway" },
   vultr: { abbr: "V", bg: "#007bfc", fg: "#ffffff", shortName: "Vultr" },
   linode: { abbr: "LN", bg: "#00a95c", fg: "#ffffff", shortName: "Linode" },
   linode_infra: { abbr: "LN", bg: "#059669", fg: "#ffffff", shortName: "Linode DB" },

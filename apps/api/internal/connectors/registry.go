@@ -12,6 +12,8 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"hetzner_dedicated": &HetznerDedicatedConnector{Client: client},
 		"linode":            &LinodeConnector{Client: client},
 		"vultr":             &VultrConnector{Client: client},
+		"lightsail":         &LightsailConnector{Client: client},
+		"scaleway":          &ScalewayConnector{Client: client},
 		"ovh_eco":           &OVHEcoConnector{Client: client},
 		"bandwagonhost":     &BandwagonHostConnector{Client: client},
 

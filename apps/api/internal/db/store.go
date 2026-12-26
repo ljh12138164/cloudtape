@@ -282,7 +282,8 @@ func (s *Store) ReconcileSnapshot(
 
 		// Compute normalized USD monthly equivalent if not already set
 		normUSD := o.NormalizedMonthlyUSD
-		if normUSD == nil {
+		// Hourly VPS rates alone cannot establish a monthly price or billing cap.
+		if normUSD == nil && !(o.Category == model.CategoryVPS && o.PriceBasis == "hour") {
 			if rate, ok := fx[strings.ToUpper(o.Currency)]; ok && rate > 0 {
 				v := calcMonthlyEquivalent(o.PriceAmount*rate, o.PriceBasis, o.BillingCycle)
 				if v != nil {
@@ -769,7 +770,7 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		where = append(where, "COALESCE(o.specs->>'route','') NOT IN ('', 'Standard KVM')")
 	}
 	if f.NoSetupFee {
-		where = append(where, "o.setup_fee = 0")
+		where = append(where, "o.setup_fee = 0 AND COALESCE(o.specs->>'setup_fee_unknown','false') <> 'true'")
 	}
 	if f.OpenWeightOnly {
 		where = append(where, "COALESCE(o.specs->>'is_open_weight','false') = 'true'")
@@ -1178,7 +1179,13 @@ func (s *Store) GetOfferByID(ctx context.Context, id int64) (*model.Offer, []mod
 func (s *Store) GetOfferByProviderSlug(ctx context.Context, providerSlug, offerSlug string) (*model.Offer, []model.OfferHistory, error) {
 	var id int64
 	err := s.pool.QueryRow(ctx, `
-		SELECT id FROM offers WHERE provider_slug = $1 AND (slug = $2 OR offer_key = $2) LIMIT 1
+		SELECT id FROM offers
+		WHERE provider_slug = $1 AND (
+			slug = $2 OR offer_key = $2 OR
+			($1 = 'ovh_eco' AND specs->>'legacy_slug' = $2)
+		)
+		ORDER BY is_active DESC, (slug = $2 OR offer_key = $2) DESC, price_amount, id
+		LIMIT 1
 	`, providerSlug, offerSlug).Scan(&id)
 	if err != nil {
 		return nil, nil, err
@@ -1190,6 +1197,8 @@ const skuExprSQL = `CASE o.provider_slug
 		WHEN 'bandwagonhost' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'product_id',''), o.title)
 		WHEN 'vultr' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
 		WHEN 'linode' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'lightsail' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'scaleway' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
 		WHEN 'ovh_eco' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title) || ':' || COALESCE(o.specs->>'ram_raw','') || ':' || COALESCE(o.specs->>'disk_summary','')
 		ELSE o.provider_slug || ':' || o.offer_key
 	END`

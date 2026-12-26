@@ -47,6 +47,9 @@ const SKIP_SPEC_KEYS = new Set([
   "transfer_raw",
   "price_usd",
   "hourly_usd",
+  "hourly_eur",
+  "setup_fee_unknown",
+  "legacy_slug",
   "sku_count",
   "sku_dcs",
   "sku_cycles",
@@ -229,7 +232,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
           title: o.title,
           provider_name: o.provider_name,
           category: o.category,
-          priceLabel: `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`,
+          priceLabel: `${formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}${formatCycle(o.price_basis, o.billing_cycle, locale)}`,
         })),
       );
     } catch {
@@ -293,7 +296,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
     if (!offers.length) return [];
     const rows: CompareRow[] = [];
     const hasSetup = offers.some((o) => o.setup_fee > 0);
-    const hasHourly = offers.some((o) => typeof o.specs?.hourly_usd === "number" && o.specs.hourly_usd > 0);
+    const hasHourly = offers.some((o) => o.specs?.hourly_usd > 0 || o.specs?.hourly_eur > 0);
     const hasDomain = offers.some((o) => o.sub_category === "domain");
     const hasVps = offers.some((o) => o.category === "vps");
     const hasLlm = offers.some((o) => o.sub_category === "llm-api");
@@ -305,8 +308,8 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
         key: "_price",
         section: "cost",
         label: t.table.price,
-        values: offers.map((o) => `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`),
-        numeric: offers.map((o) => (o.normalized_monthly_usd ?? o.price_amount)),
+        values: offers.map((o) => `${formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}${formatCycle(o.price_basis, o.billing_cycle, locale)}`),
+        numeric: offers.map((o) => o.category === "vps" ? o.normalized_monthly_usd : (o.normalized_monthly_usd ?? o.price_amount)),
         bestMode: "min",
       },
       {
@@ -325,6 +328,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
         section: "cost",
         label: mStr.setupFirstYr,
         values: offers.map((o) => {
+          if (o.specs?.setup_fee_unknown) return t.table.unknown;
           if (o.setup_fee > 0 && o.billing_cycle === "monthly") {
             return `${formatCurrency(o.price_amount + o.setup_fee / 12, o.currency)}${mStr.perMo}`;
           }
@@ -339,8 +343,8 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
         section: "cost",
         label: mStr.compareMeta.hourlyRate,
         values: offers.map((o) => {
-          const h = o.specs?.hourly_usd;
-          return typeof h === "number" && h > 0 ? `$${h < 0.01 ? h.toFixed(4) : h.toFixed(3)}${mStr.perHr}` : "—";
+          const h = o.specs?.hourly_usd ?? o.specs?.hourly_eur;
+          return h > 0 ? `${formatCurrency(h, o.specs?.hourly_usd ? "USD" : "EUR", true)}${mStr.perHr}` : "—";
         }),
         numeric: offers.map((o) => (typeof o.specs?.hourly_usd === "number" && o.specs.hourly_usd > 0 ? o.specs.hourly_usd : null)),
         bestMode: "min",
@@ -380,14 +384,14 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
         key: "_cycle",
         section: "cost",
         label: t.compare.billingCycle,
-        values: offers.map((o) => o.billing_cycle || "—"),
+        values: offers.map((o) => mStr.cycles[o.billing_cycle as keyof typeof mStr.cycles] || o.billing_cycle || "—"),
       },
       {
         key: "_setup",
         section: "cost",
         label: t.compare.setupFee,
-        values: offers.map((o) => (o.setup_fee > 0 ? formatCurrency(o.setup_fee, o.currency) : "0")),
-        numeric: offers.map((o) => o.setup_fee),
+        values: offers.map((o) => o.specs?.setup_fee_unknown ? t.table.unknown : formatCurrency(o.setup_fee, o.currency)),
+        numeric: offers.map((o) => o.specs?.setup_fee_unknown ? null : o.setup_fee),
         bestMode: "min",
       },
     );
@@ -693,7 +697,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
                         </span>
                       </span>
                       <span className="mono" style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0, fontWeight: 700, fontSize: "12px" }}>
-                        <span>{formatCurrency(s.price_amount, s.currency)}{formatCycle(s.price_basis, s.billing_cycle, locale)}</span>
+                        <span>{formatCurrency(s.price_amount, s.currency, s.price_basis === "hour")}{formatCycle(s.price_basis, s.billing_cycle, locale)}</span>
                         {already ? <Check size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
                       </span>
                     </button>

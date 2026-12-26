@@ -131,7 +131,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
 
   const { offer, history, variants = [] } = data;
   const cycleSuffix = formatCycle(offer.price_basis, offer.billing_cycle, locale);
-  const formattedPrice = `${formatCurrency(offer.price_amount, offer.currency)}${cycleSuffix}`;
+  const formattedPrice = `${formatCurrency(offer.price_amount, offer.currency, offer.price_basis === "hour")}${cycleSuffix}`;
   const cnyPrice = showCny ? toApproxCNY(offer.price_amount, offer.currency, fxRates) : null;
   const lastSeenDate = new Date(offer.last_seen_at);
   const lastSeenUtc = Number.isNaN(lastSeenDate.getTime())
@@ -251,10 +251,10 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
               <span className="kv-k">{t.drawer.price}</span>
               <span className="kv-v">{formattedPrice}</span>
             </div>
-            {offer.setup_fee > 0 && (
+            {(offer.setup_fee > 0 || offer.specs?.setup_fee_unknown) && (
               <div className="kv-row">
                 <span className="kv-k">{t.compare.setupFee}</span>
-                <span className="kv-v">{formatCurrency(offer.setup_fee, offer.currency)}</span>
+                <span className="kv-v">{offer.specs?.setup_fee_unknown ? t.table.unknown : formatCurrency(offer.setup_fee, offer.currency)}</span>
               </div>
             )}
             <div className="kv-row">
@@ -270,7 +270,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
           <div className="filter-label" style={{ marginBottom: "10px" }}>{t.drawer.specsTitle}</div>
           <div className="kv-list">
             {Object.entries(offer.specs || {})
-              .filter(([, v]) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
+              .filter(([k, v]) => k !== "legacy_slug" && k !== "setup_fee_unknown" && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
               .map(([k, v]) => (
                 <div className="kv-row" key={k}>
                   <span className="kv-k">{formatSpecKey(k, locale)}</span>

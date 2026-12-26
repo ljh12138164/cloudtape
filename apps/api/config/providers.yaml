@@ -41,7 +41,7 @@ sources:
     stagger_seconds: 25
     ephemeral: false
     enabled: true
-    notes: "Public v4 types + regional availability + regional price overrides."
+    notes: "Public v4 types, core regions, paginated availability and regional price overrides."
 
   - slug: vultr
     name: Vultr
@@ -54,14 +54,14 @@ sources:
     stagger_seconds: 40
     ephemeral: false
     enabled: true
-    notes: "Public v2 cloud & bare metal plans cross-checked against key regional availability endpoints."
+    notes: "Public cloud and bare metal plans cross-checked against every listed regional availability endpoint."
 
   - slug: ovh_eco
     name: OVHcloud Eco
     category: vps
     connector: ovh_eco
     website_url: https://eco.ovhcloud.com/
-    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=80
+    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=200
     relay: none
     interval_minutes: 20
     stagger_seconds: 55
@@ -81,6 +81,32 @@ sources:
     ephemeral: false
     enabled: true
     notes: "Official BandwagonHost mirror (bwh81.net) JSON catalog with datacenter, billing period and available flags. Direct-reachable from CN hosts."
+
+  - slug: lightsail
+    name: Amazon Lightsail
+    category: vps
+    connector: lightsail
+    website_url: https://aws.amazon.com/lightsail/pricing/
+    source_url: https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonLightsail/current/region_index.json
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 220
+    ephemeral: false
+    enabled: true
+    notes: "Regional Linux and Windows bundle rates in USD per hour. Availability unknown."
+
+  - slug: scaleway
+    name: Scaleway
+    category: vps
+    connector: scaleway
+    website_url: https://www.scaleway.com/en/pricing/
+    source_url: https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?page_size=1000
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 250
+    ephemeral: false
+    enabled: true
+    notes: "Instance and Elastic Metal EUR catalog rates by zone. Availability unknown."
 
   # --- Category 2: AI GPU & Inference API ---
   - slug: openrouter

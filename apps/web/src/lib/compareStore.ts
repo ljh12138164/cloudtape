@@ -50,7 +50,7 @@ export function toggleCompareOffer(o: OfferDTO, locale?: string): CompareEntry[]
           title: o.title,
           provider_name: o.provider_name,
           category: o.category,
-          priceLabel: `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`,
+          priceLabel: `${formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}${formatCycle(o.price_basis, o.billing_cycle, locale)}`,
         },
       ];
   writeCompareList(next);
@@ -95,7 +95,7 @@ export function formatOffersMarkdownTable(
     `| ${headers.plan} | ${headers.provider} | ${headers.region} | ${headers.specs} | ${headers.stock} | ${headers.price} |`,
     "| --- | --- | --- | --- | --- | --- |",
     ...offers.map((o) => {
-      const price = `${formatCurrency(o.price_amount, o.currency)}${formatCycle(o.price_basis, o.billing_cycle, locale)}`;
+      const price = `${formatCurrency(o.price_amount, o.currency, o.price_basis === "hour")}${formatCycle(o.price_basis, o.billing_cycle, locale)}`;
       return `| [${escapeMdCell(o.title)}](${o.source_url}) | ${escapeMdCell(o.provider_name)} | ${escapeMdCell(o.datacenter || o.region.toUpperCase())} | ${escapeMdCell(summarizeSpecs(o))} | ${escapeMdCell(stockTxt(o.stock_status))} | ${escapeMdCell(price)} |`;
     }),
     "",
