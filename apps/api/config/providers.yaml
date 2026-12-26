@@ -41,7 +41,7 @@ sources:
     stagger_seconds: 25
     ephemeral: false
     enabled: true
-    notes: "Public v4 types + regional availability + regional price overrides."
+    notes: "Public v4 types, core regions, paginated availability and regional price overrides."
 
   - slug: vultr
     name: Vultr
@@ -54,14 +54,14 @@ sources:
     stagger_seconds: 40
     ephemeral: false
     enabled: true
-    notes: "Public v2 cloud & bare metal plans cross-checked against key regional availability endpoints."
+    notes: "Public cloud and bare metal plans cross-checked against every listed regional availability endpoint."
 
   - slug: ovh_eco
     name: OVHcloud Eco
     category: vps
     connector: ovh_eco
     website_url: https://eco.ovhcloud.com/
-    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=80
+    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=200
     relay: none
     interval_minutes: 20
     stagger_seconds: 55

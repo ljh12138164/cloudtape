@@ -1178,7 +1178,13 @@ func (s *Store) GetOfferByID(ctx context.Context, id int64) (*model.Offer, []mod
 func (s *Store) GetOfferByProviderSlug(ctx context.Context, providerSlug, offerSlug string) (*model.Offer, []model.OfferHistory, error) {
 	var id int64
 	err := s.pool.QueryRow(ctx, `
-		SELECT id FROM offers WHERE provider_slug = $1 AND (slug = $2 OR offer_key = $2) LIMIT 1
+		SELECT id FROM offers
+		WHERE provider_slug = $1 AND (
+			slug = $2 OR offer_key = $2 OR
+			($1 = 'ovh_eco' AND specs->>'legacy_slug' = $2)
+		)
+		ORDER BY is_active DESC, (slug = $2 OR offer_key = $2) DESC, price_amount, id
+		LIMIT 1
 	`, providerSlug, offerSlug).Scan(&id)
 	if err != nil {
 		return nil, nil, err
