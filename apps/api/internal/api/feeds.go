@@ -332,6 +332,7 @@ func (s *Server) handleLLMsTxt(w http.ResponseWriter, r *http.Request) {
 	b.WriteString(fmt.Sprintf("- [MCP Guide](%s/mcp-guide/)\n\n", origin))
 
 	b.WriteString("## Machine-Readable Endpoints\n")
+	b.WriteString(fmt.Sprintf("- Markdown Views: Send `Accept: text/markdown` on any public page (or use `%s/index.md`, `%s/radar.md`, `%s/auctions.md`, `%s/alerts.md`, `%s/providers.md`, `%s/providers/{slug}.md`)\n", origin, origin, origin, origin, origin, origin))
 	b.WriteString(fmt.Sprintf("- Full Catalog Index: %s/llms-full.txt (supports ?lang=en|zh|ja|ko|es|de)\n", origin))
 	b.WriteString(fmt.Sprintf("- MCP Streamable HTTP: `%s/mcp` (read-only, no API key required)\n", origin))
 	b.WriteString(fmt.Sprintf("- MCP Server Card: %s/mcp/server-card\n", origin))

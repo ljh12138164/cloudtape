@@ -62,6 +62,14 @@ func (s *Server) Handler() http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if strings.HasSuffix(r.URL.Path, ".md") && s.tryServeMarkdown(w, r, true) {
+				return
+			}
+			if wantsMarkdown(r) && s.tryServeMarkdown(w, r, false) {
+				return
+			}
+		}
 		s.mux.ServeHTTP(w, r)
 	})
 }

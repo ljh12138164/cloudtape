@@ -95,6 +95,13 @@ class ReleasePackagingTest(unittest.TestCase):
                 else:
                     self.assertNotEqual(result.returncode, 0)
 
+    def test_nginx_supports_markdown_negotiation_without_cache_collision(self):
+        nginx = (ROOT / 'deploy/server/cloud.ljhboard.cn.conf').read_text(encoding='utf-8')
+        self.assertIn('~*text/markdown 1;', nginx)
+        self.assertIn('location @cloudtape_md', nginx)
+        self.assertIn('add_header Vary "Accept" always;', nginx)
+        self.assertNotIn('status\\.md', nginx)
+
 
 if __name__ == '__main__':
     unittest.main()
