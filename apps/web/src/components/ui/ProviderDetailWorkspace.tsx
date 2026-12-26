@@ -274,7 +274,11 @@ export function ProviderDetailWorkspace({
             className="inspect-link"
             href={o.is_ephemeral ? o.source_url : `${planBase}?id=${o.id}`}
             target={o.is_ephemeral ? "_blank" : undefined}
-            rel={o.is_ephemeral ? "noopener" : undefined}
+            rel={o.is_ephemeral ? "noopener noreferrer" : undefined}
+            data-outbound-buy={o.is_ephemeral ? "1" : undefined}
+            data-outbound-title={o.is_ephemeral ? o.title : undefined}
+            data-outbound-provider={o.is_ephemeral ? o.provider_name : undefined}
+            data-outbound-price={o.is_ephemeral ? formatCurrency(o.price_amount, o.currency) : undefined}
           >
             {t.table.inspect} →
           </a>

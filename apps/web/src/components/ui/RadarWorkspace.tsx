@@ -1811,7 +1811,17 @@ export function RadarWorkspace({
 
         {detail && (
           <div className="drawer-foot">
-            <a className="btn-primary" style={{ height: "38px" }} href={detail.offer.source_url} target="_blank" rel="noopener">
+            <a
+              className="btn-primary"
+              style={{ height: "38px" }}
+              href={detail.offer.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-outbound-buy="1"
+              data-outbound-title={detail.offer.title}
+              data-outbound-provider={detail.offer.provider_name}
+              data-outbound-price={`${formatCurrency(detail.offer.price_amount, detail.offer.currency)} / ${formatCycle(detail.offer.billing_cycle, locale)}`}
+            >
               <span>{t.drawer.verifyCta}</span>
               <ExternalLink size={13} aria-hidden="true" />
             </a>

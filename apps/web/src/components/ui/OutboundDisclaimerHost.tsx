@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState } from "react";
+import { ExternalLink, ShieldAlert, X } from "lucide-react";
+import {
+  OUTBOUND_JUMP_EVENT,
+  isOutboundDisclaimerSkipped,
+  parseOutboundUrl,
+  skipOutboundDisclaimerToday,
+  type OutboundJumpTarget,
+} from "@/lib/outboundDisclaimer";
+
+export interface OutboundDisclaimerLabels {
+  title: string;
+  subtitle: string;
+  bullet1: string;
+  bullet2: string;
+  bullet3: string;
+  skipToday: string;
+  cancel: string;
+  proceed: string;
+  invalidLink: string;
+  closeAria: string;
+}
+
+interface OutboundDisclaimerHostProps {
+  labels: OutboundDisclaimerLabels;
+}
+
+export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const [target, setTarget] = useState<OutboundJumpTarget | null>(null);
+  const [skipToday, setSkipToday] = useState(false);
+
+  useEffect(() => {
+    const onCustomJump = (e: Event) => {
+      const detail = (e as CustomEvent<OutboundJumpTarget>).detail;
+      if (detail?.url) setTarget(detail);
+    };
+
+    const onDocumentClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      const el = (e.target as HTMLElement | null)?.closest?.("a[data-outbound-buy='1']") as HTMLAnchorElement | null;
+      if (!el) return;
+      const href = el.getAttribute("href") || "";
+      if (!href) return;
+      if (isOutboundDisclaimerSkipped()) return;
+      e.preventDefault();
+      setTarget({
+        url: href,
+        title: el.getAttribute("data-outbound-title") || el.textContent?.trim() || href,
+        provider: el.getAttribute("data-outbound-provider") || undefined,
+        price: el.getAttribute("data-outbound-price") || undefined,
+        meta: el.getAttribute("data-outbound-meta") || undefined,
+      });
+    };
+
+    window.addEventListener(OUTBOUND_JUMP_EVENT, onCustomJump);
+    document.addEventListener("click", onDocumentClick);
+    return () => {
+      window.removeEventListener(OUTBOUND_JUMP_EVENT, onCustomJump);
+      document.removeEventListener("click", onDocumentClick);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (target) {
+      setSkipToday(false);
+      if (!el.open) el.showModal();
+    } else if (el.open) {
+      el.close();
+    }
+  }, [target]);
+
+  const parsed = target ? parseOutboundUrl(target.url) : { href: "", host: "" };
+
+  const handleClose = () => setTarget(null);
+  const handleConfirm = () => {
+    if (skipToday) skipOutboundDisclaimerToday();
+    setTarget(null);
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="ct-dialog"
+      aria-labelledby="ct-jump-risk-title"
+      aria-describedby="ct-jump-risk-desc"
+      onCancel={(e) => {
+        e.preventDefault();
+        handleClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      {target && (
+        <div className="ct-dialog-inner">
+          <div className="ct-dialog-head">
+            <div className="ct-dialog-title-group">
+              <span className="ct-dialog-icon" aria-hidden="true">
+                <ShieldAlert size={18} strokeWidth={2} />
+              </span>
+              <div>
+                <h2 id="ct-jump-risk-title" className="ct-dialog-title">
+                  {labels.title}
+                </h2>
+                <p id="ct-jump-risk-desc" className="ct-dialog-sub">
+                  {labels.subtitle}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="ct-dialog-close"
+              onClick={handleClose}
+              aria-label={labels.closeAria}
+            >
+              <X size={15} strokeWidth={1.8} />
+            </button>
+          </div>
+
+          <div className="ct-dialog-card">
+            <div className="ct-dialog-card-top">
+              <span className="ct-dialog-provider">{target.provider || parsed.host || "External"}</span>
+              {parsed.host && <span className="ct-dialog-host mono">{parsed.host}</span>}
+            </div>
+            <div className="ct-dialog-item-title">{target.title}</div>
+            {(target.price || target.meta) && (
+              <div className="ct-dialog-meta">
+                {target.price && <span className="ct-dialog-price mono">{target.price}</span>}
+                {target.meta && <span className="ct-dialog-tag">{target.meta}</span>}
+              </div>
+            )}
+          </div>
+
+          <ul className="ct-dialog-list">
+            <li>{labels.bullet1}</li>
+            <li>{labels.bullet2}</li>
+            <li>{labels.bullet3}</li>
+          </ul>
+
+          <div className="ct-dialog-foot">
+            <label className="ct-dialog-skip">
+              <input
+                type="checkbox"
+                checked={skipToday}
+                onChange={(e) => setSkipToday(e.target.checked)}
+              />
+              <span>{labels.skipToday}</span>
+            </label>
+
+            <div className="ct-dialog-actions">
+              <button type="button" className="btn-ghost btn-compact" onClick={handleClose}>
+                {labels.cancel}
+              </button>
+              {parsed.href ? (
+                <a
+                  className="btn-primary btn-compact"
+                  href={parsed.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleConfirm}
+                >
+                  <span>{labels.proceed}</span>
+                  <ExternalLink size={12.5} strokeWidth={2} />
+                </a>
+              ) : (
+                <button type="button" className="btn-primary btn-compact" disabled>
+                  {labels.invalidLink}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}

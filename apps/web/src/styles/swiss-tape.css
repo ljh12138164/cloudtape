@@ -1229,3 +1229,182 @@ tr:hover .row-chevron, .showcase-row:hover .row-chevron { color: var(--ink); }
   .compare-bar { left: 10px; right: 10px; bottom: 10px; }
   body.has-compare-bar .main-wrap { padding-bottom: 148px; }
 }
+
+/* ==================== Outbound Purchase Disclaimer Dialog ==================== */
+.ct-dialog {
+  width: min(500px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-popover);
+  overflow: visible;
+}
+.ct-dialog::backdrop {
+  background: rgba(9, 9, 11, 0.5);
+  backdrop-filter: blur(2px);
+}
+html[data-theme="dark"] .ct-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+.ct-dialog-inner {
+  padding: 18px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+.ct-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ct-dialog-title-group {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.ct-dialog-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid var(--stock-warn-line);
+  background: var(--stock-warn-bg);
+  color: var(--stock-warn);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.ct-dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.ct-dialog-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.ct-dialog-close {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ct-dialog-close:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--bg-subtle);
+}
+.ct-dialog-card {
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ct-dialog-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ct-dialog-provider {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ct-dialog-host {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.ct-dialog-item-title {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+  word-break: break-word;
+}
+.ct-dialog-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+.ct-dialog-price {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ct-dialog-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+}
+.ct-dialog-list {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+.ct-dialog-foot {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hair);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ct-dialog-skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+.ct-dialog-skip input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--cta-bg);
+  cursor: pointer;
+}
+.ct-dialog-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .ct-dialog-inner { padding: 15px 15px 14px; }
+  .ct-dialog-foot { flex-direction: column; align-items: stretch; }
+  .ct-dialog-actions { width: 100%; margin-left: 0; }
+  .ct-dialog-actions > * { flex: 1; justify-content: center; }
+}

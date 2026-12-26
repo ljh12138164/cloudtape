@@ -12,6 +12,7 @@ import "@/styles/swiss-tape.css";
 import Head from "@/components/Head.astro";
 import { CompareBar } from "@/components/ui/CompareBar";
 import { HeaderControls } from "@/components/ui/HeaderControls";
+import { OutboundDisclaimerHost } from "@/components/ui/OutboundDisclaimerHost";
 import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import {
@@ -227,6 +228,8 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
         removeLabel: mStr.compareMeta.removeLabel,
       }}
     />
+
+    <OutboundDisclaimerHost client:load labels={t.outbound} />
 
     <script is:inline define:vars={{ isRadarPage: strippedPath === "/radar", updPrefix: locale === "zh" ? "更新于" : locale === "ja" ? "更新" : locale === "ko" ? "업데이트" : locale === "es" ? "Actualizado" : locale === "de" ? "Stand" : "Updated" }}>
       (() => {

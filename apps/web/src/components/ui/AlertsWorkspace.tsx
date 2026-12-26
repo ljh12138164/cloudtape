@@ -340,12 +340,26 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                               {hasDetail ? (
                                 <a href={`${planBase}?id=${ev.offer_id}`}>{ev.offer_title}</a>
                               ) : (
-                                <a href={ev.source_url} target="_blank" rel="noopener">{ev.offer_title}</a>
+                                <a
+                                  href={ev.source_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  data-outbound-buy="1"
+                                  data-outbound-title={ev.offer_title}
+                                  data-outbound-provider={ev.provider_name}
+                                  data-outbound-price={formatCurrency(ev.new_price, ev.currency)}
+                                >
+                                  {ev.offer_title}
+                                </a>
                               )}
                               <a
                                 href={ev.source_url}
                                 target="_blank"
-                                rel="noopener"
+                                rel="noopener noreferrer"
+                                data-outbound-buy="1"
+                                data-outbound-title={ev.offer_title}
+                                data-outbound-provider={ev.provider_name}
+                                data-outbound-price={formatCurrency(ev.new_price, ev.currency)}
                                 title={t.drawer.verifyCta}
                                 aria-label={t.drawer.verifyCta}
                                 style={{ color: "var(--ink-muted)", display: "inline-flex", alignItems: "center" }}

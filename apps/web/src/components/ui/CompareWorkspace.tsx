@@ -860,7 +860,16 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
                   </td>
                   {offers.map((o) => (
                     <td key={o.id}>
-                      <a className="btn-primary btn-compact" href={o.source_url} target="_blank" rel="noopener">
+                      <a
+                        className="btn-primary btn-compact"
+                        href={o.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-outbound-buy="1"
+                        data-outbound-title={o.title}
+                        data-outbound-provider={o.provider_name}
+                        data-outbound-price={formatCurrency(o.price_amount, o.currency)}
+                      >
                         <span>{t.drawer.verifyCta}</span>
                         <ExternalLink size={12} aria-hidden="true" />
                       </a>

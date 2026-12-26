@@ -3,6 +3,7 @@ import { ArrowRight, CornerDownLeft, Flame, Globe, Layers, Scale, Search, Server
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localizePath, type SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, summarizeSpecs, type OfferDTO } from "@/lib/api";
+import { requestOutboundJump } from "@/lib/outboundDisclaimer";
 import { ProviderMark } from "./ProviderMark";
 
 export interface CommandSearchLabels {
@@ -124,7 +125,13 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
     if (offer) {
       onClose();
       if (offer.is_ephemeral) {
-        window.open(offer.source_url, "_blank", "noopener");
+        requestOutboundJump({
+          url: offer.source_url,
+          title: offer.title,
+          provider: offer.provider_name,
+          price: formatCurrency(offer.price_amount, offer.currency),
+          meta: offer.datacenter || offer.region,
+        });
       } else {
         window.location.href = `${localizePath("/plan", locale)}?id=${offer.id}`;
       }

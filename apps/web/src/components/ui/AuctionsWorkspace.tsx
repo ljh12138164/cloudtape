@@ -414,7 +414,17 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                             {inCompare ? <Check size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}
                             <span>{inCompare ? t.compare.addedBtn : t.compare.addBtn}</span>
                           </button>
-                          <a className="inspect-link" href={o.source_url} target="_blank" rel="noopener">
+                          <a
+                            className="inspect-link"
+                            href={o.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-outbound-buy="1"
+                            data-outbound-title={o.title}
+                            data-outbound-provider={o.provider_name}
+                            data-outbound-price={formatCurrency(o.price_amount, o.currency)}
+                            data-outbound-meta={o.datacenter || o.region}
+                          >
                             <span>{t.table.inspect}</span>
                             <ArrowUpRight size={13} aria-hidden="true" />
                           </a>

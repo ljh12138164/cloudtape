@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, ChevronRight, Plus } from "lucide-react";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import type { SupportedLocale } from "@/i18n/locales";
 import { formatCurrency, formatCycle, type OfferDTO } from "@/lib/api";
+import { requestOutboundJump } from "@/lib/outboundDisclaimer";
 import {
   COMPARE_EVENT,
   MAX_COMPARE_ITEMS,
@@ -92,8 +93,17 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
     k === "vps" ? mStr.tabs.vps : k === "ai" ? mStr.tabs.llm : k === "gpu" ? mStr.tabs.gpu : k === "esim" ? mStr.tabs.esim : mStr.tabs.domains;
 
   const openOffer = (o: OfferDTO) => {
-    if (o.is_ephemeral) window.open(o.source_url, "_blank", "noopener");
-    else window.location.href = `${planBase}?id=${o.id}`;
+    if (o.is_ephemeral) {
+      requestOutboundJump({
+        url: o.source_url,
+        title: o.title,
+        provider: o.provider_name,
+        price: formatCurrency(o.price_amount, o.currency),
+        meta: o.datacenter || o.region,
+      });
+    } else {
+      window.location.href = `${planBase}?id=${o.id}`;
+    }
   };
 
   const onRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, o: OfferDTO) => {

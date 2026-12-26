@@ -203,7 +203,17 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
             {inCompare ? <Check size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
             <span>{inCompare ? t.compare.addedBtn : t.compare.addBtn}</span>
           </button>
-          <a className="btn-primary btn-compact" href={offer.source_url} target="_blank" rel="noopener">
+          <a
+            className="btn-primary btn-compact"
+            href={offer.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-outbound-buy="1"
+            data-outbound-title={offer.title}
+            data-outbound-provider={offer.provider_name}
+            data-outbound-price={`${formatCurrency(offer.price_amount, offer.currency)} / ${formatCycle(offer.billing_cycle, locale)}`}
+            data-outbound-meta={formatDatacenter(offer.datacenter, offer.region, locale)}
+          >
             <span>{t.drawer.verifyCta}</span>
             <ExternalLink size={12.5} aria-hidden="true" />
           </a>
