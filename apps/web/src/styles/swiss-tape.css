@@ -1238,6 +1238,17 @@ tr:hover .row-chevron, .showcase-row:hover .row-chevron { color: var(--ink); }
 
 @media (max-width: 640px) {
   .btn-text-hide-sm { display: none; }
+  .ct-sr-hide-sm {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
   .channel-strip-grid { grid-template-columns: 1fr; }
   .compare-presets-grid { grid-template-columns: 1fr; }
   .provider-grid { grid-template-columns: 1fr; }

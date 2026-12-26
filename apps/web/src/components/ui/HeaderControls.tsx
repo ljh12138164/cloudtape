@@ -67,12 +67,11 @@ export function HeaderControls({ locale, strippedPath, labels }: HeaderControlsP
           type="button"
           className="ct-search-trigger"
           onClick={() => setCmdOpen(true)}
-          aria-label={labels.searchHint || labels.searchShortcut}
           title={`${labels.searchShortcut} (Ctrl+K / /)`}
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
             <Search size={13} aria-hidden="true" style={{ flexShrink: 0 }} />
-            <span className="btn-text-hide-sm" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span className="ct-sr-hide-sm" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {labels.searchHint || labels.searchShortcut}
             </span>
           </span>
