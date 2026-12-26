@@ -82,6 +82,32 @@ sources:
     enabled: true
     notes: "Official BandwagonHost mirror (bwh81.net) JSON catalog with datacenter, billing period and available flags. Direct-reachable from CN hosts."
 
+  - slug: lightsail
+    name: Amazon Lightsail
+    category: vps
+    connector: lightsail
+    website_url: https://aws.amazon.com/lightsail/pricing/
+    source_url: https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonLightsail/current/region_index.json
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 220
+    ephemeral: false
+    enabled: true
+    notes: "Regional Linux and Windows bundle rates in USD per hour. Availability unknown."
+
+  - slug: scaleway
+    name: Scaleway
+    category: vps
+    connector: scaleway
+    website_url: https://www.scaleway.com/en/pricing/
+    source_url: https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?page_size=1000
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 250
+    ephemeral: false
+    enabled: true
+    notes: "Instance and Elastic Metal EUR catalog rates by zone. Availability unknown."
+
   # --- Category 2: AI GPU & Inference API ---
   - slug: openrouter
     name: OpenRouter API

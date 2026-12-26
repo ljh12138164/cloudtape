@@ -282,7 +282,8 @@ func (s *Store) ReconcileSnapshot(
 
 		// Compute normalized USD monthly equivalent if not already set
 		normUSD := o.NormalizedMonthlyUSD
-		if normUSD == nil {
+		// Hourly VPS rates alone cannot establish a monthly price or billing cap.
+		if normUSD == nil && !(o.Category == model.CategoryVPS && o.PriceBasis == "hour") {
 			if rate, ok := fx[strings.ToUpper(o.Currency)]; ok && rate > 0 {
 				v := calcMonthlyEquivalent(o.PriceAmount*rate, o.PriceBasis, o.BillingCycle)
 				if v != nil {
@@ -769,7 +770,7 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 		where = append(where, "COALESCE(o.specs->>'route','') NOT IN ('', 'Standard KVM')")
 	}
 	if f.NoSetupFee {
-		where = append(where, "o.setup_fee = 0")
+		where = append(where, "o.setup_fee = 0 AND COALESCE(o.specs->>'setup_fee_unknown','false') <> 'true'")
 	}
 	if f.OpenWeightOnly {
 		where = append(where, "COALESCE(o.specs->>'is_open_weight','false') = 'true'")
@@ -1196,6 +1197,8 @@ const skuExprSQL = `CASE o.provider_slug
 		WHEN 'bandwagonhost' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'product_id',''), o.title)
 		WHEN 'vultr' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
 		WHEN 'linode' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'lightsail' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'scaleway' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
 		WHEN 'ovh_eco' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title) || ':' || COALESCE(o.specs->>'ram_raw','') || ':' || COALESCE(o.specs->>'disk_summary','')
 		ELSE o.provider_slug || ':' || o.offer_key
 	END`
