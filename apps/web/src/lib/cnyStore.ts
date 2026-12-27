@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
-export const CNY_STORAGE_KEY = "cloudtape-cny";
-export const CNY_EVENT = "cloudtape-cny-change";
+const CNY_STORAGE_KEY = "cloudtape-cny";
+const CNY_EVENT = "cloudtape-cny-change";
 
 let cachedFxPromise: Promise<Record<string, number>> | null = null;
 let cachedFx: Record<string, number> = { USD: 1, EUR: 1.08, CNY: 0.138, GBP: 1.27, HKD: 0.128 };
 
-export function fetchSharedFxRates(): Promise<Record<string, number>> {
+function fetchSharedFxRates(): Promise<Record<string, number>> {
   if (typeof window === "undefined") return Promise.resolve(cachedFx);
   if (!cachedFxPromise) {
     const w = window as Window & { __ctMetaPromise?: Promise<{ fx_rates?: Record<string, number> } | null> };

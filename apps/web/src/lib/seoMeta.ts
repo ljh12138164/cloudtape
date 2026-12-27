@@ -251,7 +251,7 @@ export const PROVIDER_SEO: Record<string, ProviderSeoMeta> = {
   },
 };
 
-export interface RegionSeoMeta {
+interface RegionSeoMeta {
   zhTitle: string;
   zhH1: string;
   zhDesc: string;
@@ -262,7 +262,7 @@ export interface RegionSeoMeta {
   enGuide: string;
 }
 
-export const REGION_SEO: Record<string, RegionSeoMeta> = {
+const REGION_SEO: Record<string, RegionSeoMeta> = {
   jp: {
     zhTitle: "日本 VPS 推荐与实时比价 — 东京 / 大阪现货月付底价与日本 eSIM",
     zhH1: "日本机房实时比价（东京 / 大阪）",

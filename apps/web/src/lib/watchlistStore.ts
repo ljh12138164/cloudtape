@@ -1,6 +1,6 @@
-export const WATCHLIST_STORAGE_KEY = "cloudtape-watchlist";
+const WATCHLIST_STORAGE_KEY = "cloudtape-watchlist";
 export const WATCHLIST_EVENT = "cloudtape-watchlist-change";
-export const MAX_WATCHLIST_ITEMS = 30;
+const MAX_WATCHLIST_ITEMS = 30;
 
 export function readWatchlistIds(): number[] {
   if (typeof window === "undefined") return [];
