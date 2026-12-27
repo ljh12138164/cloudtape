@@ -200,6 +200,17 @@ func (s *Scheduler) computeNextDelay(src config.SourceConfig, pendingRestocks in
 	return restockRecheckDelay, true
 }
 
+func fetchCatalog(ctx context.Context, conn Connector, src config.SourceConfig) (*model.FetchResult, error) {
+	timeout := 45 * time.Second
+	// OVH's full Eco catalog can take ten serial pages. Keep each HTTP request capped at 45s.
+	if src.Connector == "ovh_eco" {
+		timeout = 75 * time.Second
+	}
+	runCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return conn.Fetch(runCtx, src)
+}
+
 func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 	nextRun := time.Now().UTC().Add(time.Duration(src.IntervalMinutes) * time.Minute)
 	nextIsFast := false
@@ -223,11 +234,9 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 
 	started := time.Now().UTC()
 	nextRun = started.Add(time.Duration(src.IntervalMinutes) * time.Minute)
-	runCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
 
 	s.logger.Info("collecting source (serial)", "provider", src.Slug, "category", src.Category, "relay", src.Relay)
-	res, err := conn.Fetch(runCtx, src)
+	res, err := fetchCatalog(ctx, conn, src)
 	finished := time.Now().UTC()
 	durMS := int(finished.Sub(started).Milliseconds())
 

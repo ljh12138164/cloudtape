@@ -52,7 +52,7 @@ WHERE is_active AND provider_slug IN ('linode', 'vultr', 'ovh_eco')
 ORDER BY 1, 2;
 ```
 
-Keep the collector serial. Watch the first two runs per provider for the 45-second fetch deadline, the 96 MiB container limit and unexpected removals. Existing offer IDs should remain stable. Expect a burst of new listings on the first run. Lightsail and Scaleway should have zero confirmed stock.
+Keep the collector serial. Each HTTP request has a 45-second limit. The full OVH Eco catalog has a 75-second deadline across pages. Other providers keep a 45-second deadline. Watch the first two runs per provider for timeouts, the 96 MiB container limit and unexpected removals. Existing offer IDs should remain stable. Expect a burst of new listings on the first run. Lightsail and Scaleway should have zero confirmed stock.
 
 A code-only rollback can trigger `COUNT_DROP` when the previous connector returns less than half the expanded count. Keep the guard enabled.
 

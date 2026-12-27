@@ -1,12 +1,16 @@
 package scheduler
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cloudtape/internal/config"
+	"cloudtape/internal/model"
 )
 
 func TestPopNextDuePrioritizesFastRecheckAndShorterIntervals(t *testing.T) {
@@ -85,4 +89,43 @@ func TestComputeNextDelayRestockFastRecheckAndCooldown(t *testing.T) {
 	if d, fast := s.computeNextDelay(src, 1, t0.Add(restockRecheckCooldown)); !fast || d != restockRecheckDelay {
 		t.Fatalf("expected fast recheck after cooldown, got %v (fast=%v)", d, fast)
 	}
+}
+
+type delayedCatalog struct{ duration time.Duration }
+
+func (c delayedCatalog) Fetch(ctx context.Context, _ config.SourceConfig) (*model.FetchResult, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(c.duration):
+		return &model.FetchResult{}, nil
+	}
+}
+
+func TestCatalogDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ovh := config.SourceConfig{Connector: "ovh_eco"}
+		slow := delayedCatalog{55 * time.Second}
+		if _, err := fetchCatalog(t.Context(), slow, ovh); err != nil {
+			t.Fatalf("full OVH catalog interrupted: %v", err)
+		}
+		for _, tc := range []struct {
+			src  config.SourceConfig
+			want time.Duration
+		}{
+			{ovh, 75 * time.Second},
+			{config.SourceConfig{Connector: "scaleway"}, 45 * time.Second},
+		} {
+			start := time.Now()
+			_, err := fetchCatalog(t.Context(), delayedCatalog{2 * time.Minute}, tc.src)
+			if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != tc.want {
+				t.Errorf("%s fetched for %s, err=%v", tc.src.Connector, time.Since(start), err)
+			}
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := fetchCatalog(ctx, slow, ovh); !errors.Is(err, context.Canceled) {
+			t.Fatalf("shutdown ignored: %v", err)
+		}
+	})
 }
