@@ -105,7 +105,7 @@ func (c delayedCatalog) Fetch(ctx context.Context, _ config.SourceConfig) (*mode
 func TestCatalogDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ovh := config.SourceConfig{Connector: "ovh_eco"}
-		slow := delayedCatalog{55 * time.Second}
+		slow := delayedCatalog{84 * time.Second}
 		if _, err := fetchCatalog(t.Context(), slow, ovh); err != nil {
 			t.Fatalf("full OVH catalog interrupted: %v", err)
 		}
@@ -113,7 +113,7 @@ func TestCatalogDeadline(t *testing.T) {
 			src  config.SourceConfig
 			want time.Duration
 		}{
-			{ovh, 75 * time.Second},
+			{ovh, 90 * time.Second},
 			{config.SourceConfig{Connector: "scaleway"}, 45 * time.Second},
 		} {
 			start := time.Now()
