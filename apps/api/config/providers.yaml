@@ -61,7 +61,7 @@ sources:
     category: vps
     connector: ovh_eco
     website_url: https://eco.ovhcloud.com/
-    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=800&availability=all
+    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=1600&availability=all
     relay: none
     interval_minutes: 20
     stagger_seconds: 55

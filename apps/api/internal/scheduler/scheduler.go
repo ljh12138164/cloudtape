@@ -202,9 +202,9 @@ func (s *Scheduler) computeNextDelay(src config.SourceConfig, pendingRestocks in
 
 func fetchCatalog(ctx context.Context, conn Connector, src config.SourceConfig) (*model.FetchResult, error) {
 	timeout := 45 * time.Second
-	// OVH's full Eco catalog can take ten serial pages. Keep each HTTP request capped at 45s.
+	// OVH's full Eco catalog requires several serial pages. Keep each HTTP request capped at 45s.
 	if src.Connector == "ovh_eco" {
-		timeout = 75 * time.Second
+		timeout = 90 * time.Second
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
