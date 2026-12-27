@@ -28,6 +28,7 @@ type fakeStore struct {
 	lastEventType    string
 	lastAlertOffset  int
 	metaCalls        int
+	providerCalls    int
 }
 
 func (f *fakeStore) Ping(context.Context) error { return nil }
@@ -131,6 +132,7 @@ func (f *fakeStore) GetRecentAlerts(_ context.Context, _, _, _, eventType string
 }
 
 func (f *fakeStore) GetProvidersStatus(context.Context) ([]model.ProviderStatus, []model.ScanRun, error) {
+	f.providerCalls++
 	return f.providers, nil, nil
 }
 
@@ -320,6 +322,14 @@ func TestRSSAtomLLMsAndSitemap(t *testing.T) {
 	}
 	if fs := srv.store.(*fakeStore); fs.metaCalls != 1 {
 		t.Fatalf("expected shared meta cache (1 store call across llms.txt/llms-full.txt/meta), got %d", fs.metaCalls)
+	}
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/providers", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected /api/v1/providers status: %d", rec.Code)
+	}
+	if fs := srv.store.(*fakeStore); fs.providerCalls != 1 {
+		t.Fatalf("expected shared providers cache (1 store call across llms-full.txt/providers), got %d", fs.providerCalls)
 	}
 
 	// /indexnow-key.txt

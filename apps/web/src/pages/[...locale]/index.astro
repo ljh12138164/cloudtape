@@ -314,6 +314,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
         return syncCopy.hrAgo.replace("{n}", String(Math.round(m / 60)));
       };
 
+      const runLiveRefresh = () => {
       const metaPromise =
         window.__ctMetaPromise ||
         (window.__ctMetaPromise = fetch("/api/v1/meta")
@@ -409,6 +410,9 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
           }).join("");
         })
         .catch(() => {});
+      };
+      if (document.readyState === "complete") window.setTimeout(runLiveRefresh, 0);
+      else window.addEventListener("load", () => window.setTimeout(runLiveRefresh, 0), { once: true });
     })();
   </script>
 </BaseLayout>

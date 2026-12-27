@@ -356,7 +356,7 @@ func (s *Server) handleLLMsFullTxt(w http.ResponseWriter, r *http.Request) {
 	prefix := metaInfo.SitePrefix
 
 	summary, _ := s.getMetaCached(r.Context())
-	providers, _, _ := s.store.GetProvidersStatus(r.Context())
+	providers, _ := s.getProvidersCached(r.Context())
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("# %s (Full Index)\n\n", metaInfo.Title))

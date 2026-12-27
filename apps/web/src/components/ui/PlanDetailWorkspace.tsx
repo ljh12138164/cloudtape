@@ -72,8 +72,12 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
     }
     const ctrl = new AbortController();
     setStatus("loading");
-    fetch(endpoint, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
+    const w = window as Window & { __ctPlanEndpoint?: string; __ctPlanPromise?: Promise<OfferDetailPayload | null> };
+    const reqPromise =
+      w.__ctPlanEndpoint === endpoint && w.__ctPlanPromise
+        ? w.__ctPlanPromise
+        : fetch(endpoint, { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : null));
+    reqPromise
       .then((payload: OfferDetailPayload | null) => {
         if (ctrl.signal.aborted) return;
         if (!payload?.offer) {
@@ -154,7 +158,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
 
   return (
     <>
-      <div className="page-header">
+      <div className="page-header" style={{ flexDirection: "column", alignItems: "flex-start", gap: "12px" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
             <a className="inspect-link" href={`${radarBase}?market=${offerMarket}`}>← {t.nav.radar}</a>

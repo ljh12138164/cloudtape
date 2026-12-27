@@ -20,5 +20,24 @@ const t = DICT[locale];
   description={t.pages.homeDesc}
   noindex={true}
 >
+  <script is:inline>
+    (() => {
+      try {
+        const p = new URLSearchParams(window.location.search);
+        const id = p.get("id");
+        const prov = p.get("provider");
+        const slug = p.get("slug");
+        const ep = id
+          ? "/api/v1/offers/" + encodeURIComponent(id)
+          : prov && slug
+          ? "/api/v1/plans/" + encodeURIComponent(prov) + "/" + encodeURIComponent(slug)
+          : null;
+        if (ep) {
+          window.__ctPlanEndpoint = ep;
+          window.__ctPlanPromise = fetch(ep).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        }
+      } catch {}
+    })();
+  </script>
   <PlanDetailWorkspace client:load locale={locale} t={t} />
 </BaseLayout>

@@ -310,7 +310,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
               {loading && events.length === 0 ? (
                 <TableSkeletonRows rows={7} cols={5} hideCols={[2]} />
               ) : events.length > 0 ? (
-                events.map((ev) => {
+                events.map((ev, idx) => {
                   const badgeCls =
                     ev.event_type === "price_drop"
                       ? "tag-drop"
@@ -326,7 +326,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                     : formatCurrency(ev.new_price, ev.currency);
                   const hasDetail = Boolean(ev.offer_id && ev.provider_slug !== "hetzner_auction");
                   return (
-                    <tr key={ev.id}>
+                    <tr key={idx}>
                       <td>
                         <span className={`tag-badge ${badgeCls}`}>{eventLabel(ev.event_type)}</span>
                       </td>

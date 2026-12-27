@@ -172,6 +172,7 @@ const jsonLd = [
         if (s === "ok") return { color: "var(--stock-in-dot)", text: rel };
         return { color: "var(--stock-out)", text: syncCopy.pending };
       };
+      const hydrateProviders = () => {
       const providersPromise =
         window.__ctProvidersPromise ||
         (window.__ctProvidersPromise = fetch("/api/v1/providers")
@@ -215,6 +216,9 @@ const jsonLd = [
             .join("");
         })
         .catch(() => {});
+      };
+      if (document.readyState === "complete") window.setTimeout(hydrateProviders, 0);
+      else window.addEventListener("load", () => window.setTimeout(hydrateProviders, 0), { once: true });
     })();
   </script>
 </BaseLayout>

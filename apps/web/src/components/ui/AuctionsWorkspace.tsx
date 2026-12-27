@@ -183,7 +183,7 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
           <h1 className="page-title">{t.pages.auctionsTitle}</h1>
           <p className="page-desc">{t.pages.auctionsDesc}</p>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "nowrap", overflowX: "auto", maxWidth: "100%" }}>
           <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
             <span className="update-dot" aria-hidden="true" />
             <span>{updatedLabel || "—"}</span>
@@ -342,7 +342,7 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
               {loading && !items.length ? (
                 <TableSkeletonRows rows={8} cols={7} hideCols={[3]} />
               ) : filtered.length > 0 ? (
-                filtered.map((o) => {
+                filtered.map((o, idx) => {
                   const s = o.specs || {};
                   const secs = Math.max(0, Number(s.reduce_next_s || 0) - elapsedSec);
                   const mins = Math.max(1, Math.round(secs / 60));
@@ -354,7 +354,7 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                   const disabled = !inCompare && compareIds.size >= MAX_COMPARE_ITEMS;
                   const cny = showCny ? toApproxCNY(o.price_amount, o.currency, fxRates) : null;
                   return (
-                    <tr key={o.id}>
+                    <tr key={idx}>
                       <td>
                         <div className="plan-cell">
                           <ProviderMark slug={o.provider_slug || "hetzner_auction"} name={o.provider_name || "Hetzner"} size="md" />

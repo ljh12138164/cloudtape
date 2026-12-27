@@ -35,14 +35,17 @@ type ReadStore interface {
 }
 
 type Server struct {
-	cfg          *config.Config
-	store        ReadStore
-	logger       *slog.Logger
-	mux          *http.ServeMux
-	mcpGate      chan struct{}
-	metaMu       sync.Mutex
-	metaCache    *model.MetaResponse
-	metaCacheExp time.Time
+	cfg               *config.Config
+	store             ReadStore
+	logger            *slog.Logger
+	mux               *http.ServeMux
+	mcpGate           chan struct{}
+	metaMu            sync.Mutex
+	metaCache         *model.MetaResponse
+	metaCacheExp      time.Time
+	providersMu       sync.Mutex
+	providersCache    []model.ProviderStatus
+	providersCacheExp time.Time
 }
 
 func New(cfg *config.Config, store ReadStore, logger *slog.Logger) *Server {
@@ -414,8 +417,29 @@ func sanitizePublicProvider(p model.ProviderStatus) model.ProviderStatus {
 	return p
 }
 
+func (s *Server) getProvidersCached(ctx context.Context) ([]model.ProviderStatus, error) {
+	now := time.Now()
+	s.providersMu.Lock()
+	if s.providersCache != nil && now.Before(s.providersCacheExp) {
+		cached := s.providersCache
+		s.providersMu.Unlock()
+		return cached, nil
+	}
+	s.providersMu.Unlock()
+
+	providers, _, err := s.store.GetProvidersStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.providersMu.Lock()
+	s.providersCache = providers
+	s.providersCacheExp = time.Now().Add(30 * time.Second)
+	s.providersMu.Unlock()
+	return providers, nil
+}
+
 func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
-	providers, _, err := s.store.GetProvidersStatus(r.Context())
+	providers, err := s.getProvidersCached(r.Context())
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -430,7 +454,7 @@ func (s *Server) handleProviders(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
-	providers, _, err := s.store.GetProvidersStatus(r.Context())
+	providers, err := s.getProvidersCached(r.Context())
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
