@@ -530,7 +530,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       ],
     },
     pages: {
-      homeTitle: "便宜 VPS、Hetzner 拍卖机与云 GPU 实时比价 — 云价带",
+      homeTitle: "云价带 — 便宜 VPS 与 GPU 实时比价",
       homeDesc: "实时对比 18 家官网公开报价：搬瓦工补货、Hetzner 独服拍卖、日本/美西 VPS、RunPod GPU、大模型 API、出境 eSIM 与域名续费底价。",
       radarTitle: "VPS 便宜比价、云 GPU、大模型 API 与全球 eSIM 实时报价",
       radarDesc: "按品类、机房（美西/日本/新加坡/香港/欧洲）、厂商与美元预算实时筛选有货 VPS、独服、RTX 4090/H100 云 GPU、LLM API、出境 eSIM 与域名续费价。",
@@ -829,7 +829,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       ],
     },
     pages: {
-      homeTitle: "CloudTape — Cheap VPS, Hetzner Auction, GPU & LLM API Tracker",
+      homeTitle: "CloudTape — VPS & GPU Prices",
       homeDesc: "Compare live in-stock VPS, Hetzner dedicated auctions, cloud GPUs, LLM API token rates, global eSIMs & domain renewals across 18 catalogs.",
       radarTitle: "Compare In-Stock VPS, Cloud GPU, LLM API & eSIM Prices",
       radarDesc: "Filter verified in-stock VPS, dedicated servers, cloud GPUs, LLM APIs, travel eSIMs, and domains by region, provider, and USD budget.",
@@ -1127,7 +1127,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       ],
     },
     pages: {
-      homeTitle: "格安 VPS・Hetzner オークション・GPU・LLM API 比較 — CloudTape",
+      homeTitle: "CloudTape — VPS・GPU リアルタイム比較",
       homeDesc: "18社の公式カタログから東京/欧米の格安 VPS、Hetzner 専有オークション、GPU、LLM API、海外 eSIM、ドメイン更新料をリアルタイム比較。",
       radarTitle: "格安 VPS・GPU・LLM API・海外 eSIM 在庫一覧比較",
       radarDesc: "東京・シンガポール・米国・欧州の在庫あり VPS、専用サーバ、クラウド GPU、LLM API、旅行 eSIM を月額予算と提供元で横断比較。",
@@ -1425,7 +1425,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       ],
     },
     pages: {
-      homeTitle: "가성비 VPS·Hetzner 경매·GPU·LLM API·eSIM 비교 — CloudTape",
+      homeTitle: "CloudTape — VPS·GPU 실시간 비교",
       homeDesc: "18개 공식 카탈로그에서 일본/미국 가성비 VPS, Hetzner 단독서버 경매, 클라우드 GPU, LLM API, 해외 eSIM 및 도메인 갱신가를 실시간 비교.",
       radarTitle: "실시간 재고 VPS·클라우드 GPU·LLM API·해외 eSIM 가격 비교",
       radarDesc: "도쿄·싱가포르·미국·유럽 재고 VPS, 단독서버, 시간당 GPU, LLM API, 여행 eSIM을 리전·공급사·예산별로 비교하세요.",
@@ -1723,7 +1723,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       ],
     },
     pages: {
-      homeTitle: "VPS baratos, Subastas Hetzner, GPU Cloud y API LLM — CloudTape",
+      homeTitle: "CloudTape — Precios VPS y GPU",
       homeDesc: "Compara precios y stock real de VPS baratos, subastas Hetzner, GPU por hora, APIs LLM, eSIM de viaje y dominios en 18 catálogos públicos.",
       radarTitle: "Comparador en vivo de VPS, GPU Cloud, APIs LLM y eSIM con stock",
       radarDesc: "Filtra VPS, servidores dedicados, GPU por hora, APIs de IA, eSIM globales y dominios disponibles por región, proveedor y presupuesto en USD.",
@@ -2021,7 +2021,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       ],
     },
     pages: {
-      homeTitle: "Günstige VPS, Hetzner Serverbörse, GPU & LLM-API — CloudTape",
+      homeTitle: "CloudTape — VPS- & GPU-Preise",
       homeDesc: "Echtzeit-Vergleich für günstige VPS, Hetzner Serverbörse, Cloud-GPUs, LLM-API-Preise, Reise-eSIMs und Domain-Verlängerungen aus 18 Katalogen.",
       radarTitle: "Verfügbare VPS, Dedicated, Cloud-GPU, LLM-API & eSIM Preise vergleichen",
       radarDesc: "Filtere verfügbare VPS, Serverbörsen, Cloud-GPUs, KI-APIs, Reise-eSIMs und Domains live nach Region, Anbieter und USD-Budget.",

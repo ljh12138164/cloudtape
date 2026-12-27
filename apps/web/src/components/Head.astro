@@ -20,12 +20,14 @@ const ogImageUrl = `${siteOrigin}/og/${locale === "zh" ? "og-zh.png" : "og-en.pn
 const googleVerify = (import.meta.env.GOOGLE_SITE_VERIFICATION as string | undefined)?.trim() || "";
 const bingVerify = (import.meta.env.BING_SITE_VERIFICATION as string | undefined)?.trim() || "";
 const baiduVerify = (import.meta.env.BAIDU_SITE_VERIFICATION as string | undefined)?.trim() || "";
+const dateUpdate = new Date().toISOString().slice(0, 10);
 ---
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <title>{title}</title>
 <meta name="description" content={description} />
+<meta name="dateUpdate" content={dateUpdate} />
 {noindex ? (
   <meta name="robots" content="noindex, nofollow" />
 ) : (
