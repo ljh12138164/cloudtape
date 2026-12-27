@@ -203,7 +203,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
           <div class="footer-inner">
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
               <span>{t.pages.disclaimer}</span>
-              <span class="update-stamp" id="global-updated-stamp" style="display:none;"><span class="update-dot" aria-hidden="true"></span><span id="global-updated-text"></span></span>
+              <span class="update-stamp" id="global-updated-stamp" style="visibility:hidden;"><span class="update-dot" aria-hidden="true"></span><span id="global-updated-text">—</span></span>
             </div>
             <div class="footer-links">
               <a href={localizePath("/collections", locale)}>{t.nav.collections}</a>
@@ -280,7 +280,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
                 const stamp = `${updPrefix} ${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
                 set("global-updated-text", stamp);
                 const wrap = document.getElementById("global-updated-stamp");
-                if (wrap) wrap.style.display = "inline-flex";
+                if (wrap) wrap.style.visibility = "visible";
               }
             }
             if (Array.isArray(m.categories)) {
@@ -292,8 +292,12 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
             }
           })
           .catch(() => {});
-        fetch("/api/v1/providers")
-          .then((r) => (r.ok ? r.json() : null))
+        const providersPromise =
+          window.__ctProvidersPromise ||
+          (window.__ctProvidersPromise = fetch("/api/v1/providers")
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null));
+        providersPromise
           .then((d) => {
             if (!d || !Array.isArray(d.providers)) return;
             let llmSum = 0;

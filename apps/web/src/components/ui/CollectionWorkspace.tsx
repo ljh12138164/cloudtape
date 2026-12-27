@@ -167,12 +167,10 @@ export function CollectionWorkspace({ slug, locale, t, title, initialItems }: Co
           <span className="mono" style={{ fontSize: "12px", fontWeight: 700, color: "var(--ink-muted)" }}>
             {loading ? <span className="sk sk-pill" style={{ width: "86px", height: "14px" }} /> : `${items.length} ${t.collections.liveCount}`}
           </span>
-          {updatedLabel && (
-            <span className="update-stamp">
-              <span className="update-dot" aria-hidden="true" />
-              <span>{updatedLabel}</span>
-            </span>
-          )}
+          <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+            <span className="update-dot" aria-hidden="true" />
+            <span>{updatedLabel || "—"}</span>
+          </span>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className={showCny ? "chip-btn active" : "chip-btn"} aria-pressed={showCny} onClick={toggleCny}>

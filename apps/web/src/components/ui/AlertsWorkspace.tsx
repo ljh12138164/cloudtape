@@ -218,12 +218,10 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-            {updatedLabel && (
-              <span className="update-stamp">
-                <span className="update-dot" aria-hidden="true" />
-                <span>{updatedLabel}</span>
-              </span>
-            )}
+            <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+              <span className="update-dot" aria-hidden="true" />
+              <span>{updatedLabel || "—"}</span>
+            </span>
             <span className="tag-badge tag-blue mono">
               {loading && !events.length ? <span className="sk sk-pill" style={{ width: "48px", height: "13px" }} /> : `${events.length} ${t.table.eventsUnit}`}
             </span>
@@ -298,7 +296,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
 
       <section className="panel-box">
         <div className="table-wrap">
-          <table className={`spec-table${loading && events.length > 0 ? " table-refreshing" : ""}`}>
+          <table className={`spec-table table-stable-rows${loading && events.length > 0 ? " table-refreshing" : ""}`}>
             <thead>
               <tr>
                 <th>{t.table.event}</th>
@@ -336,9 +334,9 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                         <div className="plan-cell">
                           <ProviderMark slug={ev.provider_slug} name={ev.provider_name} size="sm" />
                           <div className="plan-cell-body">
-                            <span className="plan-title" style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                            <span className="plan-title" style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "nowrap", maxWidth: "100%" }}>
                               {hasDetail ? (
-                                <a href={`${planBase}?id=${ev.offer_id}`}>{ev.offer_title}</a>
+                                <a href={`${planBase}?id=${ev.offer_id}`} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.offer_title}</a>
                               ) : (
                                 <a
                                   href={ev.source_url}
@@ -348,6 +346,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                                   data-outbound-title={ev.offer_title}
                                   data-outbound-provider={ev.provider_name}
                                   data-outbound-price={formatCurrency(ev.new_price, ev.currency)}
+                                  style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                                 >
                                   {ev.offer_title}
                                 </a>
@@ -392,7 +391,7 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                         style={{ fontSize: "12px", color: "var(--ink-muted)", whiteSpace: "nowrap" }}
                         title={`${String(ev.recorded_at || "").replace("T", " ").slice(0, 19)} UTC`}
                       >
-                        {mounted ? fmtLocalTime(ev.recorded_at) : String(ev.recorded_at || "").replace("T", " ").slice(0, 16)}
+                        {mounted ? fmtLocalTime(ev.recorded_at) : String(ev.recorded_at || "").replace("T", " ").slice(5, 16)}
                       </td>
                     </tr>
                   );

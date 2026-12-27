@@ -35,7 +35,7 @@ const t = DICT[locale];
 const seo = getProviderSeo(slug);
 
 const data = await fetchBuildJSON<{ provider: ProviderDTO | null; total: number; offers: OfferDTO[] }>(
-  `/api/v1/providers/${slug}`,
+  `/api/v1/providers/${slug}?limit=40`,
   { provider: null, total: 0, offers: [] },
 );
 const provider = data.provider;

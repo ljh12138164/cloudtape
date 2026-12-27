@@ -330,12 +330,10 @@ export function ProviderDetailWorkspace({
             {showCny ? mStr.cnyHint : mStr.cnyBtn}
           </button>
 
-          {updatedLabel && (
-            <span className="update-stamp">
-              <span className="update-dot" aria-hidden="true" />
-              <span>{updatedLabel}</span>
-            </span>
-          )}
+          <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+            <span className="update-dot" aria-hidden="true" />
+            <span>{updatedLabel || "—"}</span>
+          </span>
 
           <span className="tag-badge mono">{offers.length} / {total.toLocaleString()}</span>
 

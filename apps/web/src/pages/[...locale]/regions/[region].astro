@@ -51,15 +51,15 @@ const guideText =
 
 const [vpsRes, esimRes, gpuRes] = await Promise.all([
   fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
-    `/api/v1/offers?region=${region}&category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=100`,
+    `/api/v1/offers?region=${region}&category=vps&stock=in_stock&group_sku=1&sort=price_asc&limit=30`,
     { total: 0, items: [] },
   ),
   fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
-    `/api/v1/offers?region=${region}&category=esim&min_data_gb=1&stock=in_stock&sort=unit_asc&limit=100`,
+    `/api/v1/offers?region=${region}&category=esim&min_data_gb=1&stock=in_stock&sort=unit_asc&limit=30`,
     { total: 0, items: [] },
   ),
   fetchBuildJSON<{ total: number; items: OfferDTO[] }>(
-    `/api/v1/offers?region=${region}&category=ai&sub_category=gpu-cloud&stock=in_stock&sort=price_asc&limit=60`,
+    `/api/v1/offers?region=${region}&category=ai&sub_category=gpu-cloud&stock=in_stock&sort=price_asc&limit=20`,
     { total: 0, items: [] },
   ),
 ]);

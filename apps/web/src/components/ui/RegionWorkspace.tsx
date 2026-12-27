@@ -184,12 +184,10 @@ export function RegionWorkspace({ region, regionLabel, locale, t, planBase, init
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            {updatedLabel && (
-              <span className="update-stamp">
-                <span className="update-dot" aria-hidden="true" />
-                <span>{updatedLabel}</span>
-              </span>
-            )}
+            <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+              <span className="update-dot" aria-hidden="true" />
+              <span>{updatedLabel || "—"}</span>
+            </span>
             <button type="button" className={showCny ? "chip-btn active" : "chip-btn"} aria-pressed={showCny} onClick={toggleCny}>
               {showCny ? mStr.cnyHint : mStr.cnyBtn}
             </button>

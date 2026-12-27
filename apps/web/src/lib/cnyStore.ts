@@ -9,9 +9,14 @@ let cachedFx: Record<string, number> = { USD: 1, EUR: 1.08, CNY: 0.138, GBP: 1.2
 export function fetchSharedFxRates(): Promise<Record<string, number>> {
   if (typeof window === "undefined") return Promise.resolve(cachedFx);
   if (!cachedFxPromise) {
-    cachedFxPromise = fetch("/api/v1/meta")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((m: { fx_rates?: Record<string, number> } | null) => {
+    const w = window as Window & { __ctMetaPromise?: Promise<{ fx_rates?: Record<string, number> } | null> };
+    const metaP =
+      w.__ctMetaPromise ||
+      (w.__ctMetaPromise = fetch("/api/v1/meta")
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null));
+    cachedFxPromise = metaP
+      .then((m) => {
         if (m?.fx_rates && typeof m.fx_rates === "object") {
           cachedFx = { ...cachedFx, ...m.fx_rates };
         }

@@ -172,8 +172,12 @@ const jsonLd = [
         if (s === "ok") return { color: "var(--stock-in-dot)", text: rel };
         return { color: "var(--stock-out)", text: syncCopy.pending };
       };
-      fetch("/api/v1/providers")
-        .then((r) => (r.ok ? r.json() : null))
+      const providersPromise =
+        window.__ctProvidersPromise ||
+        (window.__ctProvidersPromise = fetch("/api/v1/providers")
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null));
+      providersPromise
         .then((d) => {
           if (!d || !Array.isArray(d.providers) || !d.providers.length) return;
           const cnt = document.getElementById("ct-prov-count");

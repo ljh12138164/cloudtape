@@ -54,7 +54,27 @@ const baiduVerify = (import.meta.env.BAIDU_SITE_VERIFICATION as string | undefin
 <meta name="twitter:title" content={title} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={ogImageUrl} />
-<script defer src="https://analytics.ljhboard.cn/script.js" data-website-id="c49e2168-980c-4eae-bb47-5ae10d8e4470"></script>
+<script is:inline>
+  (() => {
+    const loadAnalytics = () => {
+      if (document.querySelector('script[data-website-id="c49e2168-980c-4eae-bb47-5ae10d8e4470"]')) return;
+      const s = document.createElement("script");
+      s.async = true;
+      s.src = "https://analytics.ljhboard.cn/script.js";
+      s.setAttribute("data-website-id", "c49e2168-980c-4eae-bb47-5ae10d8e4470");
+      document.head.appendChild(s);
+    };
+    const schedule = () => {
+      if ("requestIdleCallback" in window) {
+        window.requestIdleCallback(loadAnalytics, { timeout: 2500 });
+      } else {
+        window.setTimeout(loadAnalytics, 1200);
+      }
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+  })();
+</script>
 {jsonLd && (
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />
 )}

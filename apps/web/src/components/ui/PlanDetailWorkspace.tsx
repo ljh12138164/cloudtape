@@ -105,7 +105,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
 
   if (status === "loading" || !data) {
     return (
-      <>
+      <div style={{ minHeight: "82vh" }}>
         <div className="page-header">
           <div>
             <span className="sk sk-line" style={{ width: "260px", height: "26px" }} />
@@ -125,7 +125,7 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
             ))}
           </section>
         </div>
-      </>
+      </div>
     );
   }
 

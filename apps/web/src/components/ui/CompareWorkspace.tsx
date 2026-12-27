@@ -662,8 +662,8 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
   return (
     <>
       <section className="panel-box" style={{ padding: "16px 18px" }}>
-        <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" }}>
-          <div style={{ position: "relative", flex: "1 1 280px", maxWidth: "440px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ position: "relative", width: "100%", maxWidth: "460px" }}>
             <div className="ct-input-wrap">
               <Search size={14} className="ct-input-icon" aria-hidden="true" />
               <input
@@ -707,13 +707,11 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
             )}
           </div>
 
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-            {updatedLabel && (
-              <span className="update-stamp">
-                <span className="update-dot" aria-hidden="true" />
-                <span>{updatedLabel}</span>
-              </span>
-            )}
+          <div style={{ display: "flex", gap: "8px", flexWrap: "nowrap", overflowX: "auto", alignItems: "center", minHeight: "32px" }}>
+            <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+              <span className="update-dot" aria-hidden="true" />
+              <span>{updatedLabel || "—"}</span>
+            </span>
             {offers.length >= 2 && (
               <button
                 type="button"
@@ -752,7 +750,7 @@ export function CompareWorkspace({ locale, t }: CompareWorkspaceProps) {
       </section>
 
       {loading ? (
-        <div className="panel-box">
+        <div className="panel-box" style={{ minHeight: "640px" }}>
           <div className="table-wrap">
             <table className="spec-table">
               <thead>

@@ -13,7 +13,7 @@ export function getStaticPaths() {
 const { locale } = Astro.props as { locale: SupportedLocale };
 const t = DICT[locale];
 
-const initial = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>("/api/v1/auctions?limit=250", {
+const initial = await fetchBuildJSON<{ total: number; items: OfferDTO[] }>("/api/v1/auctions?limit=40", {
   total: 0,
   items: [],
 });

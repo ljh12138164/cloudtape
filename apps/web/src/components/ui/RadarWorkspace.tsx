@@ -815,12 +815,10 @@ export function RadarWorkspace({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            {updatedLabel && (
-              <span className="update-stamp">
-                <span className="update-dot" aria-hidden="true" />
-                <span>{updatedLabel}</span>
-              </span>
-            )}
+            <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+              <span className="update-dot" aria-hidden="true" />
+              <span>{updatedLabel || "—"}</span>
+            </span>
             {(watchIds.length > 0 || savedOnly) && (
               <button
                 type="button"

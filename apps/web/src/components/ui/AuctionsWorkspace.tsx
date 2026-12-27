@@ -184,12 +184,10 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
           <p className="page-desc">{t.pages.auctionsDesc}</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          {updatedLabel && (
-            <span className="update-stamp">
-              <span className="update-dot" aria-hidden="true" />
-              <span>{updatedLabel}</span>
-            </span>
-          )}
+          <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
+            <span className="update-dot" aria-hidden="true" />
+            <span>{updatedLabel || "—"}</span>
+          </span>
           <button type="button" className={showCny ? "chip-btn active" : "chip-btn"} aria-pressed={showCny} onClick={toggleCny}>
             {showCny ? mStr.cnyHint : mStr.cnyBtn}
           </button>
@@ -328,7 +326,7 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
 
       <div className="panel-box">
         <div className="table-wrap">
-          <table className={`spec-table${loading && filtered.length > 0 ? " table-refreshing" : ""}`}>
+          <table className={`spec-table table-stable-rows${loading && filtered.length > 0 ? " table-refreshing" : ""}`}>
             <thead>
               <tr>
                 <th>{t.table.planProvider}</th>

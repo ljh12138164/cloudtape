@@ -108,21 +108,21 @@ const vscodeJson = JSON.stringify(
     <h2 class="home-section-title" style="margin-bottom:12px;">{t.mcp.connectTitle}</h2>
     <div style="display:flex;flex-direction:column;gap:12px;">
       <CopySnippet
-        client:load
+        client:idle
         title={t.mcp.claudeCodeLabel}
         code={claudeCmd}
         copyLabel={t.mcp.copy}
         copiedLabel={t.mcp.copied}
       />
       <CopySnippet
-        client:load
+        client:idle
         title={t.mcp.cursorLabel}
         code={cursorJson}
         copyLabel={t.mcp.copy}
         copiedLabel={t.mcp.copied}
       />
       <CopySnippet
-        client:load
+        client:idle
         title={t.mcp.vscodeLabel}
         code={vscodeJson}
         copyLabel={t.mcp.copy}
