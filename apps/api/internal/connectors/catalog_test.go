@@ -90,3 +90,49 @@ func TestScalewayCatalogRatesAndPagination(t *testing.T) {
 		t.Fatal("missing setup fee treated as free", err)
 	}
 }
+
+func TestScalewayDediboxAndMacRates(t *testing.T) {
+	const base = "https://api.scaleway.com/product-catalog/v2alpha1/public-catalog/products?page_size=1000"
+	src := config.SourceConfig{Slug: "scaleway", SourceURL: base, WebsiteURL: "https://www.scaleway.com/en/pricing/"}
+	line := func(sku, product, category, location, unit string, eur int, hardware string) string {
+		return fmt.Sprintf(`{"sku":%q,"status":"general_availability","product":%q,"product_category":%q,
+			"locality":{%s},"price":{"retail_price":{"currency_code":"EUR","units":%d}},
+			"unit_of_measure":{"size":1,"unit":%q},"properties":{"hardware":{%s}}}`,
+			sku, product, category, location, eur, unit, hardware)
+	}
+	const cpu = `"cpu":{"physical":{"sockets":1,"cores_per_socket":8}},"ram":{"size":17179869184}`
+	dedibox := func(dc, unit string, eur int) string {
+		return line("/dedibox/core/"+unit+"/fr-par/dc/"+dc, "Core", "Dedibox", `"datacenter":"`+dc+`"`, unit, eur, cpu)
+	}
+	mac := func(unit string, eur int) string {
+		return line("/apple-silicon/m2/"+unit+"/run_par1", "Mac Mini M2", "Apple Silicon", `"zone":"fr-par-1"`, unit, eur,
+			`"gpu":{"type":"Apple M2"},`+cpu)
+	}
+	extra := line("/apple-silicon/bandwidth", "Public Bandwidth", "Apple Silicon", `"zone":"fr-par-1"`, "month", 4, "")
+	gpu := line("/dedibox/gpu-h100", "GPU-H100", "Dedibox", `"datacenter":"dc2"`, "month", 500, `"gpu":{},`+cpu)
+	fetch := func(rows ...string) (*model.FetchResult, error) {
+		pages := pageFixture{base + "&page=1": fmt.Sprintf(`{"total_count":%d,"products":[%s]}`, len(rows), strings.Join(rows, ","))}
+		return (&ScalewayConnector{Client: pages}).Fetch(context.Background(), src)
+	}
+	res, err := fetch(dedibox("dc2", "setup", 60), dedibox("dc3", "month", 65), dedibox("dc2", "month", 55),
+		mac("month", 115), mac("hour", 1), extra, gpu)
+	if err != nil || len(res.Offers) != 3 {
+		t.Fatalf("expected 3 servers: %v %v", res, err)
+	}
+	d2, d3, m := res.Offers[0], res.Offers[1], res.Offers[2]
+	for _, o := range res.Offers {
+		if o.SubCategory != "dedicated" || o.PriceBasis != "month" || o.Currency != "EUR" || o.StockStatus != model.StockUnknown || o.Specs["cpu_cores"] != 8 {
+			t.Fatalf("unexpected dedicated server: %+v", o)
+		}
+	}
+	if d2.Datacenter != "dc2" || d2.PriceAmount != 55 || d2.SetupFee != 60 || d2.Specs["hourly_eur"] != nil ||
+		d3.Datacenter != "dc3" || d3.PriceAmount != 65 || d3.Specs["setup_fee_unknown"] != true || d2.Specs["plan_id"] != d3.Specs["plan_id"] ||
+		m.Datacenter != "fr-par-1" || m.PriceAmount != 115 || m.Specs["hourly_eur"] != 1.0 {
+		t.Fatalf("incorrect billing: %+v", res.Offers)
+	}
+	for _, partial := range []string{dedibox("dc2", "setup", 60), mac("hour", 1), mac("month", 115)} {
+		if res, err := fetch(dedibox("dc3", "month", 65), partial); err == nil || len(res.Offers) != 0 {
+			t.Fatal("published a partial server catalog")
+		}
+	}
+}

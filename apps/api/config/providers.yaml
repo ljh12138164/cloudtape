@@ -61,13 +61,13 @@ sources:
     category: vps
     connector: ovh_eco
     website_url: https://eco.ovhcloud.com/
-    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=200
+    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=800&availability=all
     relay: none
     interval_minutes: 20
     stagger_seconds: 55
     ephemeral: false
     enabled: true
-    notes: "FR subsidiary Eco dedicated catalog (orderable + per-datacenter availability). Excl. VAT, prices scaled by 1e8."
+    notes: "FR subsidiary Eco dedicated catalog (all configurations, stock by datacenter). Excl. VAT, prices scaled by 1e8."
 
   - slug: bandwagonhost
     name: BandwagonHost
@@ -106,7 +106,7 @@ sources:
     stagger_seconds: 250
     ephemeral: false
     enabled: true
-    notes: "Instance and Elastic Metal EUR catalog rates by zone. Availability unknown."
+    notes: "Instance, Elastic Metal, Dedibox and Mac mini EUR catalog rates by location. Availability unknown."
 
   # --- Category 2: AI GPU & Inference API ---
   - slug: openrouter

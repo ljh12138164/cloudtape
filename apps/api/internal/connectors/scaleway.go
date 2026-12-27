@@ -17,7 +17,7 @@ type ScalewayConnector struct{ Client vpsClient }
 type scalewayProduct struct {
 	SKU, Product, Status string
 	Category             string `json:"product_category"`
-	Locality             struct{ Zone string }
+	Locality             struct{ Zone, Datacenter string }
 	Unit                 struct {
 		Unit string
 		Size int
@@ -53,33 +53,40 @@ type scalewayProduct struct {
 
 type scalewayPlan struct {
 	offer              model.RawOffer
+	monthlyOnly        bool
 	hour, month, setup float64
 }
 
-// Elastic Metal has separate hourly, monthly and setup SKUs for a single machine.
+// A single server can have separate hourly, monthly and setup SKUs.
 func (p *scalewayProduct) addTo(plans map[string]*scalewayPlan) error {
 	hw := p.Properties.Hardware
-	if p.Status != "general_availability" || hw.GPU != nil {
+	// Mac minis include an integrated GPU. Ignore bandwidth and network add-ons.
+	mac := p.Category == "Apple Silicon" && strings.HasPrefix(p.SKU, "/apple-silicon/") && strings.HasPrefix(p.Product, "Mac Mini ")
+	if p.Status != "general_availability" || (hw.GPU != nil && !mac) {
 		return nil
 	}
+	dedibox := p.Category == "Dedibox" && strings.HasPrefix(p.SKU, "/dedibox/")
 	metal := p.Category == "Elastic Metal" && strings.HasPrefix(p.SKU, "/baremetal/em-")
 	vm := p.Category == "Instance" && strings.HasPrefix(p.SKU, "/instance/server/") && p.Unit.Unit == "hour"
-	if !vm && !metal {
+	if !vm && !metal && !dedibox && !mac {
 		return nil
 	}
 	r := p.Price.Retail
 	price := float64(r.Units) + float64(r.Nanos)/1e9
-	zone := p.Locality.Zone
+	zone, name := p.Locality.Zone, p.Product
+	if dedibox {
+		zone, name = p.Locality.Datacenter, "Dedibox "+p.Product
+	}
 	cores := hw.CPU.Physical.Sockets * hw.CPU.Physical.CoresPerSocket
 	if r.Currency != "EUR" || price <= 0 || p.Unit.Size != 1 || zone == "" || p.Product == "" ||
-		hw.RAM.Size <= 0 || (vm && hw.CPU.Virtual.Count <= 0) || (metal && cores <= 0) {
+		hw.RAM.Size <= 0 || (vm && hw.CPU.Virtual.Count <= 0) || (!vm && cores <= 0) {
 		return fmt.Errorf("incomplete Scaleway product %s", p.SKU)
 	}
-	key := p.Product + ":" + zone
+	key := name + ":" + zone
 	plan := plans[key]
 	if plan == nil {
 		specs := map[string]any{
-			"plan_id": p.Product, "ram_gb": float64(hw.RAM.Size) / (1 << 30),
+			"plan_id": name, "ram_gb": float64(hw.RAM.Size) / (1 << 30),
 			"cpu": hw.CPU.Type, "disk_summary": hw.Storage.Description,
 			"bandwidth_mbps": hw.Network.Public / 1e6,
 			"has_nvme":       strings.Contains(strings.ToLower(hw.Storage.Description), "nvme"),
@@ -89,16 +96,16 @@ func (p *scalewayProduct) addTo(plans map[string]*scalewayPlan) error {
 		}
 		kind := "instance"
 		tags := []string{"vps", "catalog"}
-		if metal {
+		if !vm {
 			kind = "dedicated"
 			tags = []string{"dedicated", "bare-metal", "catalog"}
 			specs["cpu_cores"] = cores
 		} else {
 			specs["vcpu"] = hw.CPU.Virtual.Count
 		}
-		plan = &scalewayPlan{offer: model.RawOffer{
+		plan = &scalewayPlan{monthlyOnly: dedibox, offer: model.RawOffer{
 			Category: model.CategoryVPS, SubCategory: kind, OfferKey: key,
-			Slug: slugify(key), Title: "Scaleway " + p.Product, Region: "eu", Datacenter: zone,
+			Slug: slugify(key), Title: "Scaleway " + name, Region: "eu", Datacenter: zone,
 			Currency: "EUR", UnitMetricLabel: "$/GB RAM", StockStatus: model.StockUnknown,
 			Specs: specs, Tags: tags,
 		}}
@@ -161,12 +168,14 @@ func (c *ScalewayConnector) Fetch(ctx context.Context, src config.SourceConfig) 
 	for _, key := range slices.Sorted(maps.Keys(plans)) {
 		plan := plans[key]
 		o := plan.offer
-		if plan.hour <= 0 || (o.SubCategory == "dedicated" && plan.month <= 0) {
+		if (!plan.monthlyOnly && plan.hour <= 0) || (o.SubCategory == "dedicated" && plan.month <= 0) {
 			return res, fmt.Errorf("incomplete Scaleway billing for %s", key)
 		}
 		o.ProviderSlug, o.SourceURL = src.Slug, src.WebsiteURL
-		o.PriceBasis, o.BillingCycle, o.PriceAmount = "hour", "hourly", plan.hour
-		o.Specs["hourly_eur"] = plan.hour
+		if plan.hour > 0 {
+			o.PriceBasis, o.BillingCycle, o.PriceAmount = "hour", "hourly", plan.hour
+			o.Specs["hourly_eur"] = plan.hour
+		}
 		if plan.month > 0 {
 			o.PriceBasis, o.BillingCycle, o.PriceAmount = "month", "monthly", plan.month
 			o.SetupFee = plan.setup
