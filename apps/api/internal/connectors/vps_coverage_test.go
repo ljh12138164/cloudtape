@@ -2,6 +2,7 @@ package connectors
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"cloudtape/internal/config"
@@ -64,7 +65,7 @@ func TestVultrLocationsAndBareMetal(t *testing.T) {
 }
 
 func TestOVHPagedConfigDeduplication(t *testing.T) {
-	const start = "https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=1"
+	const start = "https://api.eu.ovhcloud.com/1.0/order/catalog/formatted/eco?ovhSubsidiary=FR&count=1&availability=all"
 	const first = `{"total":2,"count":1,"servers":[{"name":"SYS","planCode":"base","ram":{"planCode":"r"},"storage":{"planCode":"s","name":"2 x 1,92 To SSD NVMe"},"vrackAddon":{"planCode":"fast"},"price":{"monthly":4999000000},"availabilityByDatacenter":{"fra":"available"}}]}`
 	const second = `{"total":2,"count":1,"servers":[{"name":"SYS","planCode":"base","ram":{"planCode":"r"},"storage":{"planCode":"s","name":"2 x 1,92 To SSD NVMe"},"vrackAddon":{"planCode":"slow"},"price":{"monthly":3999000000},"availabilityByDatacenter":{"fra":"available","sgp":"unavailable"}}]}`
 	pages := pageFixture{start: first, start + "&offset=1": second}
@@ -76,6 +77,13 @@ func TestOVHPagedConfigDeduplication(t *testing.T) {
 	}
 	if a := res.Offers[0]; a.OfferKey != "fr:base:r:s:fra" || a.PriceAmount != 39.99 || a.Specs["disk_gb"] != 3840 || a.Specs["legacy_slug"] != "sys-fra-r" || a.Slug != "fra-base-r-s" || a.Currency != "EUR" || a.StockStatus != model.StockInStock {
 		t.Fatalf("wrong offer: %+v", a)
+	}
+	// Asking for all configurations adds cheaper sold-out options on later pages.
+	pages[start+"&offset=1"] = strings.Replace(second, `"fra":"available"`, `"fra":"unavailable"`, 1)
+	res, err = c.Fetch(context.Background(), src)
+	if err != nil || len(res.Offers) != 2 || res.Offers[0].StockStatus != model.StockInStock ||
+		res.Offers[0].PriceAmount != 49.99 || res.Offers[1].StockStatus != model.StockOutOfStock {
+		t.Fatalf("sold-out variant changed an orderable rate: %+v %v", res, err)
 	}
 	pages[start+"&offset=1"] = first
 	if res, err = c.Fetch(context.Background(), src); err == nil || len(res.Offers) > 0 {

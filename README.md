@@ -6,7 +6,9 @@ Live, verifiable cloud infrastructure price & restock radar covering 4 markets i
 3. **Global eSIM** (eSIM Access 3,200+ plans, Airalo popular destinations)
 4. **Domains & Cloud Infra** (Porkbun ICANN TLDs, Linode DB/Storage, Cloudflare R2 & D1)
 
-Lightsail and Scaleway publish catalog rates without live inventory. Select all stock states to see them. Hourly rates stay in their original currency and do not set a monthly price. Elastic Metal monthly rates and setup fees are listed separately.
+OVHcloud Eco includes sold-out configurations for restock tracking. Availability is checked per datacenter.
+
+Lightsail and Scaleway publish catalog rates without live inventory. Select all stock states to see them. Hourly rates stay in their original currency and do not set a monthly price. Scaleway dedicated servers include Elastic Metal, Dedibox and Mac mini. Monthly prices and setup fees are listed separately. Missing fees remain unknown.
 
 ## Monorepo Layout (Turborepo + pnpm)
 ```text
