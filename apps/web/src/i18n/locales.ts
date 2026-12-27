@@ -23,14 +23,6 @@ export const LOCALE_CONFIGS: Record<SupportedLocale, LocaleConfig> = {
   de: { code: "de", pathPrefix: "/de", htmlLang: "de", hreflang: "de", ogLocale: "de_DE", nativeLabel: "Deutsch", shortLabel: "DE" },
 };
 
-export function resolveLocaleParam(param: string | undefined): SupportedLocale {
-  if (!param) return DEFAULT_LOCALE;
-  const clean = param.replace(/^\/|\/$/g, "").toLowerCase();
-  return (SUPPORTED_LOCALES as readonly string[]).includes(clean)
-    ? (clean as SupportedLocale)
-    : DEFAULT_LOCALE;
-}
-
 export function localeStaticPaths() {
   return SUPPORTED_LOCALES.map((code) => ({
     params: { locale: code === DEFAULT_LOCALE ? undefined : code },
@@ -68,7 +60,6 @@ export function buildHreflangs(siteOrigin: string, strippedPath: string) {
 }
 
 export const CANONICAL_REGIONS = ["us-west", "us-east", "eu", "jp", "sg", "hk", "au"] as const;
-export type CanonicalRegion = (typeof CANONICAL_REGIONS)[number];
 
 export const ALL_PROVIDER_SLUGS = [
   "hetzner_auction",

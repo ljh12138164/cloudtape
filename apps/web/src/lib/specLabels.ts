@@ -354,7 +354,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
   },
 };
 
-export function getSpecLabelMap(locale: SupportedLocale): Record<string, string> {
+function getSpecLabelMap(locale: SupportedLocale): Record<string, string> {
   if (locale === "zh") return ZH_SPEC_LABELS;
   const ov = LOCALE_SPEC_OVERRIDES[locale];
   return ov ? { ...EN_SPEC_LABELS, ...ov } : EN_SPEC_LABELS;

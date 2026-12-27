@@ -8,7 +8,7 @@ import {
   type OutboundJumpTarget,
 } from "@/lib/outboundDisclaimer";
 
-export interface OutboundDisclaimerLabels {
+interface OutboundDisclaimerLabels {
   title: string;
   subtitle: string;
   bullet1: string;

@@ -255,29 +255,3 @@ export function getProviderPolicyRows(
     value: getProviderPolicyValue(slug, key, locale),
   }));
 }
-
-export function getAllPoliciesForLocale(locale: SupportedLocale): Record<string, ProviderPolicyItem[]> {
-  const catOf: Record<string, string> = {
-    vultr: "vps",
-    linode: "vps",
-    bandwagonhost: "vps",
-    hetzner_auction: "vps",
-    hetzner_dedicated: "vps",
-    ovh_eco: "vps",
-    openrouter: "ai",
-    deepinfra: "ai",
-    runpod: "ai",
-    shadeform: "ai",
-    esimaccess: "esim",
-    airalo: "esim",
-    porkbun: "cloud",
-    cloudflare_registrar: "cloud",
-    linode_infra: "cloud",
-    cloudflare_infra: "cloud",
-  };
-  const out: Record<string, ProviderPolicyItem[]> = {};
-  for (const [slug, cat] of Object.entries(catOf)) {
-    out[slug] = getProviderPolicyRows(slug, cat, locale);
-  }
-  return out;
-}

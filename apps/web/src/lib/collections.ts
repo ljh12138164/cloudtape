@@ -1,7 +1,7 @@
 import type { SupportedLocale } from "@/i18n/locales";
 import type { OfferDTO } from "./api";
 
-export interface CollectionCopy {
+interface CollectionCopy {
   title: string;
   subtitle: string;
   badge: string;
@@ -218,8 +218,6 @@ export const CURATED_COLLECTIONS: readonly CollectionDef[] = [
     },
   },
 ];
-
-export const ALL_COLLECTION_SLUGS = CURATED_COLLECTIONS.map((c) => c.slug);
 
 export function getCollectionBySlug(slug: string): CollectionDef | undefined {
   return CURATED_COLLECTIONS.find((c) => c.slug === slug);

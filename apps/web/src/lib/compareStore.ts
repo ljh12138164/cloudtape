@@ -8,7 +8,7 @@ export interface CompareEntry {
   priceLabel: string;
 }
 
-export const COMPARE_STORAGE_KEY = "cloudtape-compare";
+const COMPARE_STORAGE_KEY = "cloudtape-compare";
 export const COMPARE_EVENT = "cloudtape-compare-change";
 export const MAX_COMPARE_ITEMS = 4;
 
