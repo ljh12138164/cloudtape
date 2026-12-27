@@ -21,6 +21,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   bandwagonhost: { abbr: "BW", bg: "#e11d48", fg: "#ffffff", shortName: "Bandwagon" },
   hetzner_auction: { abbr: "HZ", bg: "#d50c2d", fg: "#ffffff", shortName: "Hetzner SB" },
   hetzner_dedicated: { abbr: "HZ", bg: "#b91c1c", fg: "#ffffff", shortName: "Hetzner" },
+  ovh_vps: { abbr: "OV", bg: "#000e9c", fg: "#ffffff", shortName: "OVH VPS" },
   ovh_eco: { abbr: "OV", bg: "#123f6d", fg: "#ffffff", shortName: "OVH Eco" },
   openrouter: { abbr: "OR", bg: "#4f46e5", fg: "#ffffff", shortName: "OpenRouter" },
   deepinfra: { abbr: "DI", bg: "#0284c7", fg: "#ffffff", shortName: "DeepInfra" },

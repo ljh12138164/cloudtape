@@ -56,6 +56,19 @@ sources:
     enabled: true
     notes: "Public cloud and bare metal plans cross-checked against every listed regional availability endpoint."
 
+  - slug: ovh_vps
+    name: OVHcloud VPS
+    category: vps
+    connector: ovh_vps
+    website_url: https://www.ovhcloud.com/fr/vps/
+    source_url: https://api.eu.ovhcloud.com/1.0/order/catalog/public/vps?ovhSubsidiary=FR
+    relay: none
+    interval_minutes: 20
+    stagger_seconds: 270
+    ephemeral: false
+    enabled: true
+    notes: "FR Linux VPS, monthly EUR excluding VAT with no commitment. Availability by datacenter and storage."
+
   - slug: ovh_eco
     name: OVHcloud Eco
     category: vps

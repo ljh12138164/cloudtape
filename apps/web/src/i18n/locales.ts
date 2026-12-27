@@ -68,6 +68,7 @@ export const ALL_PROVIDER_SLUGS = [
   "vultr",
   "lightsail",
   "scaleway",
+  "ovh_vps",
   "ovh_eco",
   "bandwagonhost",
   "openrouter",
