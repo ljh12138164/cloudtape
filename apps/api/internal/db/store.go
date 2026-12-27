@@ -1199,6 +1199,7 @@ const skuExprSQL = `CASE o.provider_slug
 		WHEN 'linode' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
 		WHEN 'lightsail' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
 		WHEN 'scaleway' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_id',''), o.title)
+		WHEN 'ovh_vps' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title)
 		WHEN 'ovh_eco' THEN o.provider_slug || ':' || COALESCE(NULLIF(o.specs->>'plan_code',''), o.title) || ':' || COALESCE(o.specs->>'ram_raw','') || ':' || COALESCE(o.specs->>'disk_summary','')
 		ELSE o.provider_slug || ':' || o.offer_key
 	END`
