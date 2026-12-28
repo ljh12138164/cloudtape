@@ -787,7 +787,7 @@ html[data-theme="dark"] .chip-btn.active { background: #27272a; color: #fafafa; 
 .stock-in .stock-dot { background: var(--stock-in-dot); }
 .stock-low { color: var(--stock-warn); }
 .stock-low .stock-dot { background: var(--stock-warn); }
-.stock-out { color: var(--stock-out); }
+.stock-out { color: var(--ink-muted); }
 .stock-out .stock-dot { background: var(--stock-out); }
 
 .price-main { font-family: var(--font-mono); font-size: 13.5px; font-weight: 700; color: var(--ink); white-space: nowrap; }
