@@ -26,6 +26,9 @@ export function CopySnippet({ title, code, copyLabel, copiedLabel }: CopySnippet
     try {
       await navigator.clipboard.writeText(resolvedCode);
       setCopied(true);
+      try {
+        (window as unknown as { umami?: { track?: (e: string, d?: Record<string, string>) => void } }).umami?.track?.("copy_mcp", { title });
+      } catch {}
       window.setTimeout(() => setCopied(false), 1600);
     } catch {}
   };

@@ -451,7 +451,13 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
               {fullUrl}
             </div>
             <div style={{ display: "flex", gap: "8px" }}>
-              <button type="button" className="btn-ghost btn-compact" onClick={handleCopy}>
+              <button
+                type="button"
+                className="btn-ghost btn-compact"
+                onClick={handleCopy}
+                data-umami-event="copy_feed"
+                data-umami-event-format={format}
+              >
                 {copied ? <Check size={12.5} aria-hidden="true" /> : <Copy size={12.5} aria-hidden="true" />}
                 <span>{copied ? t.filters.copied : format === "rss" ? t.filters.copyRss : t.filters.copyAtom}</span>
               </button>

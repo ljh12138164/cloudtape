@@ -25,6 +25,20 @@ interface OutboundDisclaimerHostProps {
   labels: OutboundDisclaimerLabels;
 }
 
+function trackUmami(event: string, data?: Record<string, string | undefined>) {
+  try {
+    const u = (window as unknown as { umami?: { track?: (e: string, d?: Record<string, string>) => void } }).umami;
+    if (!u?.track) return;
+    const clean: Record<string, string> = {};
+    if (data) {
+      for (const [k, v] of Object.entries(data)) {
+        if (v) clean[k] = v;
+      }
+    }
+    u.track(event, Object.keys(clean).length ? clean : undefined);
+  } catch {}
+}
+
 export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [target, setTarget] = useState<OutboundJumpTarget | null>(null);
@@ -42,7 +56,15 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
       if (!el) return;
       const href = el.getAttribute("href") || "";
       if (!href) return;
-      if (isOutboundDisclaimerSkipped()) return;
+      if (isOutboundDisclaimerSkipped()) {
+        const parsedDirect = parseOutboundUrl(href);
+        trackUmami("outbound_buy", {
+          provider: el.getAttribute("data-outbound-provider") || parsedDirect.host || undefined,
+          host: parsedDirect.host || undefined,
+          price: el.getAttribute("data-outbound-price") || undefined,
+        });
+        return;
+      }
       e.preventDefault();
       setTarget({
         url: href,
@@ -76,6 +98,11 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
 
   const handleClose = () => setTarget(null);
   const handleConfirm = () => {
+    trackUmami("outbound_buy", {
+      provider: target?.provider || parsed.host || undefined,
+      host: parsed.host || undefined,
+      price: target?.price || undefined,
+    });
     if (skipToday) skipOutboundDisclaimerToday();
     setTarget(null);
   };
