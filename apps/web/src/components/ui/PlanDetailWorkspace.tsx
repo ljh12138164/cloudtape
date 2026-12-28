@@ -13,7 +13,7 @@ import {
   type CompareEntry,
 } from "@/lib/compareStore";
 import { getProviderPolicyRows } from "@/lib/providerPolicies";
-import { formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, formatUpdatedAt, toApproxCNY } from "@/lib/specLabels";
+import { buildOfferDescription, formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, formatUpdatedAt, toApproxCNY } from "@/lib/specLabels";
 import { WATCHLIST_EVENT, readWatchlistIds, toggleWatchlistId } from "@/lib/watchlistStore";
 import { OfferVariantsList, PriceHistoryChart, SetupTcoStrip, type OfferHistoryItem } from "./PriceHistoryChart";
 import { ProviderMark } from "./ProviderMark";
@@ -281,6 +281,16 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
         </section>
 
         <section className="panel-box" style={{ marginTop: 0, padding: "20px" }}>
+          {(() => {
+            const desc = buildOfferDescription(offer, locale);
+            if (!desc) return null;
+            return (
+              <div className="offer-summary-box">
+                <div className="filter-label" style={{ marginBottom: "6px" }}>{t.drawer.summaryTitle}</div>
+                <p className="offer-summary-text">{desc}</p>
+              </div>
+            );
+          })()}
           <div className="filter-label" style={{ marginBottom: "10px" }}>{t.drawer.specsTitle}</div>
           <div className="kv-list">
             {Object.entries(offer.specs || {})

@@ -1,4 +1,5 @@
 import type { SupportedLocale } from "@/i18n/locales";
+import type { OfferDTO } from "@/lib/api";
 
 const ZH_SPEC_LABELS: Record<string, string> = {
   vcpu: "CPU 核数",
@@ -13,6 +14,7 @@ const ZH_SPEC_LABELS: Record<string, string> = {
   disk_summary: "硬盘配置",
   has_nvme: "NVMe 固态盘",
   specials: "硬件特性",
+  features: "套餐特性",
   bandwidth_gb: "月流量 (GB)",
   bandwidth_mbps: "端口带宽 (Mbps)",
   port_speed_mbps: "端口速率 (Mbps)",
@@ -112,6 +114,7 @@ const EN_SPEC_LABELS: Record<string, string> = {
   disk_summary: "Storage",
   has_nvme: "NVMe SSD",
   specials: "Hardware Features",
+  features: "Plan Features",
   bandwidth_gb: "Bandwidth (GB)",
   bandwidth_mbps: "Port (Mbps)",
   port_speed_mbps: "Port Speed (Mbps)",
@@ -244,6 +247,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
     tco_3yr: "3年総額 ($)",
     free_tier: "無料枠",
     egress_fee: "転送料",
+    features: "プラン機能",
   },
   ko: {
     vcpu: "vCPU",
@@ -258,6 +262,7 @@ const LOCALE_SPEC_OVERRIDES: Partial<Record<SupportedLocale, Record<string, stri
     bandwidth_mbps: "대역폭 (Mbps)",
     port_speed_mbps: "포트 속도 (Mbps)",
     has_ipv4: "IPv4 포함",
+    features: "플랜 기능",
     ipv6_only: "IPv6 전용",
     route: "네트워크 회선",
     sku_dcs: "재고 리전",
@@ -498,4 +503,115 @@ export function latestIso(timestamps: Array<string | undefined | null>): string 
     }
   }
   return bestIso;
+}
+
+const DESC_COPY: Record<
+  SupportedLocale,
+  {
+    sep: string;
+    vcpu: string;
+    cores: string;
+    ram: string;
+    ecc: string;
+    nvme: string;
+    ipv6Only: string;
+    ipv4: string;
+    setup: string;
+    highlights: string;
+  }
+> = {
+  zh: { sep: " · ", vcpu: "核 vCPU", cores: "核物理 CPU", ram: "GB 内存", ecc: "ECC", nvme: "NVMe", ipv6Only: "仅 IPv6（无公网 IPv4）", ipv4: "含公网 IPv4", setup: "含一次性安装费", highlights: "特性：" },
+  en: { sep: " · ", vcpu: " vCPU", cores: " Cores", ram: " GB RAM", ecc: "ECC", nvme: "NVMe", ipv6Only: "IPv6-only (no IPv4)", ipv4: "Public IPv4 included", setup: "One-time setup fee applies", highlights: "Features: " },
+  ja: { sep: " · ", vcpu: " vCPU", cores: " コア", ram: " GB RAM", ecc: "ECC", nvme: "NVMe", ipv6Only: "IPv6専用（IPv4なし）", ipv4: "IPv4込み", setup: "初期費用あり", highlights: "機能: " },
+  ko: { sep: " · ", vcpu: " vCPU", cores: " 코어", ram: " GB RAM", ecc: "ECC", nvme: "NVMe", ipv6Only: "IPv6 전용(IPv4 없음)", ipv4: "공인 IPv4 포함", setup: "초기 설치비 별도", highlights: "특징: " },
+  es: { sep: " · ", vcpu: " vCPU", cores: " núcleos", ram: " GB RAM", ecc: "ECC", nvme: "NVMe", ipv6Only: "Solo IPv6 (sin IPv4)", ipv4: "IPv4 público incluido", setup: "Aplica tarifa de instalación", highlights: "Características: " },
+  de: { sep: " · ", vcpu: " vCPU", cores: " Kerne", ram: " GB RAM", ecc: "ECC", nvme: "NVMe", ipv6Only: "Nur IPv6 (kein IPv4)", ipv4: "Öffentliche IPv4 inkl.", setup: "Einrichtungsgebühr fällt an", highlights: "Merkmale: " },
+};
+
+export function buildOfferRowSubtitle(offer: OfferDTO, locale: SupportedLocale): string {
+  const s = (offer.specs || {}) as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof s.cpu === "string" && s.cpu.trim()) {
+    const cpu = s.cpu.trim();
+    if (!offer.title.toLowerCase().includes(cpu.toLowerCase().slice(0, 12))) {
+      parts.push(cpu.slice(0, 32));
+    }
+  }
+  if (typeof s.datacenter_name === "string" && s.datacenter_name.trim()) {
+    parts.push(s.datacenter_name.trim().slice(0, 28));
+  }
+  if (Array.isArray(s.specials) && s.specials.length > 0) {
+    parts.push(s.specials.slice(0, 3).map(String).join(" / "));
+  } else if (Array.isArray(s.features) && s.features.length > 0) {
+    parts.push(s.features.slice(0, 2).map(String).join(" · "));
+  }
+  if (typeof s.traffic === "string" && s.traffic.trim()) {
+    parts.push(s.traffic.trim().slice(0, 24));
+  }
+  return parts.join(" · ");
+}
+
+export function buildOfferDescription(offer: OfferDTO, locale: SupportedLocale): string {
+  const s = (offer.specs || {}) as Record<string, unknown>;
+  const c = DESC_COPY[locale] || DESC_COPY.en;
+  const parts: string[] = [];
+
+  if (typeof s.cpu === "string" && s.cpu.trim()) {
+    parts.push(s.cpu.trim());
+  } else if (typeof s.cpu_cores === "number" && s.cpu_cores > 0) {
+    parts.push(`${s.cpu_cores}${c.cores}`);
+  } else if (typeof s.vcpu === "number" && s.vcpu > 0) {
+    parts.push(`${s.vcpu}${c.vcpu}`);
+  }
+
+  if (typeof s.ram_gb === "number" && s.ram_gb > 0) {
+    const ramStr = s.ram_gb >= 1 ? String(Math.round(s.ram_gb)) : s.ram_gb.toFixed(1);
+    parts.push(`${ramStr}${c.ram}${s.ecc ? ` (${c.ecc})` : ""}`);
+  }
+
+  if (typeof s.disk_summary === "string" && s.disk_summary.trim()) {
+    parts.push(s.disk_summary.trim());
+  } else if (typeof s.disk_gb === "number" && s.disk_gb > 0) {
+    parts.push(`${Math.round(s.disk_gb)} GB${s.has_nvme ? ` ${c.nvme}` : ""}`);
+  }
+
+  if (typeof s.route === "string" && s.route.trim() && s.route !== "Standard KVM") {
+    parts.push(s.route.trim());
+  }
+  const bw = formatBandwidth(
+    typeof s.bandwidth_gb === "number" ? s.bandwidth_gb : undefined,
+    typeof s.bandwidth_mbps === "number"
+      ? s.bandwidth_mbps
+      : typeof s.port_speed_mbps === "number"
+      ? s.port_speed_mbps
+      : undefined,
+    locale,
+  );
+  if (bw) parts.push(bw);
+  else if (typeof s.traffic === "string" && s.traffic.trim()) parts.push(s.traffic.trim());
+
+  if (s.ipv6_only) parts.push(c.ipv6Only);
+  else if (s.has_ipv4 === true) parts.push(c.ipv4);
+
+  if (offer.setup_fee > 0) parts.push(c.setup);
+
+  if (typeof s.free_tier === "string" && s.free_tier.trim()) parts.push(s.free_tier.trim());
+  if (typeof s.operators === "string" && s.operators.trim()) parts.push(s.operators.trim());
+  if (typeof s.context_length === "number" && s.context_length > 0) {
+    parts.push(`${Math.round(s.context_length / 1000)}K context`);
+  }
+
+  const extras: string[] = [];
+  if (Array.isArray(s.specials) && s.specials.length > 0) {
+    extras.push(...s.specials.slice(0, 6).map(String));
+  }
+  if (Array.isArray(s.features) && s.features.length > 0) {
+    extras.push(...s.features.slice(0, 5).map(String));
+  }
+
+  const head = parts.join(c.sep);
+  if (extras.length > 0) {
+    return head ? `${head}\n${c.highlights}${extras.join(" · ")}` : `${c.highlights}${extras.join(" · ")}`;
+  }
+  return head;
 }

@@ -1538,3 +1538,31 @@ html[data-theme="dark"] .ct-dialog::backdrop {
     padding: 14px;
   }
 }
+
+/* Structured Offer / VPS Summary Description */
+.plan-desc-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
+  margin-top: 2px;
+}
+
+.offer-summary-box {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border-hair);
+  background: var(--surface-subtle, var(--bg-subtle, transparent));
+}
+
+.offer-summary-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  white-space: pre-line;
+}
