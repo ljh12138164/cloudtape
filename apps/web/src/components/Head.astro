@@ -27,7 +27,6 @@ const ORG_DESC: Record<SupportedLocale, string> = {
   de: "Schreibgeschützter Preis- und Lagerindex für VPS, Server-Auktionen, LLM-APIs, Cloud-GPUs, Reise-eSIMs und Domain-Verlängerungen in Originalwährung.",
 };
 const orgId = `${siteOrigin}/#organization`;
-const authorId = "https://ljhboard.cn/about#person";
 const validDateModified = dateModified && !Number.isNaN(Date.parse(dateModified)) ? dateModified : undefined;
 
 const mergedJsonLd = (() => {
@@ -41,7 +40,6 @@ const mergedJsonLd = (() => {
       return {
         ...node,
         publisher: { "@id": orgId },
-        ...(t !== "WebApplication" ? { author: { "@id": authorId } } : {}),
         ...(validDateModified ? { dateModified: validDateModified } : {}),
       };
     }
@@ -58,21 +56,10 @@ const mergedJsonLd = (() => {
       logo: `${siteOrigin}/favicon.svg`,
       description: ORG_DESC[locale],
       sameAs: [
-        "https://ljhboard.cn",
         "https://price.ljhboard.cn",
         "https://software.ljhboard.cn",
         "https://github.com/ljh12138164/cloudtape",
       ],
-    },
-    {
-      "@context": "https://schema.org",
-      "@type": "Person",
-      "@id": authorId,
-      name: "LJH",
-      url: "https://ljhboard.cn/about",
-      jobTitle: "Independent Software Engineer",
-      description: "Independent developer maintaining CloudTape, PriceTape, and SoftRack.",
-      sameAs: ["https://ljhboard.cn/about", "https://github.com/ljh12138164"],
     },
     ...enriched,
   ];
