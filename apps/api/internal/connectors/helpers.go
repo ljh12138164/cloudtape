@@ -116,7 +116,7 @@ func normalizeRegion(raw string) string {
 	switch {
 	case strings.Contains(s, "lax") || strings.Contains(s, "los angeles") || strings.Contains(s, "sjc") ||
 		strings.Contains(s, "san jose") || strings.Contains(s, "sea") || strings.Contains(s, "fremont") ||
-		strings.Contains(s, "us-west") || strings.Contains(s, "usca") || strings.Contains(s, "silicon") ||
+		strings.Contains(s, "us-west") || strings.Contains(s, "us-southwest") || strings.Contains(s, "usca") || strings.Contains(s, "silicon") ||
 		strings.Contains(s, "california") || strings.Contains(s, "oregon") || strings.Contains(s, "us-sea") ||
 		strings.Contains(s, "vancouver") || strings.Contains(s, "cabc"):
 		return "us-west"
@@ -138,16 +138,17 @@ func normalizeRegion(raw string) string {
 	case strings.Contains(s, "hong kong") || strings.Contains(s, "hkhk") || hasWordToken(s, "hk"):
 		return "hk"
 	case strings.Contains(s, "syd") || strings.Contains(s, "mel") || strings.Contains(s, "sydney") ||
-		strings.Contains(s, "ap-southeast") || strings.Contains(s, "australia") || hasWordToken(s, "au"):
+		strings.Contains(s, "ap-southeast") || strings.Contains(s, "australia") || strings.Contains(s, "oceania") || hasWordToken(s, "au"):
 		return "au"
 	case strings.Contains(s, "fra") || strings.Contains(s, "fsn") || strings.Contains(s, "nbg") ||
 		strings.Contains(s, "hel") || strings.Contains(s, "ams") || strings.Contains(s, "lon") ||
 		strings.Contains(s, "par") || strings.Contains(s, "gra") || strings.Contains(s, "rbx") ||
 		strings.Contains(s, "sbg") || strings.Contains(s, "waw") || strings.Contains(s, "eu-") ||
 		strings.Contains(s, "eunl") || strings.Contains(s, "germany") || strings.Contains(s, "finland") ||
-		strings.Contains(s, "france") || strings.Contains(s, "netherlands") || strings.Contains(s, "united kingdom") ||
+		strings.Contains(s, "france") || strings.Contains(s, "italy") || strings.Contains(s, "spain") ||
+		strings.Contains(s, "switzerland") || strings.Contains(s, "netherlands") || strings.Contains(s, "united kingdom") ||
 		strings.Contains(s, "london") || strings.Contains(s, "europe") ||
-		hasWordToken(s, "eu", "uk", "de", "fr", "gb"):
+		hasWordToken(s, "eu", "uk", "de", "fr", "gb", "fin"):
 		return "eu"
 	default:
 		return "global"

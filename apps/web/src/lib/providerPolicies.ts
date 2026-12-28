@@ -160,6 +160,13 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     zdr: ["默认不将 API 数据用于模型训练", "API inputs excluded from model training"],
     extras: ["OpenAI SDK 兼容 / 标注量化精度（FP8/BF16）", "OpenAI-compatible / Explicit quantization (FP8/BF16)"],
   },
+  huggingface_router: {
+    payments: ["信用卡 / HuggingFace Pro 额度与按量结算", "Card / HuggingFace billing (single token)"],
+    kyc: ["免 KYC，HuggingFace 账号即用", "No KYC; HuggingFace token sign-in"],
+    billing: ["统一路由直通各推理厂商原价，支持对比延迟与吞吐", "Pass-through provider rates with latency & throughput metrics"],
+    zdr: ["数据保留策略取决于所选底层推理厂商", "Retention depends on selected inference provider"],
+    extras: ["OpenAI SDK 兼容 / 跨厂商对比同一开源模型单价", "OpenAI-compatible / Cross-provider open-weight price benchmark"],
+  },
   runpod: {
     payments: ["信用卡 / Crypto（最低 $10 充值）", "Card / Crypto ($10 min top-up)"],
     kyc: ["免 KYC，即开即用", "No KYC; instant deploy"],
@@ -240,7 +247,7 @@ export function getProviderPolicyRows(
     category === "vps"
       ? ["payments", "kyc", "refund", "overage", "extras"]
       : category === "ai"
-      ? slug === "openrouter" || slug === "deepinfra"
+      ? slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router"
         ? ["payments", "billing", "zdr", "kyc", "extras"]
         : ["payments", "billing", "overage", "kyc", "extras"]
       : category === "esim"

@@ -17,12 +17,15 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"ovh_vps":           &OVHVPSConnector{Client: client},
 		"ovh_eco":           &OVHEcoConnector{Client: client},
 		"bandwagonhost":     &BandwagonHostConnector{Client: client},
+		"verda_vps":         &VerdaConnector{Client: client, Mode: "vps"},
 
 		// Category 2: AI GPU & Inference API
-		"openrouter": &OpenRouterConnector{Client: client},
-		"deepinfra":  &DeepInfraConnector{Client: client},
-		"shadeform":  &ShadeformConnector{Client: client},
-		"runpod":     &RunPodConnector{Client: client},
+		"openrouter":         &OpenRouterConnector{Client: client},
+		"deepinfra":          &DeepInfraConnector{Client: client},
+		"huggingface_router": &HuggingFaceRouterConnector{Client: client},
+		"shadeform":          &ShadeformConnector{Client: client},
+		"runpod":             &RunPodConnector{Client: client},
+		"verda_gpu":          &VerdaConnector{Client: client, Mode: "gpu"},
 
 		// Category 3: Global eSIM
 		"esimaccess": &ESIMAccessConnector{Client: client},

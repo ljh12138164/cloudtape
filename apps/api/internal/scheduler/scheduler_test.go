@@ -114,6 +114,8 @@ func TestCatalogDeadline(t *testing.T) {
 			want time.Duration
 		}{
 			{ovh, 90 * time.Second},
+			{config.SourceConfig{Connector: "airalo"}, 75 * time.Second},
+			{config.SourceConfig{Connector: "porkbun"}, 60 * time.Second},
 			{config.SourceConfig{Connector: "scaleway"}, 45 * time.Second},
 		} {
 			start := time.Now()
@@ -128,4 +130,31 @@ func TestCatalogDeadline(t *testing.T) {
 			t.Fatalf("shutdown ignored: %v", err)
 		}
 	})
+}
+
+func TestComputeFailureDelayBoundedBackoff(t *testing.T) {
+	porkbun := config.SourceConfig{Slug: "porkbun", IntervalMinutes: 720}
+	auction := config.SourceConfig{Slug: "hetzner_auction", IntervalMinutes: 5}
+
+	cases := []struct {
+		src      config.SourceConfig
+		failures int
+		httpCode int
+		want     time.Duration
+	}{
+		{porkbun, 1, 0, 5 * time.Minute},
+		{porkbun, 2, 0, 10 * time.Minute},
+		{porkbun, 3, 0, 20 * time.Minute},
+		{porkbun, 4, 0, 40 * time.Minute},
+		{porkbun, 5, 0, 60 * time.Minute},
+		{porkbun, 10, 0, 60 * time.Minute},
+		{porkbun, 1, 429, 720 * time.Minute},
+		{porkbun, 1, 403, 720 * time.Minute},
+		{auction, 3, 0, 5 * time.Minute},
+	}
+	for _, tc := range cases {
+		if got := computeFailureDelay(tc.src, tc.failures, tc.httpCode); got != tc.want {
+			t.Errorf("%s fails=%d http=%d: got %v, want %v", tc.src.Slug, tc.failures, tc.httpCode, got, tc.want)
+		}
+	}
 }

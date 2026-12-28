@@ -121,6 +121,19 @@ sources:
     enabled: true
     notes: "Instance, Elastic Metal, Dedibox and Mac mini EUR catalog rates by location. Availability unknown."
 
+  - slug: verda_vps
+    name: Verda Cloud CPU
+    category: vps
+    connector: verda_vps
+    website_url: https://verda.com/pricing
+    source_url: https://api.verda.com/v1/instance-types?currency=usd
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 285
+    ephemeral: false
+    enabled: true
+    notes: "Dedicated AMD EPYC / Intel CPU instances across EU & US locations (hourly USD). Availability unknown."
+
   # --- Category 2: AI GPU & Inference API ---
   - slug: openrouter
     name: OpenRouter API
@@ -173,6 +186,32 @@ sources:
     ephemeral: false
     enabled: true
     notes: "Public GraphQL GPU catalog with community/secure hourly pricing and stockStatus."
+
+  - slug: huggingface_router
+    name: HuggingFace Router API
+    category: ai
+    connector: huggingface_router
+    website_url: https://huggingface.co/docs/inference-providers/
+    source_url: https://router.huggingface.co/v1/models
+    relay: cf_worker
+    interval_minutes: 60
+    stagger_seconds: 300
+    ephemeral: false
+    enabled: true
+    notes: "Multi-provider live open-weight LLM token rates (USD per 1M tokens) via HuggingFace Inference Providers."
+
+  - slug: verda_gpu
+    name: Verda Cloud GPU
+    category: ai
+    connector: verda_gpu
+    website_url: https://verda.com/pricing
+    source_url: https://api.verda.com/v1/instance-types?currency=usd
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 315
+    ephemeral: false
+    enabled: true
+    notes: "On-demand datacenter GPU hourly USD rates (GB300 / B200 / H200 / H100 / A100 / L40S). Availability unknown."
 
   # --- Category 3: Global eSIM ---
   - slug: esimaccess
