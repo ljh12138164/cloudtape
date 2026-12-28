@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import GeoSummary from "@/components/GeoSummary.astro";
 import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { ALL_PROVIDER_SLUGS, localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
@@ -62,6 +63,13 @@ function statusMeta(status?: string, lastSuccess?: string, lastRun?: string): { 
 }
 const providerBase = localizePath("/providers", locale);
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const latestProviderSync = providers
+  .map((p) => p.last_success_at || p.last_run_at)
+  .filter((v): v is string => Boolean(v))
+  .sort()
+  .at(-1);
+const totalProviderOffers = providers.reduce((acc, p) => acc + (p.active_count || 0), 0);
+const totalProviderInStock = providers.reduce((acc, p) => acc + (p.in_stock_count || 0), 0);
 const jsonLd = [
   {
     "@context": "https://schema.org",
@@ -98,6 +106,7 @@ const jsonLd = [
   title={`${t.pages.providersTitle} — ${t.brand}`}
   description={t.pages.providersDesc}
   jsonLd={jsonLd}
+  dateModified={latestProviderSync}
 >
   <div class="page-header">
     <div>
@@ -145,6 +154,15 @@ const jsonLd = [
       );
     })}
   </div>
+
+  <GeoSummary
+    locale={locale}
+    subject={t.nav.providers}
+    itemCount={totalProviderOffers}
+    inStockCount={totalProviderInStock}
+    providerCount={providers.length}
+    updatedAt={latestProviderSync}
+  />
 
   <script is:inline define:vars={{ providerBase, cats: t.cats, notes: t.providerNotes, inStockLabel: t.kpi.inStock, trackedLabel: t.kpi.tracked, inspectLabel: t.table.inspect, sourcesUnit: t.table.sourcesUnit, syncCopy, brands: PROVIDER_BRANDS }}>
     (() => {

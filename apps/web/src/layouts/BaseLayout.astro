@@ -34,9 +34,10 @@ interface Props {
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
   noindex?: boolean;
   disableAutoLang?: boolean;
+  dateModified?: string;
 }
 
-const { locale, strippedPath, activeNav, title, description, jsonLd, noindex = false, disableAutoLang = false } = Astro.props;
+const { locale, strippedPath, activeNav, title, description, jsonLd, noindex = false, disableAutoLang = false, dateModified } = Astro.props;
 const t = DICT[locale];
 const mStr = MARKET_STRINGS[locale];
 const locCfg = LOCALE_CONFIGS[locale];
@@ -96,6 +97,7 @@ const [lblOverview, grpMarkets, grpProviders] = RAIL_LABELS[locale];
       description={description}
       jsonLd={jsonLd}
       noindex={noindex}
+      dateModified={dateModified}
     />
     <link rel="preload" as="font" type="font/woff2" href={interLatin400Url} crossorigin />
     <link rel="preload" as="font" type="font/woff2" href={interLatin600Url} crossorigin />
