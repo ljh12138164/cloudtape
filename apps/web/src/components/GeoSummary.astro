@@ -173,43 +173,47 @@ const validUpdated =
   updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : undefined;
 const updatedDate = validUpdated ? validUpdated.slice(0, 10) : undefined;
 ---
-<section class="geo-summary" aria-label={c.aria}>
-  <article class="geo-summary-card">
-    <h2>{c.q1(subject)}</h2>
-    <p>
-      {itemCount > 0 ? c.a1Counts(subject, itemCount, inStockCount, providerCount) : c.a1Base(subject)}
-      {summaryNote && <> {summaryNote}</>}
-      {sourceUrl && (
-        <>
-          {" "}
-          <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{c.officialLink}</a>.
-        </>
+<details class="geo-summary">
+  <summary class="geo-summary-toggle">
+    <span>{c.aria}</span>
+    <span class="geo-summary-toggle-meta">
+      {validUpdated && updatedDate && (
+        <span>
+          {c.updatedLbl}: <time datetime={validUpdated}>{updatedDate}</time>
+        </span>
       )}
-    </p>
-  </article>
-  <article class="geo-summary-card">
-    <h2>{c.q2}</h2>
-    <p>{c.a2}</p>
-  </article>
-  <article class="geo-summary-card">
-    <h2>{c.q3}</h2>
-    <p>{c.a3}</p>
-  </article>
-  <div class="geo-summary-meta">
-    <span>
-      {c.maintainerLbl}:{" "}
-      <a href="https://ljhboard.cn/about" rel="author">{c.maintainerName}</a>
+      <span class="geo-summary-chev" aria-hidden="true">▾</span>
     </span>
-    {validUpdated && updatedDate && (
+  </summary>
+  <div class="geo-summary-grid">
+    <article class="geo-summary-card">
+      <h2>{c.q1(subject)}</h2>
+      <p>
+        {itemCount > 0 ? c.a1Counts(subject, itemCount, inStockCount, providerCount) : c.a1Base(subject)}
+        {summaryNote && <> {summaryNote}</>}
+        {sourceUrl && (
+          <>
+            {" "}
+            <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{c.officialLink}</a>.
+          </>
+        )}
+      </p>
+    </article>
+    <article class="geo-summary-card">
+      <h2>{c.q2}</h2>
+      <p>{c.a2}</p>
+    </article>
+    <article class="geo-summary-card">
+      <h2>{c.q3}</h2>
+      <p>{c.a3}</p>
+    </article>
+    <div class="geo-summary-meta">
       <span>
-        {c.updatedLbl}: <time datetime={validUpdated}>{updatedDate}</time>
+        {c.networkLbl}:{" "}
+        <a href="https://price.ljhboard.cn/">PriceTape</a> ·{" "}
+        <a href="https://software.ljhboard.cn/">SoftRack</a> ·{" "}
+        <a href="https://github.com/ljh12138164/cloudtape" target="_blank" rel="noopener noreferrer">GitHub</a>
       </span>
-    )}
-    <span>
-      {c.networkLbl}:{" "}
-      <a href="https://price.ljhboard.cn/">PriceTape</a> ·{" "}
-      <a href="https://software.ljhboard.cn/">SoftRack</a> ·{" "}
-      <a href="https://github.com/ljh12138164/cloudtape" target="_blank" rel="noopener noreferrer">GitHub</a>
-    </span>
+    </div>
   </div>
-</section>
+</details>
