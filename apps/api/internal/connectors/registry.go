@@ -25,6 +25,7 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"huggingface_router": &HuggingFaceRouterConnector{Client: client},
 		"shadeform":          &ShadeformConnector{Client: client},
 		"runpod":             &RunPodConnector{Client: client},
+		"vast_ai":            &VastAIConnector{Client: client},
 		"verda_gpu":          &VerdaConnector{Client: client, Mode: "gpu"},
 
 		// Category 3: Global eSIM

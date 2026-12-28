@@ -136,3 +136,25 @@ func TestAiraloTargetsIncludeCountriesAndRegions(t *testing.T) {
 		t.Fatalf("expected >=18 countries and >=5 regions, got countries=%d regions=%d", countries, regions)
 	}
 }
+
+func TestAggregateVastOffersGroupsByGPUCountAndCountry(t *testing.T) {
+	rows := []vastOffer{
+		{GPUName: "RTX 4090", NumGPUs: 1, GPURAM: 24576, CPUCores: 16, CPURAM: 65536, DiskSpace: 200, DPHTotal: 0.42, Geolocation: "Texas, US", Reliability2: 0.995, Rentable: true, Rented: false},
+		{GPUName: "RTX 4090", NumGPUs: 1, GPURAM: 24576, CPUCores: 16, CPURAM: 65536, DiskSpace: 200, DPHTotal: 0.35, Geolocation: "California, US", Reliability2: 0.991, Rentable: true, Rented: false},
+		{GPUName: "H100 SXM", NumGPUs: 2, GPURAM: 81920, CPUCores: 32, CPURAM: 262144, DiskSpace: 1000, DPHTotal: 4.80, Geolocation: "Helsinki, FI", Reliability2: 0.998, Rentable: true, Rented: false},
+		{GPUName: "RTX 4090", NumGPUs: 1, GPURAM: 24576, DPHTotal: 0.20, Geolocation: "US", Rentable: false, Rented: true},
+	}
+	offers, err := aggregateVastOffers("vast_ai", "https://cloud.vast.ai/", rows)
+	if err != nil {
+		t.Fatalf("aggregateVastOffers failed: %v", err)
+	}
+	if len(offers) != 2 {
+		t.Fatalf("expected 2 grouped offers, got %d", len(offers))
+	}
+	if offers[0].OfferKey != "vast:h100-sxm:2x:fi" || offers[0].PriceAmount != 4.8 || *offers[0].UnitMetricUSD != 2.4 {
+		t.Fatalf("unexpected h100 offer: %+v", offers[0])
+	}
+	if offers[1].OfferKey != "vast:rtx-4090:1x:us" || offers[1].PriceAmount != 0.35 || offers[1].Specs["verified_hosts"] != 2 || offers[1].StockStatus != model.StockInStock {
+		t.Fatalf("unexpected rtx 4090 floor offer: %+v", offers[1])
+	}
+}

@@ -29,6 +29,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   huggingface_router: { abbr: "HF", bg: "#d97706", fg: "#ffffff", shortName: "HF Router" },
   runpod: { abbr: "RP", bg: "#7c3aed", fg: "#ffffff", shortName: "RunPod" },
   shadeform: { abbr: "SF", bg: "#0d9488", fg: "#ffffff", shortName: "Shadeform" },
+  vast_ai: { abbr: "VA", bg: "#2563eb", fg: "#ffffff", shortName: "Vast.ai" },
   verda_gpu: { abbr: "VD", bg: "#115e59", fg: "#ffffff", shortName: "Verda GPU" },
   esimaccess: { abbr: "EA", bg: "#ea580c", fg: "#ffffff", shortName: "eSIM Access" },
   airalo: { abbr: "AR", bg: "#0891b2", fg: "#ffffff", shortName: "Airalo" },

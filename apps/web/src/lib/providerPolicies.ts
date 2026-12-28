@@ -181,6 +181,13 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     overage: ["遵循底层云商的磁盘与出网政策", "Inherits underlying cloud storage/egress rules"],
     extras: ["标注互联（NVLink / PCIe）/ 一键跨云抢卡", "Shows interconnect (NVLink/PCIe) / Cross-cloud deploy"],
   },
+  vast_ai: {
+    payments: ["信用卡 / Crypto（预充余额按秒扣费）", "Card / Crypto (prepaid per-second billing)"],
+    kyc: ["免 KYC，注册充值即开", "No KYC; instant deploy after top-up"],
+    billing: ["全球算力市场竞价与按需时租（仅展示认证且可靠性 ≥98% 节点）", "Marketplace on-demand floors (verified hosts >=98% reliability only)"],
+    overage: ["存储与出入网流量按宿主机标价单计", "Storage and ingress/egress billed per host rate"],
+    extras: ["RTX 4090/5090、L40S、A100、H100、H200 实时现货地板价", "Live verified floors for RTX 4090/5090, L40S, A100, H100, H200"],
+  },
   esimaccess: {
     payments: ["企业/开发者预充值（B2B 批发 API）", "Prepaid balance (B2B wholesale API)"],
     kyc: ["面向代理商与开发者（非普通个人直购）", "Reseller/developer wholesale channel"],

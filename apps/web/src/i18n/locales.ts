@@ -77,6 +77,7 @@ export const ALL_PROVIDER_SLUGS = [
   "huggingface_router",
   "shadeform",
   "runpod",
+  "vast_ai",
   "verda_gpu",
   "esimaccess",
   "airalo",
