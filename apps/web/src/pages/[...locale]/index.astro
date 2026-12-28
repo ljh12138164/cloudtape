@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import GeoSummary from "@/components/GeoSummary.astro";
 import { HomeShowcase } from "@/components/ui/HomeShowcase";
 import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
@@ -103,14 +104,6 @@ const jsonLd = [
       "query-input": "required name=search_term_string",
     },
   },
-  {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: "CloudTape",
-    alternateName: "云价带",
-    url: siteOrigin + "/",
-    logo: `${siteOrigin}/favicon.svg`,
-  },
 ];
 
 const KPI_LABELS: Record<SupportedLocale, [string, string]> = {
@@ -144,6 +137,7 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
   title={t.pages.homeTitle}
   description={t.pages.homeDesc}
   jsonLd={jsonLd}
+  dateModified={ssrSyncIso}
 >
   <section class="wb-header">
     <div>
@@ -292,6 +286,15 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
       })}
     </div>
   </section>
+
+  <GeoSummary
+    locale={locale}
+    subject="CloudTape"
+    itemCount={meta.total_offers}
+    inStockCount={meta.in_stock_offers}
+    providerCount={totalProviders}
+    updatedAt={ssrSyncIso}
+  />
 
   <script is:inline define:vars={{ totalProviders, evMap, brands: PROVIDER_BRANDS, providersLabel: t.home.statSources, offersLabel: t.home.statOffers, inStockLabel: t.kpi.inStock, matrixProvidersLabel: t.home.matrixProviders, fixedPriceLabel: t.pages.fixedPrice, perMo: mStr.perMo, perHr: mStr.perHr, hrUnit: mStr.hrUnit, minUnit: mStr.minUnit, syncCopy: mStr.sync }}>
     (() => {

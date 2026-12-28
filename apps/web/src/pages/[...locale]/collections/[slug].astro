@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import GeoSummary from "@/components/GeoSummary.astro";
 import { CollectionWorkspace } from "@/components/ui/CollectionWorkspace";
 import { DICT } from "@/i18n/dict";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, localizePath, type SupportedLocale } from "@/i18n/locales";
@@ -30,6 +31,11 @@ const rawRes = await fetchBuildJSON<{ items: OfferDTO[] }>(col.endpoint, { items
 const items = applyCollectionFilter(col, rawRes.items || []);
 
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const latestSeenAt = items
+  .map((o) => o.last_seen_at)
+  .filter((v): v is string => Boolean(v))
+  .sort()
+  .at(-1);
 const jsonLd = [
   {
     "@context": "https://schema.org",
@@ -64,6 +70,7 @@ const jsonLd = [
   title={seoTitle.includes(t.brand) ? seoTitle : `${seoTitle} — ${t.brand}`}
   description={copy.subtitle}
   jsonLd={jsonLd}
+  dateModified={latestSeenAt}
 >
   <div class="page-header">
     <div>
@@ -83,5 +90,13 @@ const jsonLd = [
     t={t}
     title={copy.title}
     initialItems={items}
+  />
+
+  <GeoSummary
+    locale={locale}
+    subject={copy.title}
+    itemCount={items.length}
+    inStockCount={items.filter((o) => o.stock_status === "in_stock").length}
+    updatedAt={latestSeenAt}
   />
 </BaseLayout>

@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import GeoSummary from "@/components/GeoSummary.astro";
 import { ProviderDetailWorkspace } from "@/components/ui/ProviderDetailWorkspace";
 import { DICT } from "@/i18n/dict";
 import {
@@ -63,6 +64,13 @@ const guideText =
   locale === "zh" && seo ? seo.zhGuide : locale === "en" && seo ? seo.enGuide : t.providerNotes[slug] || provider?.notes || "";
 const planBase = localizePath("/plan", locale);
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
+const latestOfferSeen =
+  provider?.last_success_at ||
+  offers
+    .map((o) => o.last_seen_at)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .at(-1);
 
 const jsonLd = [
   {
@@ -98,6 +106,7 @@ const jsonLd = [
   title={pageTitle}
   description={pageDesc}
   jsonLd={jsonLd}
+  dateModified={latestOfferSeen}
 >
   <div class="page-header" style="border-bottom:none;padding-bottom:6px;">
     <div>
@@ -132,5 +141,14 @@ const jsonLd = [
     initialProvider={provider}
     initialOffers={offers}
     initialTotal={data.total || offers.length}
+  />
+
+  <GeoSummary
+    locale={locale}
+    subject={displayName}
+    itemCount={data.total || offers.length}
+    inStockCount={provider?.in_stock_count}
+    sourceUrl={websiteUrl || undefined}
+    updatedAt={latestOfferSeen}
   />
 </BaseLayout>

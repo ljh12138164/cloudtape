@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import GeoSummary from "@/components/GeoSummary.astro";
 import { DICT } from "@/i18n/dict";
 import { MARKET_STRINGS } from "@/i18n/marketStrings";
 import { localeStaticPaths, localizePath, type SupportedLocale } from "@/i18n/locales";
@@ -86,4 +87,10 @@ const jsonLd = [
       );
     })}
   </div>
+
+  <GeoSummary
+    locale={locale}
+    subject={t.nav.collections}
+    itemCount={CURATED_COLLECTIONS.length}
+  />
 </BaseLayout>

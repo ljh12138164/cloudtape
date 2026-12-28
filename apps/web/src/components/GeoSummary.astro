@@ -1,0 +1,215 @@
+---
+import type { SupportedLocale } from "@/i18n/locales";
+
+interface Props {
+  locale: SupportedLocale;
+  subject: string;
+  itemCount?: number;
+  inStockCount?: number;
+  providerCount?: number;
+  sourceUrl?: string;
+  updatedAt?: string;
+  summaryNote?: string;
+}
+
+const {
+  locale,
+  subject,
+  itemCount = 0,
+  inStockCount,
+  providerCount,
+  sourceUrl,
+  updatedAt,
+  summaryNote,
+} = Astro.props;
+
+interface GeoCopy {
+  aria: string;
+  q1: (s: string) => string;
+  a1Counts: (s: string, total: number, inStock?: number, provs?: number) => string;
+  a1Base: (s: string) => string;
+  q2: string;
+  a2: string;
+  q3: string;
+  a3: string;
+  officialLink: string;
+  maintainerLbl: string;
+  maintainerName: string;
+  updatedLbl: string;
+  networkLbl: string;
+}
+
+const COPY: Record<SupportedLocale, GeoCopy> = {
+  en: {
+    aria: "Data methodology and FAQ",
+    q1: (s) => `How many ${s} listings does CloudTape track?`,
+    a1Counts: (s, total, inStock, provs) =>
+      `CloudTape currently tracks ${total.toLocaleString()} indexed listings for ${s}${
+        typeof inStock === "number" ? ` (${inStock.toLocaleString()} verified in stock)` : ""
+      }${
+        typeof provs === "number" && provs > 0 ? ` across ${provs} public sources` : ""
+      }. Prices stay in native billing currencies (USD or EUR) without FX distortion.`,
+    a1Base: (s) =>
+      `CloudTape indexes public catalog entries for ${s} directly from official endpoints in native billing currencies (USD or EUR).`,
+    q2: "How often are prices and stock refreshed?",
+    a2: "CloudTape collects public APIs serially (max concurrency 1) on staggered intervals from 5 minutes for live auctions to 12 hours for domain registrars. Restocks require double confirmation to suppress transient glitches.",
+    q3: "Does CloudTape sell servers or process checkout?",
+    a3: "No. CloudTape is a read-only price and stock index. Always verify final taxes, setup fees, IPv4 add-ons, and refund terms on the provider's official checkout page before paying.",
+    officialLink: "Official catalog source",
+    maintainerLbl: "Maintainer",
+    maintainerName: "LJH (Independent Developer)",
+    updatedLbl: "Last checked",
+    networkLbl: "Related",
+  },
+  zh: {
+    aria: "数据口径与常见问题",
+    q1: (s) => `云价带当前收录了多少条 ${s} 报价？`,
+    a1Counts: (s, total, inStock, provs) =>
+      `云价带当前收录 ${s} 共 ${total.toLocaleString()} 条公开报价${
+        typeof inStock === "number" ? `（其中 ${inStock.toLocaleString()} 条确认有货）` : ""
+      }${
+        typeof provs === "number" && provs > 0 ? `，覆盖 ${provs} 个公开来源` : ""
+      }。所有价格按商家原币种（USD 或 EUR）保存，避免汇率波动误触发涨跌提醒。`,
+    a1Base: (s) =>
+      `云价带直接从官方公开目录同步 ${s} 套餐数据，严格保留原币种（USD 或 EUR）计费口径。`,
+    q2: "价格和库存多久更新一次？",
+    a2: "采集器以单线程串行错峰运行：拍卖机每 5 分钟刷新，常规云与域名按 15 分钟至 12 小时分层更新。补货状态需连续两次确认后才写入提醒。",
+    q3: "云价带是否代购或参与交易结算？",
+    a3: "不参与。云价带是只读比价索引，不经手任何交易或收款。付款前请务必前往服务商官网确认最终含税价、安装费、IPv4 费用与续费条款。",
+    officialLink: "官方公开目录",
+    maintainerLbl: "维护者",
+    maintainerName: "LJH（独立开发者）",
+    updatedLbl: "数据核查",
+    networkLbl: "关联站点",
+  },
+  ja: {
+    aria: "データ基準とよくある質問",
+    q1: (s) => `CloudTape では ${s} のプランを何件追跡していますか？`,
+    a1Counts: (s, total, inStock, provs) =>
+      `CloudTape は ${s} の公開プランを ${total.toLocaleString()} 件追跡しています${
+        typeof inStock === "number" ? `（在庫確認済み ${inStock.toLocaleString()} 件）` : ""
+      }${
+        typeof provs === "number" && provs > 0 ? `・公開ソース ${provs} 件` : ""
+      }。価格は元通貨（USD / EUR）で保持します。`,
+    a1Base: (s) =>
+      `CloudTape は ${s} の公式公開カタログから元通貨（USD / EUR）のまま価格データを収集します。`,
+    q2: "価格と在庫の更新頻度はどのくらいですか？",
+    a2: "直列スケジュール（同時実行数 1）で更新します。オークションは 5 分間隔、クラウドやドメインは 15 分〜12 時間間隔で確認し、再入荷は 2 回連続確認で通知します。",
+    q3: "CloudTape は販売や決済を行いますか？",
+    a3: "いいえ。読み取り専用の比較インデックスです。税・初期費用・IPv4・更新料金は必ず各公式ページで確認してください。",
+    officialLink: "公式カタログ",
+    maintainerLbl: "運営",
+    maintainerName: "LJH（個人開発者）",
+    updatedLbl: "確認日",
+    networkLbl: "関連サイト",
+  },
+  ko: {
+    aria: "데이터 기준 및 자주 묻는 질문",
+    q1: (s) => `CloudTape는 ${s} 요금제를 몇 개 추적하나요?`,
+    a1Counts: (s, total, inStock, provs) =>
+      `CloudTape는 ${s} 공개 항목 ${total.toLocaleString()}건을 추적합니다${
+        typeof inStock === "number" ? ` (재고 확인 ${inStock.toLocaleString()}건)` : ""
+      }${
+        typeof provs === "number" && provs > 0 ? `, 공개 소스 ${provs}개` : ""
+      }. 모든 가격은 원래 통화(USD/EUR)로 저장됩니다.`,
+    a1Base: (s) =>
+      `CloudTape는 ${s} 공식 공개 카탈로그에서 원래 통화(USD/EUR) 기준으로 데이터를 수집합니다.`,
+    q2: "가격과 재고는 얼마나 자주 갱신되나요?",
+    a2: "단일 직렬 스케줄러(최대 동시성 1)로 경매 서버는 5분마다, 일반 클라우드 및 도메인은 15분~12시간 간격으로 수집합니다. 재입고는 2회 연속 확인 후 알림을 생성합니다.",
+    q3: "CloudTape에서 직접 결제할 수 있나요?",
+    a3: "아니요. 읽기 전용 가격·재고 인덱스입니다. 세금, 설치비, IPv4 및 갱신 가격은 반드시 공식 결제 페이지에서 확인하세요.",
+    officialLink: "공식 카탈로그",
+    maintainerLbl: "운영",
+    maintainerName: "LJH (독립 개발자)",
+    updatedLbl: "확인일",
+    networkLbl: "관련 사이트",
+  },
+  es: {
+    aria: "Metodología de datos y preguntas frecuentes",
+    q1: (s) => `¿Cuántos planes de ${s} sigue CloudTape?`,
+    a1Counts: (s, total, inStock, provs) =>
+      `CloudTape indexa ${total.toLocaleString()} registros públicos de ${s}${
+        typeof inStock === "number" ? ` (${inStock.toLocaleString()} en stock confirmado)` : ""
+      }${
+        typeof provs === "number" && provs > 0 ? ` en ${provs} fuentes públicas` : ""
+      }. Los precios se conservan en su divisa original (USD o EUR).`,
+    a1Base: (s) =>
+      `CloudTape recoge los catálogos públicos oficiales de ${s} en su divisa nativa (USD o EUR).`,
+    q2: "¿Con qué frecuencia se actualizan precios y stock?",
+    a2: "El recolector se ejecuta en serie (concurrencia 1): subastas cada 5 minutos y catálogos generales entre 15 minutos y 12 horas. Las reposiciones exigen doble confirmación.",
+    q3: "¿CloudTape vende servidores o procesa pagos?",
+    a3: "No. Es un índice de solo lectura. Verifica siempre impuestos, cuotas de alta, IPv4 y tarifas de renovación en la web oficial del proveedor.",
+    officialLink: "Catálogo oficial",
+    maintainerLbl: "Mantenedor",
+    maintainerName: "LJH (Desarrollador independiente)",
+    updatedLbl: "Última verificación",
+    networkLbl: "Sitios relacionados",
+  },
+  de: {
+    aria: "Datenmethodik und häufige Fragen",
+    q1: (s) => `Wie viele Angebote für ${s} erfasst CloudTape?`,
+    a1Counts: (s, total, inStock, provs) =>
+      `CloudTape erfasst aktuell ${total.toLocaleString()} öffentliche Einträge für ${s}${
+        typeof inStock === "number" ? ` (${inStock.toLocaleString()} bestätigt auf Lager)` : ""
+      }${
+        typeof provs === "number" && provs > 0 ? ` aus ${provs} öffentlichen Quellen` : ""
+      }. Preise bleiben in ihrer Originalwährung (USD oder EUR).`,
+    a1Base: (s) =>
+      `CloudTape erfasst offizielle Katalogdaten für ${s} direkt in der Originalwährung (USD oder EUR).`,
+    q2: "Wie oft werden Preise und Verfügbarkeit geprüft?",
+    a2: "Die Erfassung läuft strikt seriell (Parallelität 1): Auktionen alle 5 Minuten, Cloud- und Domain-Kataloge alle 15 Minuten bis 12 Stunden. Wiederverfügbarkeiten werden doppelt bestätigt.",
+    q3: "Verkauft CloudTape Server oder wickelt Zahlungen ab?",
+    a3: "Nein. CloudTape ist ein schreibgeschützter Preis- und Lagerindex. Bitte prüfe Steuern, Setup-Gebühren, IPv4-Kosten und Verlängerungspreise direkt beim Anbieter.",
+    officialLink: "Offizieller Katalog",
+    maintainerLbl: "Betreiber",
+    maintainerName: "LJH (Unabhängiger Entwickler)",
+    updatedLbl: "Zuletzt geprüft",
+    networkLbl: "Verwandt",
+  },
+};
+
+const c = COPY[locale];
+const validUpdated =
+  updatedAt && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : undefined;
+const updatedDate = validUpdated ? validUpdated.slice(0, 10) : undefined;
+---
+<section class="geo-summary" aria-label={c.aria}>
+  <article class="geo-summary-card">
+    <h2>{c.q1(subject)}</h2>
+    <p>
+      {itemCount > 0 ? c.a1Counts(subject, itemCount, inStockCount, providerCount) : c.a1Base(subject)}
+      {summaryNote && <> {summaryNote}</>}
+      {sourceUrl && (
+        <>
+          {" "}
+          <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{c.officialLink}</a>.
+        </>
+      )}
+    </p>
+  </article>
+  <article class="geo-summary-card">
+    <h2>{c.q2}</h2>
+    <p>{c.a2}</p>
+  </article>
+  <article class="geo-summary-card">
+    <h2>{c.q3}</h2>
+    <p>{c.a3}</p>
+  </article>
+  <div class="geo-summary-meta">
+    <span>
+      {c.maintainerLbl}:{" "}
+      <a href="https://ljhboard.cn/about" rel="author">{c.maintainerName}</a>
+    </span>
+    {validUpdated && updatedDate && (
+      <span>
+        {c.updatedLbl}: <time datetime={validUpdated}>{updatedDate}</time>
+      </span>
+    )}
+    <span>
+      {c.networkLbl}:{" "}
+      <a href="https://price.ljhboard.cn/">PriceTape</a> ·{" "}
+      <a href="https://software.ljhboard.cn/">SoftRack</a> ·{" "}
+      <a href="https://github.com/ljh12138164/cloudtape" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </span>
+  </div>
+</section>

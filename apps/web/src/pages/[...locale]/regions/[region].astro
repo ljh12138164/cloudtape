@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import GeoSummary from "@/components/GeoSummary.astro";
 import { RegionWorkspace } from "@/components/ui/RegionWorkspace";
 import { DICT } from "@/i18n/dict";
 import {
@@ -65,6 +66,11 @@ const [vpsRes, esimRes, gpuRes] = await Promise.all([
 ]);
 const items = [...(vpsRes.items || []), ...(esimRes.items || []), ...(gpuRes.items || [])];
 const totalItems = (vpsRes.total || 0) + (esimRes.total || 0) + (gpuRes.total || 0) || items.length;
+const latestRegionSeen = items
+  .map((o) => o.last_seen_at)
+  .filter((v): v is string => Boolean(v))
+  .sort()
+  .at(-1);
 
 const jsonLd = [
   {
@@ -100,6 +106,7 @@ const jsonLd = [
   title={pageTitle}
   description={pageDesc}
   jsonLd={jsonLd}
+  dateModified={latestRegionSeen}
 >
   <div class="page-header" style="border-bottom:none;padding-bottom:6px;">
     <div>
@@ -123,5 +130,13 @@ const jsonLd = [
     t={t}
     planBase={planBase}
     initialItems={items}
+  />
+
+  <GeoSummary
+    locale={locale}
+    subject={regionLabel}
+    itemCount={totalItems}
+    inStockCount={totalItems}
+    updatedAt={latestRegionSeen}
   />
 </BaseLayout>

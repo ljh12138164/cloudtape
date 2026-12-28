@@ -8,14 +8,75 @@ interface Props {
   description: string;
   jsonLd?: Record<string, any> | Array<Record<string, any>>;
   noindex?: boolean;
+  dateModified?: string;
 }
 
-const { locale, strippedPath, title, description, jsonLd, noindex = false } = Astro.props;
+const { locale, strippedPath, title, description, jsonLd, noindex = false, dateModified } = Astro.props;
 const locCfg = LOCALE_CONFIGS[locale];
 const siteOrigin = (Astro.site?.toString() || "https://cloud.ljhboard.cn").replace(/\/+$/, "");
 const canonicalUrl = `${siteOrigin}${localizePath(strippedPath, locale)}`;
 const alternates = buildHreflangs(siteOrigin, strippedPath);
 const ogImageUrl = `${siteOrigin}/og/${locale === "zh" ? "og-zh.png" : "og-en.png"}`;
+
+const ORG_DESC: Record<SupportedLocale, string> = {
+  en: "Read-only price and stock tracker for VPS, bare-metal auctions, LLM APIs, cloud GPUs, travel eSIMs, and domain renewals in native billing currencies.",
+  zh: "只读云资源比价与库存追踪索引，按原币种记录 VPS、拍卖独服、大模型 API、云 GPU、出境 eSIM 与域名续费价格。",
+  ja: "VPS・オークションサーバー・LLM API・クラウド GPU・旅行用 eSIM・ドメイン更新料を元通貨で追跡する読み取り専用の価格インデックス。",
+  ko: "VPS, 경매 전용 서버, LLM API, 클라우드 GPU, 여행용 eSIM, 도메인 갱신 비용을 원래 통화로 추적하는 읽기 전용 가격 인덱스.",
+  es: "Índice de solo lectura para comparar VPS, subastas de servidores, APIs LLM, GPU en la nube, eSIM de viaje y renovaciones de dominios en divisa original.",
+  de: "Schreibgeschützter Preis- und Lagerindex für VPS, Server-Auktionen, LLM-APIs, Cloud-GPUs, Reise-eSIMs und Domain-Verlängerungen in Originalwährung.",
+};
+const orgId = `${siteOrigin}/#organization`;
+const authorId = "https://ljhboard.cn/about#person";
+const validDateModified = dateModified && !Number.isNaN(Date.parse(dateModified)) ? dateModified : undefined;
+
+const mergedJsonLd = (() => {
+  if (noindex) return jsonLd;
+  const rawList = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
+  const enriched = rawList.map((node) => {
+    if (!node || typeof node !== "object") return node;
+    const t = String(node["@type"] || "");
+    if (t === "Organization") return null;
+    if (["WebSite", "WebPage", "CollectionPage", "AboutPage", "ItemList", "WebApplication"].includes(t)) {
+      return {
+        ...node,
+        publisher: { "@id": orgId },
+        ...(t !== "WebApplication" ? { author: { "@id": authorId } } : {}),
+        ...(validDateModified ? { dateModified: validDateModified } : {}),
+      };
+    }
+    return node;
+  }).filter(Boolean);
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "@id": orgId,
+      name: "CloudTape",
+      alternateName: "云价带",
+      url: `${siteOrigin}/`,
+      logo: `${siteOrigin}/favicon.svg`,
+      description: ORG_DESC[locale],
+      sameAs: [
+        "https://ljhboard.cn",
+        "https://price.ljhboard.cn",
+        "https://software.ljhboard.cn",
+        "https://github.com/ljh12138164/cloudtape",
+      ],
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "Person",
+      "@id": authorId,
+      name: "LJH",
+      url: "https://ljhboard.cn/about",
+      jobTitle: "Independent Software Engineer",
+      description: "Independent developer maintaining CloudTape, PriceTape, and SoftRack.",
+      sameAs: ["https://ljhboard.cn/about", "https://github.com/ljh12138164"],
+    },
+    ...enriched,
+  ];
+})();
 
 const googleVerify = (import.meta.env.GOOGLE_SITE_VERIFICATION as string | undefined)?.trim() || "";
 const bingVerify = (import.meta.env.BING_SITE_VERIFICATION as string | undefined)?.trim() || "";
@@ -77,8 +138,8 @@ const dateUpdate = new Date().toISOString().slice(0, 10);
     else window.addEventListener("load", schedule, { once: true });
   })();
 </script>
-{jsonLd && (
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replaceAll("<", "\\u003c")} />
+{mergedJsonLd && (
+  <script type="application/ld+json" set:html={JSON.stringify(mergedJsonLd).replaceAll("<", "\\u003c")} />
 )}
 <script is:inline>
   (() => {
