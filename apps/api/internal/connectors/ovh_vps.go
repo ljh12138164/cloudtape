@@ -250,10 +250,19 @@ func (c *OVHVPSConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 				"has_nvme": label == "NVMe", "storage_type": storage, "bandwidth_mbps": spec.Bandwidth.Level,
 				"os": "Linux", "subsidiary": "FR", "raw_avail": dc.LinuxStatus,
 			}
+			var features []string
 			for _, f := range plan.Blobs.Commercial.Features {
 				if f.Name == "IPv4 Address" {
 					meta["has_ipv4"] = f.Value == "1"
 				}
+				name := strings.TrimSpace(f.Name)
+				val := strings.TrimSpace(f.Value)
+				if name != "" && val != "" && len(features) < 8 {
+					features = append(features, name+": "+val)
+				}
+			}
+			if len(features) > 0 {
+				meta["features"] = features
 			}
 			offers = append(offers, model.RawOffer{
 				ProviderSlug: src.Slug, Category: model.CategoryVPS, SubCategory: "kvm",

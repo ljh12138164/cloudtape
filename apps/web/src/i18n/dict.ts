@@ -222,6 +222,7 @@ export interface Dictionary {
     verifyCta: string;
     fullPageCta: string;
     specsTitle: string;
+    summaryTitle: string;
     planInspectorTitle: string;
     missingPlan: string;
     notFoundPlan: string;
@@ -491,6 +492,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       verifyCta: "去官网核对下单",
       fullPageCta: "打开套餐独立页",
       specsTitle: "详细配置",
+      summaryTitle: "方案说明",
       planInspectorTitle: "套餐详情",
       missingPlan: "缺少套餐编号，请从实时报价页点进来查看。",
       notFoundPlan: "没找到这个套餐，可能已经下架。",
@@ -795,6 +797,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       verifyCta: "Verify on Provider Site",
       fullPageCta: "Open Stable Plan Page",
       specsTitle: "SPECIFICATIONS",
+      summaryTitle: "PLAN SUMMARY",
       planInspectorTitle: "Plan Inspector",
       missingPlan: "Missing plan ID. Open a plan from the Radar table.",
       notFoundPlan: "Plan not found or no longer listed.",
@@ -1099,6 +1102,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       verifyCta: "公式サイトで確認",
       fullPageCta: "詳細ページを開く",
       specsTitle: "スペック詳細",
+      summaryTitle: "プラン概要",
       planInspectorTitle: "プラン詳細",
       missingPlan: "プラン ID が指定されていません。",
       notFoundPlan: "該当するプランが見つかりません。",
@@ -1402,6 +1406,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       verifyCta: "공식 사이트에서 확인",
       fullPageCta: "상세 페이지 열기",
       specsTitle: "상세 사양",
+      summaryTitle: "플랜 설명",
       planInspectorTitle: "플랜 상세",
       missingPlan: "플랜 ID가 없습니다.",
       notFoundPlan: "해당 플랜을 찾을 수 없습니다.",
@@ -1705,6 +1710,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       verifyCta: "Verificar en sitio oficial",
       fullPageCta: "Abrir página del plan",
       specsTitle: "ESPECIFICACIONES",
+      summaryTitle: "RESUMEN",
       planInspectorTitle: "Detalle del plan",
       missingPlan: "Falta el ID del plan.",
       notFoundPlan: "Plan no encontrado.",
@@ -2008,6 +2014,7 @@ export const DICT: Record<SupportedLocale, Dictionary> = {
       verifyCta: "Beim Anbieter prüfen",
       fullPageCta: "Tarifseite öffnen",
       specsTitle: "TECHNISCHE DATEN",
+      summaryTitle: "ÜBERSICHT",
       planInspectorTitle: "Tarifdetails",
       missingPlan: "Tarif-ID fehlt.",
       notFoundPlan: "Tarif nicht gefunden.",

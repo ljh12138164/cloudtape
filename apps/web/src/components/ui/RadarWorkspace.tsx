@@ -12,7 +12,7 @@ import {
   toggleCompareOffer,
   type CompareEntry,
 } from "@/lib/compareStore";
-import { formatBandwidth, formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, formatUpdatedAt, toApproxCNY } from "@/lib/specLabels";
+import { buildOfferDescription, buildOfferRowSubtitle, formatBandwidth, formatCNY, formatDatacenter, formatSpecKey, formatSpecValue, formatUpdatedAt, toApproxCNY } from "@/lib/specLabels";
 import { WATCHLIST_EVENT, readWatchlistIds, toggleWatchlistId } from "@/lib/watchlistStore";
 import { OfferVariantsList, PriceHistoryChart, SetupTcoStrip, type OfferHistoryItem } from "./PriceHistoryChart";
 import { ProviderMark } from "./ProviderMark";
@@ -1366,6 +1366,7 @@ export function RadarWorkspace({
                       const dcPrimary = formatDatacenter(o.datacenter, t.regions[o.region] || o.region.toUpperCase(), locale);
                       const extraDcCount = skuDcs.length > 1 ? skuDcs.length - 1 : 0;
                       const firstYrMonthly = o.setup_fee > 0 && o.billing_cycle === "monthly" ? o.price_amount + o.setup_fee / 12 : null;
+                      const rowDesc = buildOfferRowSubtitle(o, locale);
                       return (
                         <tr key={o.id} className={`clickable${selectedId === o.id ? " selected" : ""}`} tabIndex={0} onClick={() => void openInspector(o)} onKeyDown={(e) => onRowKeyDown(e, o)}>
                           <td>
@@ -1379,6 +1380,7 @@ export function RadarWorkspace({
                                   {cycleLockLabel && <span className="tag-badge tag-amber">{cycleLockLabel}</span>}
                                 </span>
                                 <span className="plan-sub">{o.provider_name}</span>
+                                {rowDesc && <span className="plan-desc-sub" title={rowDesc}>{rowDesc}</span>}
                               </div>
                             </div>
                           </td>
@@ -1789,6 +1791,17 @@ export function RadarWorkspace({
                 planBase={planBase}
                 onSelectVariant={(v) => void openInspector(v)}
               />
+
+              {(() => {
+                const desc = buildOfferDescription(detail.offer, locale);
+                if (!desc) return null;
+                return (
+                  <div className="offer-summary-box">
+                    <div className="filter-label" style={{ marginBottom: "6px" }}>{t.drawer.summaryTitle}</div>
+                    <p className="offer-summary-text">{desc}</p>
+                  </div>
+                );
+              })()}
 
               <div>
                 <div className="filter-label" style={{ marginBottom: "8px" }}>{t.drawer.specsTitle}</div>
