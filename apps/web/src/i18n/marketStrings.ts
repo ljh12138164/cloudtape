@@ -356,7 +356,7 @@ const ZH: MarketStrings = {
   watchAdd: "收藏",
   watchSaved: "已收藏",
   savedOnly: "只看收藏",
-  allProvidersLink: "全部 16 家",
+  allProvidersLink: "全部 23 家",
   sourcePrefix: "来源",
 };
 
@@ -546,7 +546,7 @@ const EN: MarketStrings = {
   watchAdd: "Save",
   watchSaved: "Saved",
   savedOnly: "Saved only",
-  allProvidersLink: "All 16 providers",
+  allProvidersLink: "All 23 providers",
   sourcePrefix: "Source",
 };
 
@@ -731,7 +731,7 @@ const JA: MarketStrings = {
   watchAdd: "保存",
   watchSaved: "保存済",
   savedOnly: "保存のみ",
-  allProvidersLink: "全 16 ソース",
+  allProvidersLink: "全 23 ソース",
   sourcePrefix: "出典",
 };
 
@@ -916,7 +916,7 @@ const KO: MarketStrings = {
   watchAdd: "저장",
   watchSaved: "저장됨",
   savedOnly: "저장만",
-  allProvidersLink: "전체 16곳",
+  allProvidersLink: "전체 23곳",
   sourcePrefix: "출처",
 };
 
@@ -1100,7 +1100,7 @@ const ES: MarketStrings = {
   watchAdd: "Guardar",
   watchSaved: "Guardado",
   savedOnly: "Solo guardados",
-  allProvidersLink: "Todos (16)",
+  allProvidersLink: "Todos (23)",
   sourcePrefix: "Fuente",
 };
 
@@ -1284,7 +1284,7 @@ const DE: MarketStrings = {
   watchAdd: "Merken",
   watchSaved: "Gemerkt",
   savedOnly: "Nur gemerkte",
-  allProvidersLink: "Alle 16 Anbieter",
+  allProvidersLink: "Alle 23 Anbieter",
   sourcePrefix: "Quelle",
 };
 
