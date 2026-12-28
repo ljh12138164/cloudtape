@@ -33,7 +33,9 @@ type ProviderViewKind = "vps" | "llm" | "gpu" | "esim" | "domain" | "infra";
 function resolveKind(slug: string, category: string): ProviderViewKind {
   if (category === "vps") return "vps";
   if (category === "esim") return "esim";
-  if (category === "ai") return slug === "openrouter" || slug === "deepinfra" ? "llm" : "gpu";
+  if (category === "ai") {
+    return slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router" ? "llm" : "gpu";
+  }
   if (slug === "porkbun" || slug === "cloudflare_registrar") return "domain";
   return "infra";
 }

@@ -160,6 +160,13 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     zdr: ["默认不将 API 数据用于模型训练", "API inputs excluded from model training"],
     extras: ["OpenAI SDK 兼容 / 标注量化精度（FP8/BF16）", "OpenAI-compatible / Explicit quantization (FP8/BF16)"],
   },
+  huggingface_router: {
+    payments: ["信用卡 / HuggingFace Pro 额度与按量结算", "Card / HuggingFace billing (single token)"],
+    kyc: ["免 KYC，HuggingFace 账号即用", "No KYC; HuggingFace token sign-in"],
+    billing: ["统一路由直通各推理厂商原价，支持对比延迟与吞吐", "Pass-through provider rates with latency & throughput metrics"],
+    zdr: ["数据保留策略取决于所选底层推理厂商", "Retention depends on selected inference provider"],
+    extras: ["OpenAI SDK 兼容 / 跨厂商对比同一开源模型单价", "OpenAI-compatible / Cross-provider open-weight price benchmark"],
+  },
   runpod: {
     payments: ["信用卡 / Crypto（最低 $10 充值）", "Card / Crypto ($10 min top-up)"],
     kyc: ["免 KYC，即开即用", "No KYC; instant deploy"],
@@ -173,6 +180,13 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     billing: ["按需时租，聚合 CoreWeave / Lambda / Nebius 等", "On-demand hourly across CoreWeave, Lambda, Nebius, etc."],
     overage: ["遵循底层云商的磁盘与出网政策", "Inherits underlying cloud storage/egress rules"],
     extras: ["标注互联（NVLink / PCIe）/ 一键跨云抢卡", "Shows interconnect (NVLink/PCIe) / Cross-cloud deploy"],
+  },
+  vast_ai: {
+    payments: ["信用卡 / Crypto（预充余额按秒扣费）", "Card / Crypto (prepaid per-second billing)"],
+    kyc: ["免 KYC，注册充值即开", "No KYC; instant deploy after top-up"],
+    billing: ["全球算力市场竞价与按需时租（仅展示认证且可靠性 ≥98% 节点）", "Marketplace on-demand floors (verified hosts >=98% reliability only)"],
+    overage: ["存储与出入网流量按宿主机标价单计", "Storage and ingress/egress billed per host rate"],
+    extras: ["RTX 4090/5090、L40S、A100、H100、H200 实时现货地板价", "Live verified floors for RTX 4090/5090, L40S, A100, H100, H200"],
   },
   esimaccess: {
     payments: ["企业/开发者预充值（B2B 批发 API）", "Prepaid balance (B2B wholesale API)"],
@@ -240,7 +254,7 @@ export function getProviderPolicyRows(
     category === "vps"
       ? ["payments", "kyc", "refund", "overage", "extras"]
       : category === "ai"
-      ? slug === "openrouter" || slug === "deepinfra"
+      ? slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router"
         ? ["payments", "billing", "zdr", "kyc", "extras"]
         : ["payments", "billing", "overage", "kyc", "extras"]
       : category === "esim"

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,8 +14,9 @@ import (
 )
 
 const (
-	DefaultMaxBytes = 12 * 1024 * 1024 // 12 MiB cap to protect 2C2G memory
-	UserAgent       = "CloudTapeRadar/1.0 (+https://cloud.ljhboard.cn; read-only public catalog)"
+	DefaultMaxBytes   = 12 * 1024 * 1024 // 12 MiB cap to protect 2C2G memory
+	DefaultRetryDelay = 1500 * time.Millisecond
+	UserAgent         = "CloudTapeRadar/1.0 (+https://cloud.ljhboard.cn; read-only public catalog)"
 )
 
 type RelayConfig struct {
@@ -28,6 +30,7 @@ type Client struct {
 	httpClient *http.Client
 	relay      RelayConfig
 	maxBytes   int64
+	retryDelay time.Duration
 }
 
 type Response struct {
@@ -40,19 +43,26 @@ type Response struct {
 }
 
 func New(relay RelayConfig) *Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
-		MaxIdleConns:        10,
-		MaxIdleConnsPerHost: 4,
-		IdleConnTimeout:     45 * time.Second,
-		DisableCompression:  false,
+		DialContext:           dialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          10,
+		MaxIdleConnsPerHost:   4,
+		IdleConnTimeout:       45 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		DisableCompression:    false,
 	}
 	return &Client{
 		httpClient: &http.Client{
 			Timeout:   45 * time.Second,
 			Transport: transport,
 		},
-		relay:    relay,
-		maxBytes: DefaultMaxBytes,
+		relay:      relay,
+		maxBytes:   DefaultMaxBytes,
+		retryDelay: DefaultRetryDelay,
 	}
 }
 
@@ -88,27 +98,47 @@ func (c *Client) Do(ctx context.Context, method, rawURL string, body []byte, rel
 		}
 	}
 
-	var reader io.Reader
-	if len(body) > 0 {
-		reader = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, targetURL, reader)
-	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set("User-Agent", UserAgent)
-	req.Header.Set("Accept", "application/json, text/markdown, text/plain, */*")
-	req.Header.Set("Accept-Encoding", "gzip")
-	for k, v := range extraHeaders {
-		req.Header.Set(k, v)
-	}
-	if relaySecret != "" {
-		req.Header.Set("X-Relay-Secret", relaySecret)
+	maxAttempts := 1
+	// Retry once on pre-response transport failure for idempotent GET requests only.
+	if method == http.MethodGet && len(body) == 0 {
+		maxAttempts = 2
 	}
 
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("http %s %s (%s): %w", method, rawURL, via, err)
+	var resp *http.Response
+	var err error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		var reader io.Reader
+		if len(body) > 0 {
+			reader = bytes.NewReader(body)
+		}
+		req, reqErr := http.NewRequestWithContext(ctx, method, targetURL, reader)
+		if reqErr != nil {
+			return nil, fmt.Errorf("build request: %w", reqErr)
+		}
+		req.Header.Set("User-Agent", UserAgent)
+		req.Header.Set("Accept", "application/json, text/markdown, text/plain, */*")
+		req.Header.Set("Accept-Encoding", "gzip")
+		for k, v := range extraHeaders {
+			req.Header.Set(k, v)
+		}
+		if relaySecret != "" {
+			req.Header.Set("X-Relay-Secret", relaySecret)
+		}
+
+		resp, err = c.httpClient.Do(req)
+		if err == nil {
+			break
+		}
+		if attempt == maxAttempts || ctx.Err() != nil {
+			return nil, fmt.Errorf("http %s %s (%s): %w", method, rawURL, via, err)
+		}
+		if c.retryDelay > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, fmt.Errorf("http %s %s (%s): %w", method, rawURL, via, ctx.Err())
+			case <-time.After(c.retryDelay):
+			}
+		}
 	}
 	defer resp.Body.Close()
 

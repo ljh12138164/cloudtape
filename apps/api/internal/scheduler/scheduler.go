@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -41,6 +42,7 @@ type Scheduler struct {
 	running         map[string]bool
 	fastRecheck     map[string]bool
 	lastFastRecheck map[string]time.Time
+	failStreak      map[string]int
 	lastFX          time.Time
 }
 
@@ -64,6 +66,7 @@ func New(cfg *config.Config, store *db.Store, m *mailer.Mailer, conns map[string
 		running:         make(map[string]bool),
 		fastRecheck:     make(map[string]bool),
 		lastFastRecheck: make(map[string]time.Time),
+		failStreak:      make(map[string]int),
 	}
 }
 
@@ -202,13 +205,54 @@ func (s *Scheduler) computeNextDelay(src config.SourceConfig, pendingRestocks in
 
 func fetchCatalog(ctx context.Context, conn Connector, src config.SourceConfig) (*model.FetchResult, error) {
 	timeout := 45 * time.Second
-	// OVH's full Eco catalog requires several serial pages. Keep each HTTP request capped at 45s.
-	if src.Connector == "ovh_eco" {
+	switch src.Connector {
+	case "ovh_eco":
+		// OVH's full Eco catalog requires several serial pages. Keep each HTTP request capped at 45s.
 		timeout = 90 * time.Second
+	case "airalo":
+		// Expanded serial country + regional eSIM catalog via relay.
+		timeout = 75 * time.Second
+	case "porkbun":
+		// Porkbun pricing endpoint has ~10-15s TTFB; allow one fast-fail + retry cycle.
+		timeout = 60 * time.Second
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return conn.Fetch(runCtx, src)
+}
+
+// computeFailureDelay schedules bounded retries for transient errors so long-interval
+// providers (e.g. 12h Porkbun) recover within minutes instead of staying stale all day.
+// Rate-limited or forbidden responses always keep the full normal interval.
+func computeFailureDelay(src config.SourceConfig, consecutiveFailures int, httpCode int) time.Duration {
+	normal := time.Duration(src.IntervalMinutes) * time.Minute
+	if httpCode == http.StatusForbidden || httpCode == http.StatusTooManyRequests {
+		return normal
+	}
+	if consecutiveFailures < 1 {
+		consecutiveFailures = 1
+	}
+	shift := min(consecutiveFailures-1, 4)
+	retry := (5 * time.Minute) << shift
+	if retry > time.Hour {
+		retry = time.Hour
+	}
+	if normal > 0 && normal < retry {
+		return normal
+	}
+	return retry
+}
+
+func (s *Scheduler) nextFailureAttempt(slug string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failStreak[slug] + 1
+}
+
+func (s *Scheduler) setFailStreak(slug string, n int) {
+	s.mu.Lock()
+	s.failStreak[slug] = n
+	s.mu.Unlock()
 }
 
 func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
@@ -247,6 +291,8 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 			httpCode = res.HTTPStatus
 			snippet = res.RawSnippet
 		}
+		attempt := s.nextFailureAttempt(src.Slug)
+		nextRun = finished.Add(computeFailureDelay(src, attempt, httpCode))
 		run := model.ScanRun{
 			ProviderSlug: src.Slug,
 			StartedAt:    started,
@@ -258,7 +304,13 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 			ErrorMessage: err.Error(),
 		}
 		_, failures, _ := s.store.RecordScanRun(ctx, run, nextRun)
-		s.logger.Warn("source fetch failed", "provider", src.Slug, "http", httpCode, "failures", failures, "error", err)
+		if failures > 0 {
+			s.setFailStreak(src.Slug, failures)
+			nextRun = finished.Add(computeFailureDelay(src, failures, httpCode))
+		} else {
+			s.setFailStreak(src.Slug, attempt)
+		}
+		s.logger.Warn("source fetch failed", "provider", src.Slug, "http", httpCode, "failures", failures, "next_retry", nextRun.Sub(finished), "error", err)
 		s.maybeNotifyFailure(ctx, src, "FETCH_ERROR", httpCode, 0, 0, failures, err.Error(), snippet)
 		return
 	}
@@ -323,6 +375,7 @@ func (s *Scheduler) runSingle(ctx context.Context, src config.SourceConfig) {
 		SourceVersion: res.SourceVersion,
 	}
 	prevFailures, _, _ := s.store.RecordScanRun(ctx, run, nextRun)
+	s.setFailStreak(src.Slug, 0)
 	s.logger.Info("source collected",
 		"provider", src.Slug,
 		"category", src.Category,

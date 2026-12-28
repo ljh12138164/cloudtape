@@ -132,22 +132,54 @@ func parseESIMAccessJSON(providerSlug string, body []byte) ([]model.RawOffer, st
 
 type AiraloConnector struct{ Client *httpfetch.Client }
 
+type airaloTarget struct {
+	slug        string
+	endpoint    string
+	subCategory string
+}
+
+func airaloTargets() []airaloTarget {
+	countries := []string{
+		"japan", "united-states", "singapore", "hong-kong", "united-kingdom",
+		"germany", "south-korea", "thailand", "taiwan", "australia",
+		"france", "italy", "spain", "canada", "vietnam",
+		"malaysia", "indonesia", "switzerland",
+	}
+	regions := []string{"europe", "asia", "eu-plus-uk", "north-america", "oceania"}
+	out := make([]airaloTarget, 0, len(countries)+len(regions))
+	for _, slug := range countries {
+		out = append(out, airaloTarget{
+			slug:        slug,
+			endpoint:    fmt.Sprintf("https://www.airalo.com/api/v2/countries/%s", slug),
+			subCategory: "single-country",
+		})
+	}
+	for _, slug := range regions {
+		out = append(out, airaloTarget{
+			slug:        slug,
+			endpoint:    fmt.Sprintf("https://www.airalo.com/api/v2/regions/%s", slug),
+			subCategory: "regional",
+		})
+	}
+	return out
+}
+
 func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*model.FetchResult, error) {
-	countries := []string{"japan", "united-states", "singapore", "hong-kong", "united-kingdom", "germany", "south-korea", "thailand", "taiwan", "australia"}
+	targets := airaloTargets()
 	hdrs := map[string]string{"Accept": "application/json", "Accept-Language": "en"}
 
 	var offers []model.RawOffer
+	seenIDs := make(map[int]bool)
 	lastStatus := 0
 	lastSnippet := ""
 
-	for i, slug := range countries {
+	for i, tgt := range targets {
 		if i > 0 {
-			if err := politePause(ctx, 350*time.Millisecond); err != nil {
+			if err := politePause(ctx, 250*time.Millisecond); err != nil {
 				return &model.FetchResult{HTTPStatus: lastStatus, RawSnippet: lastSnippet}, err
 			}
 		}
-		url := fmt.Sprintf("https://www.airalo.com/api/v2/countries/%s", slug)
-		resp, err := c.Client.Get(ctx, url, src.Relay, hdrs)
+		resp, err := c.Client.Get(ctx, tgt.endpoint, src.Relay, hdrs)
 		if err != nil {
 			if i == 0 {
 				return nil, err
@@ -158,10 +190,12 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 		lastSnippet = httpfetch.Snippet(resp.Body, 400)
 		if resp.StatusCode != 200 {
 			if i == 0 {
-				return &model.FetchResult{HTTPStatus: lastStatus, RawSnippet: lastSnippet}, fmt.Errorf("airalo %s HTTP %d", slug, resp.StatusCode)
+				return &model.FetchResult{HTTPStatus: lastStatus, RawSnippet: lastSnippet}, fmt.Errorf("airalo %s HTTP %d", tgt.slug, resp.StatusCode)
 			}
 			continue
 		}
+		slug := tgt.slug
+		subCat := tgt.subCategory
 
 		var payload struct {
 			Title    string `json:"title"`
@@ -190,9 +224,10 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 			continue
 		}
 		for _, pkg := range payload.Packages {
-			if pkg.Price <= 0 {
+			if pkg.Price <= 0 || seenIDs[pkg.ID] {
 				continue
 			}
+			seenIDs[pkg.ID] = true
 			gb := extractFirstFloat(pkg.Data)
 			if !pkg.IsUnlimited && gb > 0 && gb < 1.0 {
 				continue
@@ -260,7 +295,7 @@ func (c *AiraloConnector) Fetch(ctx context.Context, src config.SourceConfig) (*
 			offers = append(offers, model.RawOffer{
 				ProviderSlug:         src.Slug,
 				Category:             model.CategoryESIM,
-				SubCategory:          "single-country",
+				SubCategory:          subCat,
 				OfferKey:             fmt.Sprintf("airalo:%d", pkg.ID),
 				Slug:                 slugify(slug + "-" + pkg.Slug),
 				Title:                fmt.Sprintf("Airalo %s · %s", payload.Title, pkg.Title),
