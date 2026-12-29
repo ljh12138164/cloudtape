@@ -24,6 +24,8 @@ const ALLOWED_HOSTS = new Set([
   "router.huggingface.co",
   "developers.openai.com",
   "raw.githubusercontent.com",
+  "status.cloud.google.com",
+  "status.x.ai",
 ]);
 
 const BASE_HEADERS = {
