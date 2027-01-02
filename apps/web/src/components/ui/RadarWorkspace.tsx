@@ -593,7 +593,7 @@ export function RadarWorkspace({
     status === "in_stock" ? "stock-in" : status === "low_stock" ? "stock-low" : "stock-out";
 
   const visibleProviders = useMemo(() => {
-    const llmSlugs = new Set(["openrouter", "deepinfra", "huggingface_router", "chutes"]);
+    const llmSlugs = new Set(["openrouter", "deepinfra", "huggingface_router", "chutes", "requesty", "vercel_ai_gateway"]);
     const domainSlugs = new Set(["porkbun", "cloudflare_registrar", "namesilo"]);
     if (market === "vps") return providers.filter((p) => p.category === "vps");
     if (market === "llm") return providers.filter((p) => p.category === "ai" && llmSlugs.has(p.slug));

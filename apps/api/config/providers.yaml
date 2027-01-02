@@ -462,3 +462,42 @@ sources:
     ephemeral: false
     enabled: false
     notes: "ICANN TLD pricing via NameSilo API (requires free NAMESILO_API_KEY env var; disabled by default until configured)."
+
+  - slug: requesty
+    name: Requesty LLM Router
+    category: ai
+    connector: requesty
+    website_url: https://www.requesty.ai/models
+    source_url: https://router.requesty.ai/v1/models
+    relay: none
+    interval_minutes: 60
+    stagger_seconds: 515
+    ephemeral: false
+    enabled: true
+    notes: "Zero-auth multi-provider LLM router catalog with per-1M input/output/cache token rates and ZDR flags."
+
+  - slug: vercel_ai_gateway
+    name: Vercel AI Gateway
+    category: ai
+    connector: vercel_ai_gateway
+    website_url: https://vercel.com/ai-gateway/models
+    source_url: https://ai-gateway.vercel.sh/v1/models
+    relay: cf_worker
+    interval_minutes: 60
+    stagger_seconds: 530
+    ephemeral: false
+    enabled: true
+    notes: "Zero-markup unified LLM gateway pricing via Cloudflare Worker relay (language models normalized to USD/1M tokens)."
+
+  - slug: neon
+    name: Neon Serverless Postgres
+    category: cloud
+    connector: neon
+    website_url: https://neon.com/pricing
+    source_url: https://neon.com/docs/introduction/plans.md
+    relay: cf_worker
+    interval_minutes: 720
+    stagger_seconds: 545
+    ephemeral: false
+    enabled: true
+    notes: "Official Neon Markdown plans pricing (Free, Launch/Scale CU-hour compute, and copy-on-write storage via Cloudflare Worker relay)."

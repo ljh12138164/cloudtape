@@ -22,6 +22,8 @@ const ALLOWED_HOSTS = new Set([
   "app.esimaccess.com",
   "console.vast.ai",
   "router.huggingface.co",
+  "ai-gateway.vercel.sh",
+  "neon.com",
   "developers.openai.com",
   "raw.githubusercontent.com",
   "status.cloud.google.com",

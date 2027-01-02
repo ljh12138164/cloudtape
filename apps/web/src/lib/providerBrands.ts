@@ -34,6 +34,8 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   deepinfra: { abbr: "DI", bg: "#0284c7", fg: "#ffffff", shortName: "DeepInfra" },
   huggingface_router: { abbr: "HF", bg: "#d97706", fg: "#ffffff", shortName: "HF Router" },
   chutes: { abbr: "CH", bg: "#059669", fg: "#ffffff", shortName: "Chutes AI" },
+  requesty: { abbr: "RQ", bg: "#6366f1", fg: "#ffffff", shortName: "Requesty" },
+  vercel_ai_gateway: { abbr: "VG", bg: "#111827", fg: "#ffffff", shortName: "Vercel AI GW" },
   runpod: { abbr: "RP", bg: "#7c3aed", fg: "#ffffff", shortName: "RunPod" },
   shadeform: { abbr: "SF", bg: "#0d9488", fg: "#ffffff", shortName: "Shadeform" },
   vast_ai: { abbr: "VA", bg: "#2563eb", fg: "#ffffff", shortName: "Vast.ai" },
@@ -48,6 +50,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   cloudflare_infra: { abbr: "CF", bg: "#ea580c", fg: "#ffffff", shortName: "CF R2/D1" },
   cloudflare_workers: { abbr: "CF", bg: "#f97316", fg: "#ffffff", shortName: "CF Workers" },
   bunny_net: { abbr: "BN", bg: "#ff6b00", fg: "#ffffff", shortName: "Bunny.net" },
+  neon: { abbr: "NE", bg: "#00e599", fg: "#0f172a", shortName: "Neon DB" },
 };
 
 export function getProviderBrand(slug?: string, name?: string): ProviderBrand {

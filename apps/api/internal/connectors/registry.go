@@ -28,6 +28,8 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"deepinfra":          &DeepInfraConnector{Client: client},
 		"huggingface_router": &HuggingFaceRouterConnector{Client: client},
 		"chutes":             &ChutesConnector{Client: client},
+		"requesty":           &RequestyConnector{Client: client},
+		"vercel_ai_gateway":  &VercelAIGatewayConnector{Client: client},
 		"shadeform":          &ShadeformConnector{Client: client},
 		"runpod":             &RunPodConnector{Client: client},
 		"vast_ai":            &VastAIConnector{Client: client},
@@ -49,5 +51,6 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"cloudflare_infra":     &CloudflareInfraConnector{Client: client},
 		"cloudflare_workers":   &CloudflareWorkersConnector{Client: client},
 		"bunny_net":            &BunnyNetConnector{Client: client},
+		"neon":                 &NeonConnector{Client: client},
 	}
 }

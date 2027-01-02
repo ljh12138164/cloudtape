@@ -290,6 +290,27 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     overage: ["存储到 CDN 回源流量免费，API 请求免费", "Free storage-to-CDN traffic and free API requests"],
     extras: ["119 全球节点 / 欧盟隐私合规 / Edge Storage 多区复制", "119 global PoPs / GDPR compliant / Geo-replicated storage"],
   },
+  requesty: {
+    payments: ["信用卡（Stripe 预充或按月出账）", "Card via Stripe (prepaid or monthly)"],
+    kyc: ["免 KYC，注册即拿 API Key", "No KYC; instant API key"],
+    billing: ["单 Key 聚合 800+ 模型，支持 Prompt Cache 与自动降级", "1 key for 800+ models with Prompt Cache & fallback"],
+    zdr: ["按模型标注 ZDR 零数据留存策略，支持按地区路由", "Explicit per-model ZDR flags and geo-routing"],
+    extras: ["OpenAI SDK 兼容 / 实时监控与预算上限", "OpenAI-compatible / Spend caps & analytics"],
+  },
+  vercel_ai_gateway: {
+    payments: ["信用卡 / Vercel 账单统一结算", "Card / Unified Vercel billing"],
+    kyc: ["免 KYC，Vercel 账号即用", "No KYC; instant with Vercel account"],
+    billing: ["零加价（0% Markup）透传上游原价，按实际 Token 计费", "0% markup pass-through provider rates per token"],
+    zdr: ["支持按厂商 ZDR 策略筛选，默认不用于训练", "Provider-level ZDR options; no training by default"],
+    extras: ["OpenAI & AI SDK 原生兼容 / 全球边缘自动故障转移", "OpenAI & AI SDK native / Edge automatic failover"],
+  },
+  neon: {
+    payments: ["信用卡 / AWS & Azure Marketplace（Free 档免绑卡）", "Card / AWS & Azure Marketplace (Free tier needs no card)"],
+    kyc: ["免 KYC，GitHub / Google 登录即开库", "No KYC; instant Postgres with GitHub/Google sign-in"],
+    billing: ["纯按量计费（CU-小时 + GB-月），闲置自动缩容至零", "Pure usage billing (CU-hr + GB-mo) with scale-to-zero"],
+    overage: ["Launch 每项目含 500 GB 免费公网出网流量", "500 GB/project included public egress on Launch"],
+    extras: ["写时复制数据库分支 / 即时时间点恢复 / 内置 Auth 与 Data API", "Copy-on-write branching / Instant PITR / Built-in Auth & Data API"],
+  },
 };
 
 export function getPolicyFieldLabel(field: PolicyFieldKey, locale: SupportedLocale): string {
@@ -316,7 +337,7 @@ export function getProviderPolicyRows(
     category === "vps"
       ? ["payments", "kyc", "refund", "overage", "extras"]
       : category === "ai"
-      ? slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router" || slug === "chutes"
+      ? slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router" || slug === "chutes" || slug === "requesty" || slug === "vercel_ai_gateway"
         ? ["payments", "billing", "zdr", "kyc", "extras"]
         : ["payments", "billing", "overage", "kyc", "extras"]
       : category === "esim"

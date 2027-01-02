@@ -80,6 +80,8 @@ export const ALL_PROVIDER_SLUGS = [
   "deepinfra",
   "huggingface_router",
   "chutes",
+  "requesty",
+  "vercel_ai_gateway",
   "shadeform",
   "runpod",
   "vast_ai",
@@ -96,4 +98,5 @@ export const ALL_PROVIDER_SLUGS = [
   "cloudflare_infra",
   "cloudflare_workers",
   "bunny_net",
+  "neon",
 ] as const;
