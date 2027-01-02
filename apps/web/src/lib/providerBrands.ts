@@ -46,6 +46,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   roamdune: { abbr: "RD", bg: "#d97706", fg: "#ffffff", shortName: "Roamdune" },
   porkbun: { abbr: "PB", bg: "#db2777", fg: "#ffffff", shortName: "Porkbun" },
   cloudflare_registrar: { abbr: "CF", bg: "#f38020", fg: "#ffffff", shortName: "CF Registrar" },
+  ovh_domain: { abbr: "OV", bg: "#0050d7", fg: "#ffffff", shortName: "OVH Domains" },
   namesilo: { abbr: "NS", bg: "#1d4ed8", fg: "#ffffff", shortName: "NameSilo" },
   cloudflare_infra: { abbr: "CF", bg: "#ea580c", fg: "#ffffff", shortName: "CF R2/D1" },
   cloudflare_workers: { abbr: "CF", bg: "#f97316", fg: "#ffffff", shortName: "CF Workers" },

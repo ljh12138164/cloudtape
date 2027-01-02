@@ -46,6 +46,7 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		// Category 4: Domains & Cloud Infrastructure
 		"porkbun":              &PorkbunConnector{Client: client},
 		"cloudflare_registrar": &CloudflareRegistrarConnector{Client: client},
+		"ovh_domain":           &OVHDomainConnector{Client: client},
 		"namesilo":             &NameSiloConnector{Client: client},
 		"linode_infra":         &LinodeInfraConnector{Client: client},
 		"cloudflare_infra":     &CloudflareInfraConnector{Client: client},

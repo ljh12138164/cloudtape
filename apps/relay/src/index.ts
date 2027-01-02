@@ -24,6 +24,7 @@ const ALLOWED_HOSTS = new Set([
   "router.huggingface.co",
   "ai-gateway.vercel.sh",
   "neon.com",
+  "eu.api.ovh.com",
   "developers.openai.com",
   "raw.githubusercontent.com",
   "status.cloud.google.com",

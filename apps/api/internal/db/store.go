@@ -280,10 +280,35 @@ func (s *Store) ReconcileSnapshot(
 			o.StockStatus = model.StockUnknown
 		}
 
-		// Compute normalized USD monthly equivalent if not already set
+		// Compute normalized USD equivalent if not already set.
+		// Domain offers sort by annual USD registration and display annual USD renewal in unit_metric_usd.
 		normUSD := o.NormalizedMonthlyUSD
-		// Hourly VPS rates alone cannot establish a monthly price or billing cap.
-		if normUSD == nil && !(o.Category == model.CategoryVPS && o.PriceBasis == "hour") {
+		unitUSD := o.UnitMetricUSD
+		specs := o.Specs
+		if o.SubCategory == "domain" && normUSD == nil {
+			if rate, ok := fx[strings.ToUpper(o.Currency)]; ok && rate > 0 {
+				regUSD := math.Round(o.PriceAmount*rate*100) / 100
+				normUSD = &regUSD
+				cloned := make(map[string]any, len(o.Specs)+4)
+				for k, v := range o.Specs {
+					cloned[k] = v
+				}
+				cloned["registration"] = regUSD
+				if unitUSD == nil {
+					if renNative := specFloat(o.Specs["renewal_native"]); renNative > 0 {
+						renUSD := math.Round(renNative*rate*100) / 100
+						unitUSD = &renUSD
+						cloned["renewal"] = renUSD
+						cloned["tco_3yr"] = math.Round((regUSD+renUSD*2.0)*100) / 100
+					}
+				}
+				if trnNative := specFloat(o.Specs["transfer_native"]); trnNative > 0 {
+					cloned["transfer"] = math.Round(trnNative*rate*100) / 100
+				}
+				specs = cloned
+			}
+		} else if normUSD == nil && !(o.Category == model.CategoryVPS && o.PriceBasis == "hour") {
+			// Hourly VPS rates alone cannot establish a monthly price or billing cap.
 			if rate, ok := fx[strings.ToUpper(o.Currency)]; ok && rate > 0 {
 				v := calcMonthlyEquivalent(o.PriceAmount*rate, o.PriceBasis, o.BillingCycle)
 				if v != nil {
@@ -293,15 +318,14 @@ func (s *Store) ReconcileSnapshot(
 		}
 
 		// Compute $/GB RAM using live FX-normalized USD when connector left UnitMetricUSD unset (e.g., OVH Eco EUR)
-		unitUSD := o.UnitMetricUSD
 		if unitUSD == nil && normUSD != nil && *normUSD > 0 && o.UnitMetricLabel == "$/GB RAM" {
-			if ramVal := specFloat(o.Specs["ram_gb"]); ramVal > 0 {
+			if ramVal := specFloat(specs["ram_gb"]); ramVal > 0 {
 				v := math.Round((*normUSD/ramVal)*1000000) / 1000000
 				unitUSD = &v
 			}
 		}
 
-		specsJSON, err := json.Marshal(o.Specs)
+		specsJSON, err := json.Marshal(specs)
 		if err != nil || len(specsJSON) == 0 {
 			specsJSON = []byte("{}")
 		}

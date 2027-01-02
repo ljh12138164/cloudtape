@@ -501,3 +501,16 @@ sources:
     ephemeral: false
     enabled: true
     notes: "Official Neon Markdown plans pricing (Free, Launch/Scale CU-hour compute, and copy-on-write storage via Cloudflare Worker relay)."
+
+  - slug: ovh_domain
+    name: OVHcloud Domains
+    category: cloud
+    connector: ovh_domain
+    website_url: https://www.ovhcloud.com/en-ie/domains/
+    source_url: https://eu.api.ovh.com/1.0/order/catalog/public/domain?ovhSubsidiary=IE
+    relay: cf_worker
+    interval_minutes: 720
+    stagger_seconds: 560
+    ephemeral: false
+    enabled: true
+    notes: "Zero-auth OVHcloud IE public domain catalog streamed via CF Worker gzip relay (ex-VAT EUR converted to annual USD)."

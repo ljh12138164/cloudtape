@@ -169,6 +169,95 @@ func (c *Client) Do(ctx context.Context, method, rawURL string, body []byte, rel
 	}, nil
 }
 
+// GetStream performs an HTTP GET (supporting relay + gzip) and streams the response body to fn
+// without buffering the entire decompressed payload in memory.
+func (c *Client) GetStream(
+	ctx context.Context,
+	rawURL string,
+	relayMode string,
+	extraHeaders map[string]string,
+	maxDecompressedBytes int64,
+	fn func(io.Reader, *Response) error,
+) (*Response, error) {
+	targetURL := rawURL
+	via := "direct"
+	relaySecret := ""
+
+	switch strings.ToLower(strings.TrimSpace(relayMode)) {
+	case "cf_worker":
+		if c.relay.CFRelayURL != "" {
+			targetURL = buildRelayURL(c.relay.CFRelayURL, rawURL)
+			relaySecret = c.relay.CFRelaySecret
+			via = "cf_worker"
+		}
+	case "vercel":
+		if c.relay.VercelRelayURL != "" {
+			targetURL = buildRelayURL(c.relay.VercelRelayURL, rawURL)
+			relaySecret = c.relay.VercelRelaySecret
+			via = "vercel"
+		}
+	}
+
+	var resp *http.Response
+	var err error
+	for attempt := 1; attempt <= 2; attempt++ {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+		if reqErr != nil {
+			return nil, fmt.Errorf("build request: %w", reqErr)
+		}
+		req.Header.Set("User-Agent", UserAgent)
+		req.Header.Set("Accept", "application/json, text/plain, */*")
+		req.Header.Set("Accept-Encoding", "gzip")
+		for k, v := range extraHeaders {
+			req.Header.Set(k, v)
+		}
+		if relaySecret != "" {
+			req.Header.Set("X-Relay-Secret", relaySecret)
+		}
+		resp, err = c.httpClient.Do(req)
+		if err == nil {
+			break
+		}
+		if attempt == 2 || ctx.Err() != nil {
+			return nil, fmt.Errorf("http GET %s (%s): %w", rawURL, via, err)
+		}
+		if c.retryDelay > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, fmt.Errorf("http GET %s (%s): %w", rawURL, via, ctx.Err())
+			case <-time.After(c.retryDelay):
+			}
+		}
+	}
+	defer resp.Body.Close()
+
+	meta := &Response{
+		StatusCode:   resp.StatusCode,
+		LastModified: resp.Header.Get("Last-Modified"),
+		ETag:         resp.Header.Get("ETag"),
+		ContentType:  resp.Header.Get("Content-Type"),
+		ViaRelay:     via,
+	}
+
+	var stream io.Reader = io.LimitReader(resp.Body, c.maxBytes)
+	if strings.EqualFold(resp.Header.Get("Content-Encoding"), "gzip") {
+		gz, gzErr := gzip.NewReader(stream)
+		if gzErr == nil {
+			defer gz.Close()
+			stream = gz
+		}
+	}
+	if maxDecompressedBytes > 0 {
+		stream = io.LimitReader(stream, maxDecompressedBytes)
+	}
+	if fn != nil {
+		if err := fn(stream, meta); err != nil {
+			return meta, err
+		}
+	}
+	return meta, nil
+}
+
 func buildRelayURL(baseRelay, target string) string {
 	sep := "?"
 	if strings.Contains(baseRelay, "?") {

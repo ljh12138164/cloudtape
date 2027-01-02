@@ -311,6 +311,13 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     overage: ["Launch 每项目含 500 GB 免费公网出网流量", "500 GB/project included public egress on Launch"],
     extras: ["写时复制数据库分支 / 即时时间点恢复 / 内置 Auth 与 Data API", "Copy-on-write branching / Instant PITR / Built-in Auth & Data API"],
   },
+  ovh_domain: {
+    payments: ["信用卡 / PayPal / SEPA（欧元结算，未税价）", "Card / PayPal / SEPA (EUR billing, ex-VAT)"],
+    dnsLock: ["无锁定，可自由修改外部 NS", "No DNS lock-in; custom nameservers allowed"],
+    whois: ["支持免费 OwO WHOIS 隐私保护（视 TLD 政策）", "Free OwO WHOIS privacy where TLD permits"],
+    emailFwd: ["含免费 DNS 托管与 DNSSEC / 可选免费 5GB 邮箱", "Free DNS & DNSSEC / Optional free 5GB email"],
+    extras: ["欧洲国别后缀（.fr / .eu / .de）价格优势明显", "Strong pricing on European ccTLDs (.fr, .eu, .de) & .com"],
+  },
 };
 
 export function getPolicyFieldLabel(field: PolicyFieldKey, locale: SupportedLocale): string {
@@ -342,7 +349,7 @@ export function getProviderPolicyRows(
         : ["payments", "billing", "overage", "kyc", "extras"]
       : category === "esim"
       ? ["payments", "kyc", "hotspot", "extras"]
-      : slug === "porkbun" || slug === "cloudflare_registrar" || slug === "namesilo"
+      : slug === "porkbun" || slug === "cloudflare_registrar" || slug === "ovh_domain" || slug === "namesilo"
       ? ["dnsLock", "whois", "emailFwd", "payments", "extras"]
       : ["payments", "billing", "overage", "extras"];
 

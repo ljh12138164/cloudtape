@@ -94,6 +94,7 @@ export const ALL_PROVIDER_SLUGS = [
   "roamdune",
   "porkbun",
   "cloudflare_registrar",
+  "ovh_domain",
   "linode_infra",
   "cloudflare_infra",
   "cloudflare_workers",

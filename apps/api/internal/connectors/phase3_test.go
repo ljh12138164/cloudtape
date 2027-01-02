@@ -2,6 +2,7 @@ package connectors
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"cloudtape/internal/config"
@@ -113,5 +114,41 @@ func TestVercelAIGatewayConnector(t *testing.T) {
 	}
 	if o.Specs["cache_read_1m"] != 0.11 || o.Specs["is_open_weight"] != true || o.Specs["supports_vision"] != true {
 		t.Fatalf("unexpected vercel gw specs: %+v", o.Specs)
+	}
+}
+
+func TestOVHDomainStreamParser(t *testing.T) {
+	body := `{
+		"catalogId": 123,
+		"locale": {"currencyCode": "EUR", "subsidiary": "IE"},
+		"products": [{"name": "ignored-large-block"}],
+		"plans": [
+			{
+				"planCode": "com",
+				"invoiceName": ".com",
+				"pricings": [
+					{"mode": "create-default", "phase": 0, "interval": 12, "intervalUnit": "month", "price": 849000000},
+					{"mode": "create-default", "phase": 1, "interval": 12, "intervalUnit": "month", "price": 1429000000},
+					{"mode": "create-premium", "phase": 0, "interval": 12, "intervalUnit": "month", "price": 99999900000000},
+					{"mode": "transfer-default", "phase": 0, "interval": 12, "intervalUnit": "month", "price": 849000000}
+				]
+			},
+			{
+				"planCode": "invalid plan",
+				"pricings": [{"mode": "create-default", "phase": 0, "interval": 12, "intervalUnit": "month", "price": 500000000}]
+			}
+		],
+		"addons": [{"planCode": "ignored-addon"}]
+	}`
+	offers, err := parseOVHDomainStream("ovh_domain", strings.NewReader(body))
+	if err != nil || len(offers) != 1 {
+		t.Fatalf("ovh domain parse err=%v len=%d", err, len(offers))
+	}
+	o := offers[0]
+	if o.OfferKey != "ovh-tld:com" || o.Currency != "EUR" || o.PriceAmount != 8.49 || o.Specs["renewal_native"] != 14.29 {
+		t.Fatalf("unexpected ovh domain offer: %+v", o)
+	}
+	if o.NormalizedMonthlyUSD != nil || o.UnitMetricUSD != nil {
+		t.Fatalf("expected nil USD fields prior to FX reconciliation: %+v", o)
 	}
 }
