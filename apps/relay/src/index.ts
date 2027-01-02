@@ -26,10 +26,18 @@ const ALLOWED_HOSTS = new Set([
   "raw.githubusercontent.com",
   "status.cloud.google.com",
   "status.x.ai",
+  "status.openai.com",
+  "status.supabase.com",
+  "status.perplexity.com",
+  "status.flyio.net",
+  "linearstatus.com",
+  "bitbucket.status.atlassian.com",
+  "status.twilio.com",
 ]);
 
 const BASE_HEADERS = {
   "X-Robots-Tag": "noindex, nofollow",
+  "X-Content-Type-Options": "nosniff",
   "Cache-Control": "no-store",
 };
 
@@ -166,13 +174,22 @@ export default {
       upstreamHeaders.set("Content-Type", request.headers.get("Content-Type") || "application/json");
     }
 
-    const upstream = await fetch(target.toString(), {
-      method: request.method,
-      headers: upstreamHeaders,
-      body: postBody,
-      redirect: "manual",
-      signal: AbortSignal.timeout(15_000),
-    });
+    let upstream: Response;
+    try {
+      upstream = await fetch(target.toString(), {
+        method: request.method,
+        headers: upstreamHeaders,
+        body: postBody,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (cause) {
+      const timedOut = cause instanceof Error && cause.name === "TimeoutError";
+      return new Response(timedOut ? "Upstream timeout" : "Upstream fetch failed", {
+        status: timedOut ? 504 : 502,
+        headers: BASE_HEADERS,
+      });
+    }
 
     const outHeaders = new Headers();
     for (const h of ["Content-Type", "Last-Modified", "ETag", "Cache-Control"]) {
@@ -180,6 +197,7 @@ export default {
       if (v) outHeaders.set(h, v);
     }
     outHeaders.set("X-CloudTape-Relay", "cf-worker");
+    outHeaders.set("X-Content-Type-Options", "nosniff");
     outHeaders.set("X-Robots-Tag", "noindex, nofollow");
 
     return new Response(upstream.body, {
