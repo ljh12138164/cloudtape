@@ -1485,3 +1485,37 @@ func calcMonthlyEquivalent(usdAmount float64, basis, cycle string) *float64 {
 	rounded := math.Round(v*1000000) / 1000000
 	return &rounded
 }
+
+type MerchantSubmissionRecord struct {
+	ProviderName        string
+	WebsiteURL          string
+	Category            string
+	FeedType            string
+	FeedURL             string
+	ContactEmail        string
+	AffiliateProgramURL string
+	Notes               string
+	ProbeOK             bool
+	ProbeOfferCount     int
+	ProbeSummaryJSON    []byte
+	SubmitterIPHash     string
+}
+
+func (s *Store) CreateMerchantSubmission(ctx context.Context, rec MerchantSubmissionRecord) (int64, error) {
+	if len(rec.ProbeSummaryJSON) == 0 {
+		rec.ProbeSummaryJSON = []byte("{}")
+	}
+	var id int64
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO merchant_submissions (
+			provider_name, website_url, category, feed_type, feed_url,
+			contact_email, affiliate_program_url, notes, status,
+			probe_ok, probe_offer_count, probe_summary, submitter_ip_hash
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending_review',$9,$10,$11::jsonb,$12)
+		RETURNING id`,
+		rec.ProviderName, rec.WebsiteURL, rec.Category, rec.FeedType, rec.FeedURL,
+		rec.ContactEmail, rec.AffiliateProgramURL, rec.Notes,
+		rec.ProbeOK, rec.ProbeOfferCount, string(rec.ProbeSummaryJSON), rec.SubmitterIPHash,
+	).Scan(&id)
+	return id, err
+}

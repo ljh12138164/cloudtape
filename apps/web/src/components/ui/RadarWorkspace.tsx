@@ -841,6 +841,30 @@ export function RadarWorkspace({
             </button>
             <button
               type="button"
+              className="chip-btn"
+              disabled={items.length === 0}
+              onClick={() => {
+                const payload = {
+                  exported_at: new Date().toISOString(),
+                  market,
+                  total,
+                  count: items.length,
+                  items,
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `cloudtape-${market}-${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              title={isZh ? "导出当前筛选结果为 JSON" : "Export current filtered offers as JSON"}
+            >
+              <span>{isZh ? "导出 JSON" : "JSON"}</span>
+            </button>
+            <button
+              type="button"
               className={showCny ? "chip-btn active" : "chip-btn"}
               aria-pressed={showCny}
               onClick={toggleCny}
@@ -1825,10 +1849,11 @@ export function RadarWorkspace({
             <a
               className="btn-primary"
               style={{ height: "38px" }}
-              href={detail.offer.source_url}
+              href={detail.offer.buy_url || detail.offer.source_url}
               target="_blank"
-              rel="noopener noreferrer"
+              rel={detail.offer.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
               data-outbound-buy="1"
+              data-outbound-affiliate={detail.offer.is_affiliate ? "1" : "0"}
               data-outbound-title={detail.offer.title}
               data-outbound-provider={detail.offer.provider_name}
               data-outbound-price={`${formatCurrency(detail.offer.price_amount, detail.offer.currency)} / ${formatCycle(detail.offer.billing_cycle, locale)}`}

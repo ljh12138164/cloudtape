@@ -134,6 +134,19 @@ sources:
     enabled: true
     notes: "Dedicated AMD EPYC / Intel CPU instances across EU & US locations (hourly USD). Availability unknown."
 
+  - slug: azure_vms
+    name: Microsoft Azure VMs
+    category: vps
+    connector: azure_vms
+    website_url: https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/
+    source_url: https://prices.azure.com/api/retail/prices
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 345
+    ephemeral: false
+    enabled: true
+    notes: "Official zero-auth Azure Retail Prices API for popular Linux on-demand B/D/E-series VMs across 5 global regions."
+
   # --- Category 2: AI GPU & Inference API ---
   - slug: openrouter
     name: OpenRouter API
@@ -305,3 +318,16 @@ sources:
     ephemeral: false
     enabled: true
     notes: "Official Markdown pricing & free-tier allowances for Cloudflare R2 and D1."
+
+  - slug: cloudflare_workers
+    name: Cloudflare Workers & KV
+    category: cloud
+    connector: cloudflare_workers
+    website_url: https://developers.cloudflare.com/workers/platform/pricing/
+    source_url: https://developers.cloudflare.com/workers/platform/pricing/index.md
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 360
+    ephemeral: false
+    enabled: true
+    notes: "Official Markdown pricing for Cloudflare Workers Free/Paid plans and Workers KV storage."

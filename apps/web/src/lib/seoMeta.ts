@@ -15,6 +15,32 @@ export interface ProviderSeoMeta {
 }
 
 export const PROVIDER_SEO: Record<string, ProviderSeoMeta> = {
+  azure_vms: {
+    name: "Microsoft Azure VMs",
+    category: "vps",
+    websiteUrl: "https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/",
+    zhTitle: "Microsoft Azure Linux 虚拟机价格表 — B / D / E 系列全球区域月价",
+    zhH1: "Microsoft Azure Linux 虚拟机价格",
+    zhDesc: "直接拉取微软官方免鉴权 Azure Retail Prices API，对比美东、美西、西欧、东京、新加坡的 B/D/E 系列按需 Linux 虚拟机月折合价。",
+    zhGuide: "Azure Retail Prices 公开接口实时提供按小时零售价，本页按 730 小时/月换算并剔除 Windows 与 Spot 抢占式实例，方便横向对比大厂云主机基础算力成本。",
+    enTitle: "Microsoft Azure Linux VM Pricing — B, D, E Series Across 5 Regions",
+    enH1: "Microsoft Azure Linux VM Pricing",
+    enDesc: "Live Linux on-demand VM pricing from the official public Azure Retail Prices API across US East, US West 2, West Europe, Japan East, and Singapore.",
+    enGuide: "Rates are fetched directly from Microsoft's zero-auth Retail Prices API (hourly Linux Consumption converted at 730h/mo, excluding Windows and Spot instances).",
+  },
+  cloudflare_workers: {
+    name: "Cloudflare Workers & KV",
+    category: "cloud",
+    websiteUrl: "https://developers.cloudflare.com/workers/platform/pricing/",
+    zhTitle: "Cloudflare Workers 与 KV 边缘计算定价 — 零出网流量费对比",
+    zhH1: "Cloudflare Workers 与 KV 定价",
+    zhDesc: "同步 Cloudflare 官方定价文档，展示 Workers 免费版、$5/月付费版及 KV 存储单价，全系免收出网流量费。",
+    zhGuide: "Cloudflare Workers 与 KV 均按全球边缘节点统一计费且免出网带宽费，适合高并发 API、边缘反代与轻量化全栈应用。",
+    enTitle: "Cloudflare Workers & KV Pricing — Zero-Egress Edge Compute",
+    enH1: "Cloudflare Workers & KV Pricing",
+    enDesc: "Official Cloudflare Workers Free/Paid plans and Workers KV storage rates with zero egress fees.",
+    enGuide: "Cloudflare Workers bills flat $5/mo base plus transparent per-million request/CPU-ms overages with zero bandwidth egress charges.",
+  },
   bandwagonhost: {
     name: "BandwagonHost",
     category: "vps",

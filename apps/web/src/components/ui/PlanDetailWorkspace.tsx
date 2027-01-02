@@ -209,10 +209,11 @@ export function PlanDetailWorkspace({ locale, t }: PlanDetailWorkspaceProps) {
           </button>
           <a
             className="btn-primary btn-compact"
-            href={offer.source_url}
+            href={offer.buy_url || offer.source_url}
             target="_blank"
-            rel="noopener noreferrer"
+            rel={offer.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
             data-outbound-buy="1"
+            data-outbound-affiliate={offer.is_affiliate ? "1" : "0"}
             data-outbound-title={offer.title}
             data-outbound-provider={offer.provider_name}
             data-outbound-price={`${formatCurrency(offer.price_amount, offer.currency)} / ${formatCycle(offer.billing_cycle, locale)}`}

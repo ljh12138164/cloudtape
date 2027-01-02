@@ -70,6 +70,8 @@ type Offer struct {
 	IsEphemeral          bool           `json:"is_ephemeral"`
 	IsActive             bool           `json:"is_active"`
 	SourceURL            string         `json:"source_url"`
+	BuyURL               string         `json:"buy_url,omitempty"`
+	IsAffiliate          bool           `json:"is_affiliate,omitempty"`
 	Specs                map[string]any `json:"specs"`
 	Tags                 []string       `json:"tags"`
 	FirstSeenAt          time.Time      `json:"first_seen_at"`

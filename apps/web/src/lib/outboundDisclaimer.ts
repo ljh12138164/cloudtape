@@ -7,6 +7,7 @@ export interface OutboundJumpTarget {
   provider?: string;
   price?: string;
   meta?: string;
+  isAffiliate?: boolean;
 }
 
 export function localCalendarDay(now: Date = new Date()): string {

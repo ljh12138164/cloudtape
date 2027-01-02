@@ -153,6 +153,28 @@ export function SetupTcoStrip({
   fxRates: Record<string, number>;
 }) {
   const [months, setMonths] = useState<number>(12);
+  const reg = typeof offer.specs?.registration === "number" ? offer.specs.registration : null;
+  const ren = typeof offer.specs?.renewal === "number" ? offer.specs.renewal : null;
+  if (reg != null && ren != null && reg > 0 && ren > 0) {
+    const tco3 = typeof offer.specs?.tco_3yr === "number" ? offer.specs.tco_3yr : reg + ren * 2;
+    const markupPct = Math.round(((ren - reg) / reg) * 100);
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", padding: "8px 10px", background: "var(--bg-canvas)", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
+        <span style={{ fontSize: "11.5px", color: "var(--ink-muted)" }}>
+          {locale === "zh" ? "1年 / 3年持有成本 (TCO)" : "1-Yr / 3-Yr TCO"}
+        </span>
+        <div className="mono" style={{ fontSize: "12px", fontWeight: 700, display: "inline-flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+          <span>1Y: {formatCurrency(reg, offer.currency)}</span>
+          <span>3Y: {formatCurrency(tco3, offer.currency)}</span>
+          {markupPct > 10 && (
+            <span className="tag-badge tag-amber" style={{ fontSize: "10.5px", padding: "1px 6px" }}>
+              {locale === "zh" ? `续费 +${markupPct}%` : `Renew +${markupPct}%`}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
   if (!(offer.setup_fee > 0 && offer.billing_cycle === "monthly")) return null;
   const mStr = MARKET_STRINGS[locale];
   const monthlyAvg = offer.price_amount + offer.setup_fee / months;

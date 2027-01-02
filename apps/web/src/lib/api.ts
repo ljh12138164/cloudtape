@@ -22,6 +22,8 @@ export interface OfferDTO {
   stock_status: string;
   is_ephemeral: boolean;
   source_url: string;
+  buy_url?: string;
+  is_affiliate?: boolean;
   specs: Record<string, any>;
   tags: string[];
   last_seen_at: string;

@@ -7,6 +7,7 @@ import { ALL_PROVIDER_SLUGS, localeStaticPaths, localizePath, type SupportedLoca
 import { fetchBuildJSON, type ProviderDTO } from "@/lib/api";
 import { PROVIDER_BRANDS, getProviderBrand } from "@/lib/providerBrands";
 import { PROVIDER_SEO, buildBreadcrumbJsonLd } from "@/lib/seoMeta";
+import { SubmitProviderDialog } from "@/components/ui/SubmitProviderDialog";
 
 export function getStaticPaths() {
   return localeStaticPaths();
@@ -113,9 +114,12 @@ const jsonLd = [
       <h1 class="page-title">{t.pages.providersTitle}</h1>
       <p class="page-desc">{t.pages.providersDesc}</p>
     </div>
-    <span id="ct-prov-count" class="tag-badge tag-blue mono">
-      {`${providers.length} ${t.table.sourcesUnit}`}
-    </span>
+    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+      <span id="ct-prov-count" class="tag-badge tag-blue mono">
+        {`${providers.length} ${t.table.sourcesUnit}`}
+      </span>
+      <SubmitProviderDialog client:load locale={locale} />
+    </div>
   </div>
 
   <div id="ct-prov-grid" class="provider-grid">

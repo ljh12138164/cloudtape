@@ -62,6 +62,7 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
           provider: el.getAttribute("data-outbound-provider") || parsedDirect.host || undefined,
           host: parsedDirect.host || undefined,
           price: el.getAttribute("data-outbound-price") || undefined,
+          is_affiliate: el.getAttribute("data-outbound-affiliate") === "1" ? "1" : "0",
         });
         return;
       }
@@ -72,6 +73,7 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
         provider: el.getAttribute("data-outbound-provider") || undefined,
         price: el.getAttribute("data-outbound-price") || undefined,
         meta: el.getAttribute("data-outbound-meta") || undefined,
+        isAffiliate: el.getAttribute("data-outbound-affiliate") === "1",
       });
     };
 
@@ -102,6 +104,7 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
       provider: target?.provider || parsed.host || undefined,
       host: parsed.host || undefined,
       price: target?.price || undefined,
+      is_affiliate: target?.isAffiliate ? "1" : "0",
     });
     if (skipToday) skipOutboundDisclaimerToday();
     setTarget(null);
@@ -165,6 +168,11 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
             <li>{labels.bullet1}</li>
             <li>{labels.bullet2}</li>
             <li>{labels.bullet3}</li>
+            {target.isAffiliate && (
+              <li>
+                <strong>Affiliate Disclosure / 返佣披露：</strong> This link may contain a referral parameter that supports CloudTape at no extra cost to you. / 该链接可能包含推广返佣参数，不影响您的实际支付价格。
+              </li>
+            )}
           </ul>
 
           <div className="ct-dialog-foot">
@@ -186,7 +194,7 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
                   className="btn-primary btn-compact"
                   href={parsed.href}
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel={target.isAffiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
                   onClick={handleConfirm}
                 >
                   <span>{labels.proceed}</span>

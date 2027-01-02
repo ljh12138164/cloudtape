@@ -24,6 +24,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   ovh_vps: { abbr: "OV", bg: "#000e9c", fg: "#ffffff", shortName: "OVH VPS" },
   ovh_eco: { abbr: "OV", bg: "#123f6d", fg: "#ffffff", shortName: "OVH Eco" },
   verda_vps: { abbr: "VD", bg: "#0f766e", fg: "#ffffff", shortName: "Verda CPU" },
+  azure_vms: { abbr: "AZ", bg: "#0078d4", fg: "#ffffff", shortName: "Azure VMs" },
   openrouter: { abbr: "OR", bg: "#4f46e5", fg: "#ffffff", shortName: "OpenRouter" },
   deepinfra: { abbr: "DI", bg: "#0284c7", fg: "#ffffff", shortName: "DeepInfra" },
   huggingface_router: { abbr: "HF", bg: "#d97706", fg: "#ffffff", shortName: "HF Router" },
@@ -36,6 +37,7 @@ export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
   porkbun: { abbr: "PB", bg: "#db2777", fg: "#ffffff", shortName: "Porkbun" },
   cloudflare_registrar: { abbr: "CF", bg: "#f38020", fg: "#ffffff", shortName: "CF Registrar" },
   cloudflare_infra: { abbr: "CF", bg: "#ea580c", fg: "#ffffff", shortName: "CF R2/D1" },
+  cloudflare_workers: { abbr: "CF", bg: "#f97316", fg: "#ffffff", shortName: "CF Workers" },
 };
 
 export function getProviderBrand(slug?: string, name?: string): ProviderBrand {

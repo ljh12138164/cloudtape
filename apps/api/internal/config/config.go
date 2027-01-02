@@ -58,11 +58,12 @@ type Config struct {
 	MaxConcurrency     int
 	GapBetweenJobs     time.Duration
 	BootDelay          time.Duration
-	CFRelayURL         string
-	CFRelaySecret      string
-	VercelRelayURL     string
-	VercelRelaySecret  string
-	SMTP               SMTPConfig
+	CFRelayURL          string
+	CFRelaySecret       string
+	VercelRelayURL      string
+	VercelRelaySecret   string
+	AffiliateConfigJSON string
+	SMTP                SMTPConfig
 	Sources            []SourceConfig
 }
 
@@ -89,10 +90,11 @@ func Load() (*Config, error) {
 		MaxConcurrency:    maxInt(1, envInt("SCHEDULER_MAX_CONCURRENCY", 1)),
 		GapBetweenJobs:    time.Duration(maxInt(1, envInt("SCHEDULER_GAP_SECONDS", 3))) * time.Second,
 		BootDelay:         time.Duration(maxInt(0, envInt("SCHEDULER_BOOT_DELAY_SECONDS", 5))) * time.Second,
-		CFRelayURL:        strings.TrimSpace(os.Getenv("CF_RELAY_URL")),
-		CFRelaySecret:     strings.TrimSpace(os.Getenv("CF_RELAY_SECRET")),
-		VercelRelayURL:    strings.TrimSpace(os.Getenv("VERCEL_RELAY_URL")),
-		VercelRelaySecret: strings.TrimSpace(os.Getenv("VERCEL_RELAY_SECRET")),
+		CFRelayURL:          strings.TrimSpace(os.Getenv("CF_RELAY_URL")),
+		CFRelaySecret:       strings.TrimSpace(os.Getenv("CF_RELAY_SECRET")),
+		VercelRelayURL:      strings.TrimSpace(os.Getenv("VERCEL_RELAY_URL")),
+		VercelRelaySecret:   strings.TrimSpace(os.Getenv("VERCEL_RELAY_SECRET")),
+		AffiliateConfigJSON: strings.TrimSpace(os.Getenv("AFFILIATE_CONFIG_JSON")),
 		SMTP: SMTPConfig{
 			Enabled:          envBool("SMTP_ENABLED", false),
 			Host:             envStr("SMTP_HOST", "smtp.qq.com"),

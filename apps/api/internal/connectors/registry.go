@@ -18,6 +18,7 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"ovh_eco":           &OVHEcoConnector{Client: client},
 		"bandwagonhost":     &BandwagonHostConnector{Client: client},
 		"verda_vps":         &VerdaConnector{Client: client, Mode: "vps"},
+		"azure_vms":         &AzureVMsConnector{Client: client},
 
 		// Category 2: AI GPU & Inference API
 		"openrouter":         &OpenRouterConnector{Client: client},
@@ -37,5 +38,6 @@ func Registry(client *httpfetch.Client) map[string]scheduler.Connector {
 		"cloudflare_registrar": &CloudflareRegistrarConnector{Client: client},
 		"linode_infra":         &LinodeInfraConnector{Client: client},
 		"cloudflare_infra":     &CloudflareInfraConnector{Client: client},
+		"cloudflare_workers":   &CloudflareWorkersConnector{Client: client},
 	}
 }

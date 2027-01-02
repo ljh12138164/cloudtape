@@ -12,9 +12,11 @@ import (
 	"sync"
 	"time"
 
+	"cloudtape/internal/affiliate"
 	"cloudtape/internal/config"
 	"cloudtape/internal/db"
 	"cloudtape/internal/model"
+	"cloudtape/internal/submit"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -34,12 +36,18 @@ type ReadStore interface {
 	GetProvidersStatus(ctx context.Context) ([]model.ProviderStatus, []model.ScanRun, error)
 }
 
+type SubmissionStore interface {
+	CreateMerchantSubmission(ctx context.Context, rec db.MerchantSubmissionRecord) (int64, error)
+}
+
 type Server struct {
 	cfg               *config.Config
 	store             ReadStore
 	logger            *slog.Logger
 	mux               *http.ServeMux
 	mcpGate           chan struct{}
+	aff               *affiliate.Rewriter
+	prober            *submit.Prober
 	metaMu            sync.Mutex
 	metaCache         *model.MetaResponse
 	metaCacheExp      time.Time
@@ -49,15 +57,39 @@ type Server struct {
 }
 
 func New(cfg *config.Config, store ReadStore, logger *slog.Logger) *Server {
+	aff, err := affiliate.NewFromJSON(cfg.AffiliateConfigJSON)
+	if err != nil {
+		if logger != nil {
+			logger.Warn("invalid AFFILIATE_CONFIG_JSON; affiliate rewriting disabled", "err", err)
+		}
+		aff, _ = affiliate.NewFromJSON("")
+	}
 	s := &Server{
 		cfg:     cfg,
 		store:   store,
 		logger:  logger,
 		mux:     http.NewServeMux(),
 		mcpGate: make(chan struct{}, 2),
+		aff:     aff,
+		prober:  submit.NewProber(),
 	}
 	s.routes()
 	return s
+}
+
+func (s *Server) enrichOffer(o *model.Offer) {
+	if o == nil || s.aff == nil {
+		return
+	}
+	buy, isAff := s.aff.Rewrite(o.ProviderSlug, o.SourceURL)
+	o.BuyURL = buy
+	o.IsAffiliate = isAff
+}
+
+func (s *Server) enrichOffers(items []model.Offer) {
+	for i := range items {
+		s.enrichOffer(&items[i])
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -94,6 +126,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/providers", s.handleProviders)
 	s.mux.HandleFunc("GET /api/v1/providers/{slug}", s.handleProviderDetail)
 	s.mux.HandleFunc("GET /api/v1/status", s.handleStatus)
+	s.mux.HandleFunc("GET /api/v1/merchant-feed-schema.json", s.handleMerchantFeedSchema)
+	s.mux.HandleFunc("POST /api/v1/submissions/probe", s.handleSubmissionProbe)
+	s.mux.HandleFunc("POST /api/v1/submissions", s.handleSubmissionCreate)
 
 	// RSS 2.0 & Atom 1.0 feeds
 	s.mux.HandleFunc("GET /rss.xml", s.handleRSSFeed)
@@ -327,6 +362,7 @@ func (s *Server) handleOffers(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.enrichOffers(items)
 	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"total":  total,
@@ -355,6 +391,8 @@ func (s *Server) handleOfferDetail(w http.ResponseWriter, r *http.Request) {
 	if variants == nil {
 		variants = []model.Offer{}
 	}
+	s.enrichOffer(offer)
+	s.enrichOffers(variants)
 	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history, "variants": variants})
 }
@@ -375,6 +413,8 @@ func (s *Server) handlePlanDetail(w http.ResponseWriter, r *http.Request) {
 	if variants == nil {
 		variants = []model.Offer{}
 	}
+	s.enrichOffer(offer)
+	s.enrichOffers(variants)
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	writeJSON(w, http.StatusOK, map[string]any{"offer": offer, "history": history, "variants": variants})
 }
@@ -386,6 +426,7 @@ func (s *Server) handleAuctions(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.enrichOffers(items)
 	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "items": items})
 }
@@ -491,6 +532,7 @@ func (s *Server) handleProviderDetail(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.enrichOffers(items)
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"provider": found,
@@ -578,6 +620,7 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.enrichOffers(items)
 	found := map[int64]bool{}
 	for _, it := range items {
 		found[it.ID] = true

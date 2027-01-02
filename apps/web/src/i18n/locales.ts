@@ -72,6 +72,7 @@ export const ALL_PROVIDER_SLUGS = [
   "ovh_eco",
   "bandwagonhost",
   "verda_vps",
+  "azure_vms",
   "openrouter",
   "deepinfra",
   "huggingface_router",
@@ -85,4 +86,5 @@ export const ALL_PROVIDER_SLUGS = [
   "cloudflare_registrar",
   "linode_infra",
   "cloudflare_infra",
+  "cloudflare_workers",
 ] as const;
