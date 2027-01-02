@@ -126,11 +126,12 @@ export function CommandSearch({ open, onClose, locale, labels }: CommandSearchPr
       onClose();
       if (offer.is_ephemeral) {
         requestOutboundJump({
-          url: offer.source_url,
+          url: offer.buy_url || offer.source_url,
           title: offer.title,
           provider: offer.provider_name,
           price: formatCurrency(offer.price_amount, offer.currency),
           meta: offer.datacenter || offer.region,
+          isAffiliate: offer.is_affiliate,
         });
       } else {
         window.location.href = `${localizePath("/plan", locale)}?id=${offer.id}`;

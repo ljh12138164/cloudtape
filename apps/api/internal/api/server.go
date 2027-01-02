@@ -15,6 +15,7 @@ import (
 	"cloudtape/internal/affiliate"
 	"cloudtape/internal/config"
 	"cloudtape/internal/db"
+	"cloudtape/internal/mailer"
 	"cloudtape/internal/model"
 	"cloudtape/internal/submit"
 
@@ -48,6 +49,7 @@ type Server struct {
 	mcpGate           chan struct{}
 	aff               *affiliate.Rewriter
 	prober            *submit.Prober
+	mailClient        *mailer.Mailer
 	metaMu            sync.Mutex
 	metaCache         *model.MetaResponse
 	metaCacheExp      time.Time
@@ -77,6 +79,10 @@ func New(cfg *config.Config, store ReadStore, logger *slog.Logger) *Server {
 	return s
 }
 
+func (s *Server) SetMailer(m *mailer.Mailer) {
+	s.mailClient = m
+}
+
 func (s *Server) enrichOffer(o *model.Offer) {
 	if o == nil || s.aff == nil {
 		return
@@ -89,6 +95,21 @@ func (s *Server) enrichOffer(o *model.Offer) {
 func (s *Server) enrichOffers(items []model.Offer) {
 	for i := range items {
 		s.enrichOffer(&items[i])
+	}
+}
+
+func (s *Server) enrichAlert(e *model.OfferHistory) {
+	if e == nil || s.aff == nil {
+		return
+	}
+	buy, isAff := s.aff.Rewrite(e.ProviderSlug, e.SourceURL)
+	e.BuyURL = buy
+	e.IsAffiliate = isAff
+}
+
+func (s *Server) enrichAlerts(items []model.OfferHistory) {
+	for i := range items {
+		s.enrichAlert(&items[i])
 	}
 }
 
@@ -205,6 +226,7 @@ func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.enrichAlerts(events)
 
 	type tapeItem struct {
 		Kind      string   `json:"kind"`
@@ -243,7 +265,7 @@ func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 			OldPrice:  e.OldPrice,
 			Price:     e.NewPrice,
 			Delta:     delta,
-			URL:       e.SourceURL,
+			URL:       firstNonEmpty(e.BuyURL, e.SourceURL),
 			Timestamp: e.RecordedAt.Format(time.RFC3339),
 		})
 	}
@@ -261,6 +283,7 @@ func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			for _, o := range offers {
+				s.enrichOffer(&o)
 				items = append(items, tapeItem{
 					Kind:      "live",
 					Category:  o.Category,
@@ -269,7 +292,7 @@ func (s *Server) handleTape(w http.ResponseWriter, r *http.Request) {
 					Currency:  o.Currency,
 					Price:     o.PriceAmount,
 					Delta:     "IN_STOCK",
-					URL:       o.SourceURL,
+					URL:       firstNonEmpty(o.BuyURL, o.SourceURL),
 					Timestamp: o.LastSeenAt.Format(time.RFC3339),
 				})
 			}
@@ -441,6 +464,7 @@ func (s *Server) handleAlerts(w http.ResponseWriter, r *http.Request) {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	s.enrichAlerts(items)
 	w.Header().Set("Cache-Control", "public, max-age=30")
 	writeJSON(w, http.StatusOK, map[string]any{"total": len(items), "limit": limit, "offset": offset, "items": items})
 }

@@ -22,6 +22,8 @@ export interface AlertEventDTO {
   old_price?: number | null;
   new_price: number;
   source_url: string;
+  buy_url?: string;
+  is_affiliate?: boolean;
   recorded_at: string;
 }
 
@@ -339,10 +341,11 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                                 <a href={`${planBase}?id=${ev.offer_id}`} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.offer_title}</a>
                               ) : (
                                 <a
-                                  href={ev.source_url}
+                                  href={ev.buy_url || ev.source_url}
                                   target="_blank"
-                                  rel="noopener noreferrer"
+                                  rel={ev.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
                                   data-outbound-buy="1"
+                                  data-outbound-affiliate={ev.is_affiliate ? "1" : "0"}
                                   data-outbound-title={ev.offer_title}
                                   data-outbound-provider={ev.provider_name}
                                   data-outbound-price={formatCurrency(ev.new_price, ev.currency)}
@@ -352,10 +355,11 @@ export function AlertsWorkspace({ locale, t, planBase, providers, initialEvents 
                                 </a>
                               )}
                               <a
-                                href={ev.source_url}
+                                href={ev.buy_url || ev.source_url}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel={ev.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
                                 data-outbound-buy="1"
+                                data-outbound-affiliate={ev.is_affiliate ? "1" : "0"}
                                 data-outbound-title={ev.offer_title}
                                 data-outbound-provider={ev.provider_name}
                                 data-outbound-price={formatCurrency(ev.new_price, ev.currency)}

@@ -105,6 +105,7 @@ func main() {
 			go sched.Start(ctx)
 		}
 		srv := api.New(cfg, store, logger)
+		srv.SetMailer(mailClient)
 		httpSrv := &http.Server{
 			Addr:              cfg.AppAddr,
 			Handler:           srv.Handler(),

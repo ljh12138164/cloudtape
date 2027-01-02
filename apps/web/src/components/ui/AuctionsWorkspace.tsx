@@ -414,10 +414,11 @@ export function AuctionsWorkspace({ locale, t, initialItems }: AuctionsWorkspace
                           </button>
                           <a
                             className="inspect-link"
-                            href={o.source_url}
+                            href={o.buy_url || o.source_url}
                             target="_blank"
-                            rel="noopener noreferrer"
+                            rel={o.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
                             data-outbound-buy="1"
+                            data-outbound-affiliate={o.is_affiliate ? "1" : "0"}
                             data-outbound-title={o.title}
                             data-outbound-provider={o.provider_name}
                             data-outbound-price={formatCurrency(o.price_amount, o.currency)}

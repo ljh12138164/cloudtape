@@ -93,11 +93,12 @@ export function HomeShowcase({ locale, samples: initialSamples, radarBase, planB
   const openOffer = (o: OfferDTO) => {
     if (o.is_ephemeral) {
       requestOutboundJump({
-        url: o.source_url,
+        url: o.buy_url || o.source_url,
         title: o.title,
         provider: o.provider_name,
         price: formatCurrency(o.price_amount, o.currency),
         meta: o.datacenter || o.region,
+        isAffiliate: o.is_affiliate,
       });
     } else {
       window.location.href = `${planBase}?id=${o.id}`;

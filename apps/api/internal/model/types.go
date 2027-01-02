@@ -89,6 +89,8 @@ type OfferHistory struct {
 	OfferSlug    string    `json:"offer_slug,omitempty"`
 	Region       string    `json:"region,omitempty"`
 	SourceURL    string    `json:"source_url,omitempty"`
+	BuyURL       string    `json:"buy_url,omitempty"`
+	IsAffiliate  bool      `json:"is_affiliate,omitempty"`
 	Category     string    `json:"category"`
 	EventType    string    `json:"event_type"`
 	Currency     string    `json:"currency"`

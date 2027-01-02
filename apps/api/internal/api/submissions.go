@@ -1,15 +1,27 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"cloudtape/internal/db"
+	"cloudtape/internal/mailer"
 	"cloudtape/internal/submit"
 )
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
 
 func clientIPFromRequest(r *http.Request) string {
 	if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
@@ -120,6 +132,28 @@ func (s *Server) handleSubmissionCreate(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		s.writeErr(w, http.StatusInternalServerError, err)
 		return
+	}
+
+	if s.mailClient != nil && s.mailClient.Enabled() {
+		payload := mailer.AlertPayload{
+			ProviderSlug: fmt.Sprintf("submission-%d", id),
+			ProviderName: in.ProviderName,
+			Category:     in.Category,
+			SourceURL:    in.FeedURL,
+			AlertType:    "MERCHANT_SUBMISSION",
+			HTTPStatus:   probe.HTTPStatus,
+			CurrCount:    probe.OfferCount,
+			ErrorMessage: fmt.Sprintf("New merchant submission #%d (%s) from %s; website=%s; probe_ok=%v", id, in.FeedType, in.ContactEmail, in.WebsiteURL, probe.OK),
+			RawSnippet:   string(summaryBytes),
+			ObservedAt:   time.Now().UTC(),
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if _, _, mErr := s.mailClient.SendAlert(ctx, payload); mErr != nil && s.logger != nil {
+				s.logger.Warn("merchant submission mail notification failed", "submission_id", id, "err", mErr)
+			}
+		}()
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
