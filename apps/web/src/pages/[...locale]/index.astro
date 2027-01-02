@@ -217,7 +217,19 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
             const secs = Number(s.reduce_next_s || 0);
             const mins = Math.max(1, Math.round(secs / 60));
             return (
-              <a class="showcase-row" href={o.source_url} target="_blank" rel="noopener">
+              <a
+                class="showcase-row"
+                href={o.buy_url || o.source_url}
+                target="_blank"
+                rel={o.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
+                data-outbound-buy="1"
+                data-outbound-affiliate={o.is_affiliate ? "1" : "0"}
+                data-outbound-title={o.title}
+                data-outbound-provider={o.provider_name || "Hetzner Auction"}
+                data-outbound-price={`${formatCurrency(o.price_amount, o.currency)}${mStr.perMo}`}
+                data-outbound-meta={o.datacenter || o.region}
+                data-outbound-placement="home_auction"
+              >
                 <div class="plan-cell">
                   <span class="prov-mark prov-mark-sm" aria-hidden="true">{hzBrand.abbr}</span>
                   <div class="plan-cell-body">
@@ -248,7 +260,18 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
             const evLabel = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
             const b = getProviderBrand(ev.provider_slug, ev.provider_name);
             return (
-              <a class="showcase-row" href={ev.source_url} target="_blank" rel="noopener">
+              <a
+                class="showcase-row"
+                href={ev.buy_url || ev.source_url}
+                target="_blank"
+                rel={ev.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer"}
+                data-outbound-buy="1"
+                data-outbound-affiliate={ev.is_affiliate ? "1" : "0"}
+                data-outbound-title={ev.offer_title}
+                data-outbound-provider={ev.provider_name}
+                data-outbound-price={formatCurrency(ev.new_price, ev.currency)}
+                data-outbound-placement="home_alert"
+              >
                 <div class="plan-cell">
                   <span class="prov-mark prov-mark-sm" aria-hidden="true">{b.abbr}</span>
                   <div class="plan-cell-body">
@@ -369,7 +392,10 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
             const secs = Number(s.reduce_next_s || 0);
             const mins = Math.max(1, Math.round(secs / 60));
             const drop = s.fixed_price ? fixedPriceLabel : (mins >= 60 ? `${Math.floor(mins / 60)}${hrUnit} ${mins % 60}${minUnit}` : `${mins}${minUnit}`);
-            return `<a class="showcase-row" href="${esc(o.source_url)}" target="_blank" rel="noopener">
+            const href = o.buy_url || o.source_url;
+            const rel = o.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer";
+            const priceText = `${fmtCur(o.price_amount, o.currency)}${perMo}`;
+            return `<a class="showcase-row" href="${esc(href)}" target="_blank" rel="${rel}" data-outbound-buy="1" data-outbound-affiliate="${o.is_affiliate ? "1" : "0"}" data-outbound-title="${esc(o.title)}" data-outbound-provider="${esc(o.provider_name || "Hetzner Auction")}" data-outbound-price="${esc(priceText)}" data-outbound-meta="${esc(o.datacenter || o.region || "")}" data-outbound-placement="home_auction">
               <div class="plan-cell">
                 <span class="prov-mark prov-mark-sm" aria-hidden="true">HZ</span>
                 <div class="plan-cell-body">
@@ -395,7 +421,10 @@ const hzBrand = getProviderBrand("hetzner_auction", "Hetzner");
             const cls = ev.event_type === "price_drop" ? "tag-drop" : (ev.event_type === "restock" || ev.event_type === "new") ? "tag-restock" : "";
             const label = evMap[ev.event_type] || String(ev.event_type || "").toUpperCase();
             const abbr = (brands[ev.provider_slug] && brands[ev.provider_slug].abbr) || String(ev.provider_name || "CL").slice(0, 2).toUpperCase();
-            return `<a class="showcase-row" href="${esc(ev.source_url)}" target="_blank" rel="noopener">
+            const href = ev.buy_url || ev.source_url;
+            const rel = ev.is_affiliate ? "sponsored noopener noreferrer" : "noopener noreferrer";
+            const priceText = fmtCur(ev.new_price, ev.currency);
+            return `<a class="showcase-row" href="${esc(href)}" target="_blank" rel="${rel}" data-outbound-buy="1" data-outbound-affiliate="${ev.is_affiliate ? "1" : "0"}" data-outbound-title="${esc(ev.offer_title)}" data-outbound-provider="${esc(ev.provider_name)}" data-outbound-price="${esc(priceText)}" data-outbound-placement="home_alert">
               <div class="plan-cell">
                 <span class="prov-mark prov-mark-sm" aria-hidden="true">${esc(abbr)}</span>
                 <div class="plan-cell-body">

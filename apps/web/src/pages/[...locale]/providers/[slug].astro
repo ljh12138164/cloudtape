@@ -124,7 +124,15 @@ const jsonLd = [
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       {websiteUrl && (
-        <a class="btn-primary btn-compact" href={websiteUrl} target="_blank" rel="noopener">
+        <a
+          class="btn-primary btn-compact"
+          href={websiteUrl}
+          target="_blank"
+          rel="noopener"
+          data-umami-event="outbound_provider"
+          data-umami-event-provider={slug}
+          data-umami-event-placement="provider_header"
+        >
           {t.drawer.verifyCta} →
         </a>
       )}

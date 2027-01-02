@@ -180,7 +180,14 @@ const updatedDate = validUpdated ? validUpdated.slice(0, 10) : undefined;
         {sourceUrl && (
           <>
             {" "}
-            <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{c.officialLink}</a>.
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-umami-event="outbound_provider"
+              data-umami-event-provider={subject}
+              data-umami-event-placement="geo_summary"
+            >{c.officialLink}</a>.
           </>
         )}
       </p>
@@ -196,8 +203,10 @@ const updatedDate = validUpdated ? validUpdated.slice(0, 10) : undefined;
     <div class="geo-summary-meta">
       <span>
         {c.networkLbl}:{" "}
-        <a href="https://price.ljhboard.cn/">PriceTape</a> ·{" "}
-        <a href="https://software.ljhboard.cn/">SoftRack</a> ·{" "}
+        <a href="https://free.ljhboard.cn/" data-umami-event="crosslink_click" data-umami-event-target="free">FreeTape</a> ·{" "}
+        <a href="https://status.ljhboard.cn/" data-umami-event="crosslink_click" data-umami-event-target="status">StatusTape</a> ·{" "}
+        <a href="https://price.ljhboard.cn/" data-umami-event="crosslink_click" data-umami-event-target="price">PriceTape</a> ·{" "}
+        <a href="https://software.ljhboard.cn/" data-umami-event="crosslink_click" data-umami-event-target="software">SoftRack</a> ·{" "}
         <a href="https://github.com/ljh12138164/cloudtape" target="_blank" rel="noopener noreferrer">GitHub</a>
       </span>
     </div>

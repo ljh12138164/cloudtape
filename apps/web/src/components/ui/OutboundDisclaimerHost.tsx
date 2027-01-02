@@ -50,20 +50,25 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
       if (detail?.url) setTarget(detail);
     };
 
+    const trackDirectAnchor = (el: HTMLAnchorElement, href: string) => {
+      const parsedDirect = parseOutboundUrl(href);
+      trackUmami("outbound_buy", {
+        provider: el.getAttribute("data-outbound-provider") || parsedDirect.host || undefined,
+        host: parsedDirect.host || undefined,
+        price: el.getAttribute("data-outbound-price") || undefined,
+        placement: el.getAttribute("data-outbound-placement") || undefined,
+        is_affiliate: el.getAttribute("data-outbound-affiliate") === "1" ? "1" : "0",
+      });
+    };
+
     const onDocumentClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      if (e.defaultPrevented || e.button !== 0) return;
       const el = (e.target as HTMLElement | null)?.closest?.("a[data-outbound-buy='1']") as HTMLAnchorElement | null;
       if (!el) return;
       const href = el.getAttribute("href") || "";
       if (!href) return;
-      if (isOutboundDisclaimerSkipped()) {
-        const parsedDirect = parseOutboundUrl(href);
-        trackUmami("outbound_buy", {
-          provider: el.getAttribute("data-outbound-provider") || parsedDirect.host || undefined,
-          host: parsedDirect.host || undefined,
-          price: el.getAttribute("data-outbound-price") || undefined,
-          is_affiliate: el.getAttribute("data-outbound-affiliate") === "1" ? "1" : "0",
-        });
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || isOutboundDisclaimerSkipped()) {
+        trackDirectAnchor(el, href);
         return;
       }
       e.preventDefault();
@@ -77,11 +82,22 @@ export function OutboundDisclaimerHost({ labels }: OutboundDisclaimerHostProps) 
       });
     };
 
+    const onDocumentAuxClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 1) return;
+      const el = (e.target as HTMLElement | null)?.closest?.("a[data-outbound-buy='1']") as HTMLAnchorElement | null;
+      if (!el) return;
+      const href = el.getAttribute("href") || "";
+      if (!href) return;
+      trackDirectAnchor(el, href);
+    };
+
     window.addEventListener(OUTBOUND_JUMP_EVENT, onCustomJump);
     document.addEventListener("click", onDocumentClick);
+    document.addEventListener("auxclick", onDocumentAuxClick);
     return () => {
       window.removeEventListener(OUTBOUND_JUMP_EVENT, onCustomJump);
       document.removeEventListener("click", onDocumentClick);
+      document.removeEventListener("auxclick", onDocumentAuxClick);
     };
   }, []);
 
