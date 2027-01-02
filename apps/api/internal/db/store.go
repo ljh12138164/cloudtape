@@ -620,7 +620,7 @@ func (s *Store) QueryOffers(ctx context.Context, f OfferFilter) ([]model.Offer, 
 	case "dedicated":
 		where = append(where, "o.sub_category IN ('auction', 'dedicated', 'dedicated-eco')")
 	case "infra":
-		where = append(where, "o.sub_category IN ('database', 'object-storage')")
+		where = append(where, "o.sub_category <> 'domain'")
 	default:
 		where = append(where, fmt.Sprintf("LOWER(o.sub_category) = LOWER($%d)", idx))
 		args = append(args, strings.TrimSpace(f.SubCategory))

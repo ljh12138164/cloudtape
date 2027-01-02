@@ -228,6 +228,68 @@ const POLICIES: Record<string, ProviderPolicyRecord> = {
     overage: ["R2 出网流量永久 $0，仅按存储与读写次数计费", "$0 egress forever on R2; pay storage + ops only"],
     extras: ["S3 兼容 / 全球边缘节点 / 免费额度大方", "S3-compatible / Global edge / Generous free tier"],
   },
+  digitalocean: {
+    payments: ["信用卡 / PayPal / Apple Pay / Google Pay", "Card / PayPal / Apple Pay / Google Pay"],
+    kyc: ["新号偶发绑卡或身份风控验证", "Occasional card or identity check on new accounts"],
+    refund: ["按秒计费、月封顶，删机即停", "Per-second billing with monthly cap; stop on destroy"],
+    overage: ["账号共享流量池，超出 $0.01/GB", "Pooled transfer; $0.01/GB overage"],
+    extras: ["全球多机房 / 免费 VPC & 防火墙 / 快照 & 块存储", "Global regions / Free VPC & Firewalls / Snapshots & Volumes"],
+  },
+  digitalocean_gpu: {
+    payments: ["信用卡 / PayPal / 企业账单", "Card / PayPal / Enterprise invoicing"],
+    kyc: ["部分高配多卡 GPU 需申请配额", "Multi-GPU quotas may require support approval"],
+    billing: ["按秒计费、透明小时单价", "Per-second billing with transparent hourly rates"],
+    overage: ["含大额出网流量配额，本地高速临时盘免费", "Generous included bandwidth + local scratch NVMe"],
+    extras: ["H100 / H200 / MI300X 现货集群 / 1-Click AI 镜像", "H100 / H200 / MI300X nodes / 1-Click AI images"],
+  },
+  oci: {
+    payments: ["国际信用卡（需预授权验证，不收预付款）", "International credit card (verification hold only)"],
+    kyc: ["风控较严（不支持虚拟卡/预付卡）", "Strict anti-fraud check (no prepaid/virtual cards)"],
+    refund: ["按秒按量计费，Always Free 档永久免费", "Pay-as-you-go per second; Always Free tier included"],
+    overage: ["每月含 10 TB 免费出网流量，超出 $0.0085/GB 起", "10 TB/mo free outbound; from $0.0085/GB thereafter"],
+    extras: ["全球区域同价 / Ampere A1 4核24G 永久免费 / 灵活配比", "Uniform global pricing / Always Free A1 ARM / Flex shapes"],
+  },
+  oci_gpu: {
+    payments: ["国际信用卡 / 企业合约", "Credit card / Enterprise contract"],
+    kyc: ["需升级付费账号并申请 GPU 服务配额", "Requires paid account + GPU service limit approval"],
+    billing: ["按卡小时计费，全球统一单价", "Per-GPU hourly billing; uniform global rates"],
+    overage: ["含 10 TB/月免费出网流量", "10 TB/mo free outbound transfer"],
+    extras: ["RDMA 集群互联 / H100 / H200 / L40S / MI300X", "RDMA cluster networking / H100 / H200 / L40S / MI300X"],
+  },
+  fly_io: {
+    payments: ["信用卡 / 预付额度（个人免费档含 $5/月）", "Card / Prepaid credits ($5/mo Free plan allowance)"],
+    kyc: ["免 KYC，绑卡防滥用验证", "No KYC; card verification for anti-abuse"],
+    refund: ["按秒计费，停机仅收根卷存储费", "Per-second billing; stopped Machines pay rootfs only"],
+    overage: ["欧美出网 $0.02/GB，亚太 $0.04/GB，入网免费", "Egress $0.02/GB NA/EU, $0.04/GB APAC; ingress free"],
+    extras: ["35+ 全球边缘节点 / 共享 IPv4 免费 / 内置 Anycast", "35+ edge regions / Free shared IPv4 / Built-in Anycast"],
+  },
+  chutes: {
+    payments: ["信用卡 / Crypto (TAO)", "Card / Crypto (TAO)"],
+    kyc: ["免 KYC，注册即拿 API Key", "No KYC; instant API key"],
+    billing: ["按百万 Token 计费，支持 Prompt Cache", "Per-1M-token billing with Prompt Cache discounts"],
+    zdr: ["支持 TEE 机密计算节点，不留存对话训练", "TEE confidential compute available; no training on inputs"],
+    extras: ["OpenAI SDK 兼容 / 开源模型低价推理 / 标注量化精度", "OpenAI-compatible / Low-cost open weights / Explicit quantization"],
+  },
+  aquanode: {
+    payments: ["信用卡 / Crypto 预充值", "Card / Crypto prepaid balance"],
+    kyc: ["免 KYC，即充即租", "No KYC; instant GPU rental"],
+    billing: ["聚合多家算力云实时按小时地板价", "Aggregates live hourly floors across multiple GPU clouds"],
+    overage: ["存储与带宽按底层算力商标准计费", "Storage and egress follow underlying provider rates"],
+    extras: ["覆盖 B200 / H200 / H100 / RTX 4090 / 标注认证状态", "Covers B200 / H200 / H100 / RTX 4090 / Verified badge"],
+  },
+  roamdune: {
+    payments: ["信用卡 / Apple Pay / Google Pay（支持多币种）", "Card / Apple Pay / Google Pay (multi-currency)"],
+    kyc: ["免 KYC，即买即扫码激活", "No KYC; instant QR activation"],
+    hotspot: ["支持热点共享（Tethering）", "Tethering / hotspot supported"],
+    extras: ["C 端旅行流量包 / 支持原卡续充 / 标注 5G 运营商", "B2C travel plans / Top-up supported / Lists 5G carriers"],
+  },
+  bunny_net: {
+    payments: ["信用卡 / PayPal / 加密货币（最低月费 $1）", "Card / PayPal / Crypto ($1/mo minimum)"],
+    kyc: ["免 KYC，即开即用", "No KYC; instant activation"],
+    billing: ["纯按量计费，Standard 与 Volume 双档可选", "Pay-as-you-go with Standard (119 PoPs) & Volume tiers"],
+    overage: ["存储到 CDN 回源流量免费，API 请求免费", "Free storage-to-CDN traffic and free API requests"],
+    extras: ["119 全球节点 / 欧盟隐私合规 / Edge Storage 多区复制", "119 global PoPs / GDPR compliant / Geo-replicated storage"],
+  },
 };
 
 export function getPolicyFieldLabel(field: PolicyFieldKey, locale: SupportedLocale): string {
@@ -254,12 +316,12 @@ export function getProviderPolicyRows(
     category === "vps"
       ? ["payments", "kyc", "refund", "overage", "extras"]
       : category === "ai"
-      ? slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router"
+      ? slug === "openrouter" || slug === "deepinfra" || slug === "huggingface_router" || slug === "chutes"
         ? ["payments", "billing", "zdr", "kyc", "extras"]
         : ["payments", "billing", "overage", "kyc", "extras"]
       : category === "esim"
       ? ["payments", "kyc", "hotspot", "extras"]
-      : slug === "porkbun" || slug === "cloudflare_registrar"
+      : slug === "porkbun" || slug === "cloudflare_registrar" || slug === "namesilo"
       ? ["dnsLock", "whois", "emailFwd", "payments", "extras"]
       : ["payments", "billing", "overage", "extras"];
 

@@ -111,6 +111,9 @@ export function RadarWorkspace({
   const [savedOnly, setSavedOnly] = useState<boolean>(false);
   const [watchIds, setWatchIds] = useState<number[]>([]);
   const [rssCopied, setRssCopied] = useState<boolean>(false);
+  const [jsonExported, setJsonExported] = useState<boolean>(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState<string>("");
+  const tabRefs = useRef<Partial<Record<MarketKey, HTMLButtonElement | null>>>({});
   const [crossMarkets, setCrossMarkets] = useState<Array<{ market: MarketKey; sub?: "domain" | "infra"; label: string; count: number }>>([]);
 
   const [items, setItems] = useState<OfferDTO[]>(initialOffers);
@@ -540,6 +543,7 @@ export function RadarWorkspace({
     try {
       await navigator.clipboard.writeText(url);
       setRssCopied(true);
+      setLiveAnnouncement(isZh ? "已复制当前筛选 RSS 链接" : "Filtered RSS URL copied");
       window.setTimeout(() => setRssCopied(false), 1600);
     } catch {
       window.open(url, "_blank");
@@ -589,12 +593,14 @@ export function RadarWorkspace({
     status === "in_stock" ? "stock-in" : status === "low_stock" ? "stock-low" : "stock-out";
 
   const visibleProviders = useMemo(() => {
+    const llmSlugs = new Set(["openrouter", "deepinfra", "huggingface_router", "chutes"]);
+    const domainSlugs = new Set(["porkbun", "cloudflare_registrar", "namesilo"]);
     if (market === "vps") return providers.filter((p) => p.category === "vps");
-    if (market === "llm") return providers.filter((p) => ["openrouter", "deepinfra"].includes(p.slug));
-    if (market === "gpu") return providers.filter((p) => ["runpod", "shadeform"].includes(p.slug));
+    if (market === "llm") return providers.filter((p) => p.category === "ai" && llmSlugs.has(p.slug));
+    if (market === "gpu") return providers.filter((p) => p.category === "ai" && !llmSlugs.has(p.slug));
     if (market === "esim") return providers.filter((p) => p.category === "esim");
-    if (cloudSub === "domain") return providers.filter((p) => ["porkbun", "cloudflare_registrar"].includes(p.slug));
-    return providers.filter((p) => ["linode_infra", "cloudflare_infra"].includes(p.slug));
+    if (cloudSub === "domain") return providers.filter((p) => p.category === "cloud" && domainSlugs.has(p.slug));
+    return providers.filter((p) => p.category === "cloud" && !domainSlugs.has(p.slug));
   }, [providers, market, cloudSub]);
 
   const sortOptions = useMemo(() => {
@@ -800,19 +806,37 @@ export function RadarWorkspace({
       <section className="sticky-filter-bar" aria-label={t.pages.radarTitle}>
         <div className="filter-bar-row" style={{ justifyContent: "space-between" }}>
           <div className="channel-tabs" role="tablist">
-            {(["vps", "llm", "gpu", "esim", "domains"] as const).map((mk) => (
+            {(["vps", "llm", "gpu", "esim", "domains"] as const).map((mk, idx, list) => (
               <button
                 key={mk}
+                ref={(el) => {
+                  tabRefs.current[mk] = el;
+                }}
                 className={market === mk ? "channel-tab active" : "channel-tab"}
                 role="tab"
                 aria-selected={market === mk}
+                tabIndex={market === mk ? 0 : -1}
                 type="button"
                 onClick={() => switchMarket(mk)}
+                onKeyDown={(e) => {
+                  let nextIdx = -1;
+                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % list.length;
+                  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + list.length) % list.length;
+                  else if (e.key === "Home") nextIdx = 0;
+                  else if (e.key === "End") nextIdx = list.length - 1;
+                  if (nextIdx >= 0) {
+                    e.preventDefault();
+                    const nextMk = list[nextIdx]!;
+                    switchMarket(nextMk);
+                    tabRefs.current[nextMk]?.focus();
+                  }
+                }}
               >
                 <span>{mStr.tabs[mk]}</span>
               </button>
             ))}
           </div>
+          <span className="sr-only" role="status" aria-live="polite">{liveAnnouncement}</span>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <span className="update-stamp" style={{ visibility: updatedLabel ? "visible" : "hidden" }}>
@@ -857,11 +881,15 @@ export function RadarWorkspace({
                 a.href = url;
                 a.download = `cloudtape-${market}-${new Date().toISOString().slice(0, 10)}.json`;
                 a.click();
-                URL.revokeObjectURL(url);
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                setJsonExported(true);
+                setLiveAnnouncement(isZh ? `已导出 ${items.length} 条 JSON 数据` : `Exported ${items.length} offers as JSON`);
+                window.setTimeout(() => setJsonExported(false), 1800);
               }}
               title={isZh ? "导出当前筛选结果为 JSON" : "Export current filtered offers as JSON"}
             >
-              <span>{isZh ? "导出 JSON" : "JSON"}</span>
+              {jsonExported && <Check size={11.5} aria-hidden="true" />}
+              <span>{jsonExported ? (isZh ? "已导出 JSON" : "Exported") : isZh ? "导出 JSON" : "JSON"}</span>
             </button>
             <button
               type="button"

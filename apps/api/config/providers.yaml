@@ -331,3 +331,134 @@ sources:
     ephemeral: false
     enabled: true
     notes: "Official Markdown pricing for Cloudflare Workers Free/Paid plans and Workers KV storage."
+
+  # --- Phase-2 & Researched Zero-Auth Sources ---
+  - slug: digitalocean
+    name: DigitalOcean Droplets
+    category: vps
+    connector: digitalocean
+    website_url: https://www.digitalocean.com/pricing/droplets
+    source_url: https://api.digitalocean.com/v2/catalog/product-groups/droplets/skus?page_size=100
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 375
+    ephemeral: false
+    enabled: true
+    notes: "Official zero-auth DigitalOcean Public Catalog v2 API for Shared, CPU-Optimized, General Purpose, and Memory-Optimized Droplets."
+
+  - slug: digitalocean_gpu
+    name: DigitalOcean GPU Droplets
+    category: ai
+    connector: digitalocean_gpu
+    website_url: https://www.digitalocean.com/pricing/gpu-droplets
+    source_url: https://api.digitalocean.com/v2/catalog/product-groups/gpu-droplets/skus?page_size=100
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 390
+    ephemeral: false
+    enabled: true
+    notes: "Official zero-auth DigitalOcean GPU Droplets hourly USD pricing (H100, H200, MI300X, RTX)."
+
+  - slug: oci
+    name: Oracle Cloud (OCI) VMs
+    category: vps
+    connector: oci
+    website_url: https://www.oracle.com/cloud/compute/pricing/
+    source_url: https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode=USD
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 405
+    ephemeral: false
+    enabled: true
+    notes: "Official zero-auth OCI global price list (Ampere A1/A2 ARM, AMD E4/E5/E6, Intel X9 Flex VM bundles, 10TB/mo free outbound)."
+
+  - slug: oci_gpu
+    name: Oracle Cloud (OCI) GPU
+    category: ai
+    connector: oci_gpu
+    website_url: https://www.oracle.com/cloud/compute/pricing/#compute-gpu
+    source_url: https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode=USD
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 420
+    ephemeral: false
+    enabled: true
+    notes: "Official zero-auth OCI GPU hourly USD pricing (L40S, A10, A100, MI300X, H100, H200)."
+
+  - slug: fly_io
+    name: Fly.io Machines
+    category: vps
+    connector: fly_io
+    website_url: https://fly.io/docs/about/pricing/
+    source_url: https://fly.io/docs/about/pricing.md
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 435
+    ephemeral: false
+    enabled: true
+    notes: "Official Fly.io Markdown pricing table for Shared & Performance Machines (US East iad baseline, $5/mo Free plan credit)."
+
+  - slug: chutes
+    name: Chutes AI API
+    category: ai
+    connector: chutes
+    website_url: https://chutes.ai/
+    source_url: https://llm.chutes.ai/v1/models
+    relay: none
+    interval_minutes: 60
+    stagger_seconds: 450
+    ephemeral: false
+    enabled: true
+    notes: "Live decentralized open-weight LLM inference token pricing (USD per 1M input/output/cache tokens)."
+
+  - slug: aquanode
+    name: Aquanode GPU Market
+    category: ai
+    connector: aquanode
+    website_url: https://aquanode.io/
+    source_url: https://server.aquanode.io/api/v1/marketplace
+    relay: none
+    interval_minutes: 30
+    stagger_seconds: 465
+    ephemeral: false
+    enabled: true
+    notes: "Zero-auth multi-cloud GPU marketplace aggregated to lowest live hourly floor per GPU model, count, country, and provider."
+
+  - slug: roamdune
+    name: Roamdune eSIM
+    category: esim
+    connector: roamdune
+    website_url: https://roamdune.com/
+    source_url: https://roamdune.com/api/products
+    relay: none
+    interval_minutes: 360
+    stagger_seconds: 480
+    ephemeral: false
+    enabled: true
+    notes: "Zero-auth B2C global travel eSIM catalog with per-GB pricing, 5G/4G carrier info, and top-up flags (<1GB packs filtered)."
+
+  - slug: bunny_net
+    name: Bunny.net CDN & Storage
+    category: cloud
+    connector: bunny_net
+    website_url: https://bunny.net/pricing/
+    source_url: https://bunny.net/docs/cdn/pricing.md
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 495
+    ephemeral: false
+    enabled: true
+    notes: "Official Markdown pricing for Bunny CDN Standard/Volume tiers and Bunny Edge Storage (HDD/SSD, free CDN & API egress)."
+
+  - slug: namesilo
+    name: NameSilo Domains
+    category: cloud
+    connector: namesilo
+    website_url: https://www.namesilo.com/pricing
+    source_url: https://www.namesilo.com/api/getPrices?version=1&type=json
+    relay: none
+    interval_minutes: 720
+    stagger_seconds: 510
+    ephemeral: false
+    enabled: false
+    notes: "ICANN TLD pricing via NameSilo API (requires free NAMESILO_API_KEY env var; disabled by default until configured)."

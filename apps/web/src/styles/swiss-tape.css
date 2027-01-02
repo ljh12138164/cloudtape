@@ -413,9 +413,11 @@ body.has-compare-bar .main-wrap {
   gap: 6px;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 110ms ease, border-color 110ms ease;
+  touch-action: manipulation;
+  transition: background 110ms ease, border-color 110ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .btn-primary:hover { background: var(--cta-hover); border-color: var(--cta-hover); }
+.btn-primary:active:not(:disabled) { transform: scale(0.97); }
 
 .btn-ghost {
   height: 34px;
@@ -433,9 +435,11 @@ body.has-compare-bar .main-wrap {
   gap: 6px;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 110ms ease, background 110ms ease, color 110ms ease;
+  touch-action: manipulation;
+  transition: border-color 110ms ease, background 110ms ease, color 110ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .btn-ghost:hover { border-color: var(--border-strong); background: var(--bg-subtle); color: var(--ink); }
+.btn-ghost:active:not(:disabled) { transform: scale(0.97); }
 .btn-ghost.active { border-color: var(--stock-warn-line); background: var(--stock-warn-bg); color: var(--stock-warn); }
 .btn-compact { height: 30px; padding: 0 10px; font-size: 12px; }
 
@@ -570,9 +574,11 @@ body.has-compare-bar .main-wrap {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color 100ms ease, background 100ms ease, color 100ms ease;
+  touch-action: manipulation;
+  transition: border-color 100ms ease, background 100ms ease, color 100ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .chip-btn:hover { border-color: var(--border-strong); background: var(--bg-subtle); color: var(--ink); }
+.chip-btn:active:not(:disabled) { transform: scale(0.97); }
 .chip-btn.active { background: var(--cta-bg); color: var(--cta-fg); border-color: var(--cta-bg); font-weight: 600; }
 html[data-theme="dark"] .chip-btn.active { background: #27272a; color: #fafafa; border-color: #52525b; }
 
@@ -1001,7 +1007,7 @@ tr:hover .row-chevron, .showcase-row:hover .row-chevron { color: var(--ink); }
   transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0s;
 }
 .drawer-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.drawer-body { padding: 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 18px; }
+.drawer-body { padding: 18px; overflow-y: auto; overscroll-behavior: contain; flex: 1; display: flex; flex-direction: column; gap: 18px; }
 .drawer-foot { padding: 14px 18px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; background: var(--bg-canvas); }
 .kv-list { display: flex; flex-direction: column; border-top: 1px solid var(--border-hair); }
 .kv-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border-hair); font-size: 12.5px; }
@@ -1186,7 +1192,11 @@ tr:hover .row-chevron, .showcase-row:hover .row-chevron { color: var(--ink); }
   animation: ct-shimmer 1.4s ease-in-out infinite;
   vertical-align: middle;
 }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--bg-subtle); } .drawer-panel, .drawer-backdrop { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: none; background: var(--bg-subtle); }
+  .drawer-panel, .drawer-backdrop, .btn-primary, .btn-ghost, .chip-btn, .ct-select-icon, .geo-summary-chev { transition: none; }
+  .btn-primary:active, .btn-ghost:active, .chip-btn:active { transform: none; }
+}
 .sk-line { height: 12px; width: 100%; display: block; }
 .sk-line-sm { height: 9px; width: 65%; display: block; margin-top: 5px; }
 .sk-pill { height: 18px; width: 58px; }
@@ -1310,6 +1320,7 @@ html[data-theme="dark"] .ct-dialog::backdrop {
   gap: 14px;
   max-height: calc(100vh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .ct-dialog-head {
   display: flex;
