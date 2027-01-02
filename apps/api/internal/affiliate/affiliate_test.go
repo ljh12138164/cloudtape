@@ -51,3 +51,20 @@ func TestRewriterParamAndTemplate(t *testing.T) {
 		t.Fatalf("unexpected template rewrite: %q aff=%v", u, aff)
 	}
 }
+
+func TestRewriterBandwagonPIDTemplate(t *testing.T) {
+	rw, err := NewFromJSON(`{"bandwagonhost":{"enabled":true,"url_template":"https://bwh81.net/aff.php?aff=87114&pid={pid}"}}`)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+
+	u, aff := rw.Rewrite("bandwagonhost", "https://bwh81.net/cart.php?a=add&pid=45&billingcycle=annually&configoption%5B10%5D=39")
+	if !aff || u != "https://bwh81.net/aff.php?aff=87114&pid=45" {
+		t.Fatalf("unexpected pid rewrite: %q aff=%v", u, aff)
+	}
+
+	u, aff = rw.Rewrite("bandwagonhost", "https://bwh81.net/vps-hosting.php")
+	if !aff || u != "https://bwh81.net/aff.php?aff=87114" {
+		t.Fatalf("unexpected fallback rewrite without pid: %q aff=%v", u, aff)
+	}
+}

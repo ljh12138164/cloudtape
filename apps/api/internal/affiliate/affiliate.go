@@ -58,10 +58,37 @@ func (r *Rewriter) Rewrite(providerSlug, sourceURL string) (string, bool) {
 	}
 
 	if tpl := strings.TrimSpace(rule.URLTemplate); tpl != "" {
-		if strings.HasPrefix(tpl, "https://") && strings.Contains(tpl, "{url}") {
+		if !strings.HasPrefix(tpl, "https://") {
+			return src, false
+		}
+		if strings.Contains(tpl, "{pid}") {
+			pid := strings.TrimSpace(parsed.Query().Get("pid"))
+			if pid != "" {
+				out := strings.ReplaceAll(tpl, "{pid}", url.QueryEscape(pid))
+				out = strings.ReplaceAll(out, "{url}", url.QueryEscape(src))
+				return out, true
+			}
+			// Degrade cleanly by removing any query key whose placeholder is {pid}
+			tu, err := url.Parse(strings.ReplaceAll(tpl, "{url}", url.QueryEscape(src)))
+			if err != nil {
+				return src, false
+			}
+			tq := tu.Query()
+			for k, vals := range tq {
+				for _, v := range vals {
+					if v == "{pid}" {
+						tq.Del(k)
+						break
+					}
+				}
+			}
+			tu.RawQuery = tq.Encode()
+			return tu.String(), true
+		}
+		if strings.Contains(tpl, "{url}") {
 			return strings.ReplaceAll(tpl, "{url}", url.QueryEscape(src)), true
 		}
-		return src, false
+		return tpl, true
 	}
 
 	param := strings.TrimSpace(rule.Param)
