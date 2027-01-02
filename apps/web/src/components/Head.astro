@@ -91,7 +91,7 @@ const dateUpdate = new Date().toISOString().slice(0, 10);
 {googleVerify && <meta name="google-site-verification" content={googleVerify} />}
 {bingVerify && <meta name="msvalidate.01" content={bingVerify} />}
 {baiduVerify && <meta name="baidu-site-verification" content={baiduVerify} />}
-<meta name="impact-site-verification" value="e2dbbc1d-fff5-47d0-95a4-41038302a4d3" />
+<Fragment set:html={'<meta name="impact-site-verification" value="e2dbbc1d-fff5-47d0-95a4-41038302a4d3" />'} />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="CloudTape" />
 <meta property="og:title" content={title} />
